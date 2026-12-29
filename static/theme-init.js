@@ -1,23 +1,23 @@
-// Applique le thème et la couleur source avant l'affichage, pour éviter un flash de couleurs.
+// Applique le thème et la langue avant l'affichage, pour éviter un flash.
 (function () {
-  var t = 'auto', s = 'sarcelle', st = 'material';
-  try { t = localStorage.getItem('helmshell.theme') || 'auto'; s = localStorage.getItem('helmshell.seed') || 'sarcelle'; st = localStorage.getItem('helmshell.style') || 'material'; } catch (e) { /* stockage indisponible */ }
+  var t = 'auto', lang = 'en', mini = false, d = document.documentElement;
+  try {
+    // Réglages gardés sous l'ancien nom du projet
+    Object.keys(localStorage).forEach(function (k) {
+      if (k.indexOf('helmshell.') !== 0) return;
+      var n = 'blinkercode.' + k.slice(10);
+      if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    });
+    t = localStorage.getItem('blinkercode.theme') || 'auto';
+    mini = localStorage.getItem('blinkercode.side') === 'mini';  // barre latérale réduite aux icônes
+    lang = localStorage.getItem('blinkercode.lang') === 'fr' ? 'fr' : 'en';  // anglais par défaut, voir i18n.js
+    // Anciens choix de style et de couleur, retirés
+    ['blinkercode.style', 'blinkercode.seed', 'blinkercode.accent', 'blinkercode.v4'].forEach(function (k) { localStorage.removeItem(k); });
+  } catch (e) { /* stockage indisponible */ }
   if (t === 'auto') t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t;
-  document.documentElement.dataset.seed = s;
-  // Langue de l'interface (anglais par défaut, voir i18n.js)
-  var lang = 'en';
-  try { lang = localStorage.getItem('helmshell.lang') === 'fr' ? 'fr' : 'en'; } catch (e) { /* défaut */ }
-  document.documentElement.lang = lang;
-  // Style d'apparence (et sa police, chargée seulement s'il est choisi)
-  var fonts = { epure: 'Inter:wght@400;500;600;700', doux: 'Nunito:wght@400;500;600;700;800' };
-  if (st && st !== 'material') {
-    document.documentElement.dataset.style = st;
-    if (fonts[st]) {
-      var l = document.createElement('link');
-      l.rel = 'stylesheet'; l.setAttribute('data-font', st);
-      l.href = 'https://fonts.googleapis.com/css2?family=' + fonts[st] + '&display=swap';
-      document.head.appendChild(l);
-    }
-  }
+  d.dataset.theme = t;
+  d.dataset.style = 'helm';
+  if (mini) d.dataset.side = 'mini';
+  d.lang = lang;
 })();

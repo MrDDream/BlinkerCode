@@ -1,0 +1,203 @@
+#!/bin/bash
+# blinkercode-admin: the only program BlinkerCode may run as administrator (root), from a fixed list of actions.
+#
+# "setup" copies it to /usr/local/lib/blinkercode/ (owned by root) and writes /etc/sudoers.d/blinkercode, which lets one
+# user run the actions below, and nothing else, without a password. Addresses are fixed here: nothing that comes from the
+# web interface is ever used as a command, a path or a URL. The e-mail address and password of the Coolify account come
+# from standard input, never from the command line, and are never written to a log.
+#
+# Lines starting with "@@" are read by BlinkerCode (blinkercode/installer.py); the rest is the detail of the installation.
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME=/root DEBIAN_FRONTEND=noninteractive
+umask 022
+SRC=$(readlink -f "${BASH_SOURCE[0]}")
+cd /
+
+VERSION=1
+DIR=/usr/local/lib/blinkercode
+SELF=$DIR/blinkercode-admin
+RULE=/etc/sudoers.d/blinkercode
+STATE=/var/lib/blinkercode-admin
+ACTIONS=(status codex-sandbox coolify coolify-account coolify-link dokploy remove)
+COOLIFY_URL=https://cdn.coollabs.io/coolify/install.sh
+DOKPLOY_URL=https://dokploy.com/install.sh
+MIN_MEM_MB=1700
+MIN_DISK_GB=15
+
+step() { printf '@@step %s\n' "$1"; }
+fail() { printf '@@error %s\n' "$*"; exit 1; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+container() { have docker && docker inspect -f '{{.State.Running}}' "$1" >/dev/null 2>&1; }
+coolify_here() { [ -d /data/coolify/source ] || container coolify; }
+dokploy_here() { [ -d /etc/dokploy ] || { have docker && docker service inspect dokploy >/dev/null 2>&1; }; }
+swarm_here() { have docker && [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" = active ]; }
+snap_docker() { have snap && snap list docker >/dev/null 2>&1; }
+busy() { [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]; }
+mem_mb() { awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo; }
+disk_gb() { df -Pk /var | awk 'NR == 2 {print int($4 / 1048576)}'; }
+
+check_room() {  # check_room PORT...
+  local p taken=()
+  step check
+  have systemctl || fail nosystemd
+  snap_docker && fail snap
+  coolify_here && fail present coolify
+  dokploy_here && fail present dokploy
+  for p in "$@"; do busy "$p" && taken+=("$p"); done
+  [ ${#taken[@]} -eq 0 ] || fail ports "${taken[*]}"
+  [ "$(mem_mb)" -ge $MIN_MEM_MB ] || fail memory "$(mem_mb)"
+  [ "$(disk_gb)" -ge $MIN_DISK_GB ] || fail disk "$(disk_gb)"
+}
+
+fetch() {  # fetch URL FILE
+  step download
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 --max-time 120 "$1" -o "$2" || fail download
+  [ "$(head -c 2 "$2")" = '#!' ] || fail download
+}
+
+install_packages() {
+  if have apt-get; then apt-get update -q && apt-get install -y -q "$@"
+  elif have dnf; then dnf install -y "$@"
+  elif have pacman; then pacman -Sy --needed --noconfirm "$@"
+  elif have zypper; then zypper --non-interactive install "$@"
+  else return 1
+  fi
+}
+
+read_account() {
+  IFS= read -r -t 30 EMAIL && IFS= read -r -t 30 PASSWORD || fail account
+  [[ $EMAIL =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] && [ ${#EMAIL} -le 200 ] || fail account
+  [ ${#PASSWORD} -ge 8 ] && [ ${#PASSWORD} -le 200 ] || fail account
+}
+
+# Coolify's own seeder. The values go through the environment, by name only: they appear in no command line and no file.
+coolify_account() {
+  local out
+  step account
+  export ROOT_USERNAME=Admin ROOT_USER_EMAIL=$EMAIL ROOT_USER_PASSWORD=$PASSWORD
+  out=$(docker exec -e ROOT_USERNAME -e ROOT_USER_EMAIL -e ROOT_USER_PASSWORD coolify php artisan db:seed --class=RootUserSeeder --force 2>&1)
+  unset ROOT_USER_PASSWORD PASSWORD
+  case $out in
+    *"created successfully"*) : >"$STATE/coolify-link" ;;
+    *) printf '%s\n' "$out" | sed -n 's/^[[:space:]]*→[[:space:]]*/@@detail /p'; fail coolify-account ;;
+  esac
+}
+
+do_status() {
+  local own="" kind=""
+  if coolify_here; then kind=coolify; fi
+  if dokploy_here; then kind=${kind:+$kind,}dokploy; fi
+  if [ -e "$STATE/coolify" ]; then own=coolify; fi
+  if [ -e "$STATE/dokploy" ]; then own=${own:+$own,}dokploy; fi
+  printf '{"version": %s, "tools": "%s", "own": "%s", "link": %s, "swarm": %s, "memory": %s, "disk": %s}\n' "$VERSION" "$kind" "$own" \
+    "$([ -e "$STATE/coolify-link" ] && echo true || echo false)" "$(swarm_here && echo true || echo false)" "$(mem_mb)" "$(disk_gb)"
+}
+
+do_sandbox() {
+  step packages
+  install_packages bubblewrap || fail packages
+  # Ubuntu 24.04 refuses user namespaces to bubblewrap unless its own profile is loaded. This is Ubuntu's file, unchanged:
+  # it applies to /usr/bin/bwrap only, and what bubblewrap runs gets no more rights. The system-wide protection stays on.
+  local profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] && have apt-get && have apparmor_parser \
+    && ! grep -qs /usr/bin/bwrap /etc/apparmor.d/*; then
+    [ -f "$profile" ] || install_packages apparmor-profiles
+    if [ -f "$profile" ]; then
+      install -o root -g root -m 644 "$profile" /etc/apparmor.d/bwrap-userns-restrict && apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict || fail packages
+    fi
+  fi
+}
+
+do_coolify() {
+  read_account
+  check_room 80 443 8000
+  local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+  fetch "$COOLIFY_URL" "$tmp/install.sh"
+  step install
+  bash "$tmp/install.sh" </dev/null || fail install
+  step start
+  local i
+  for i in $(seq 90); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' coolify 2>/dev/null)" = healthy ] && break
+    sleep 2
+  done
+  [ "$(docker inspect -f '{{.State.Health.Status}}' coolify 2>/dev/null)" = healthy ] || fail start
+  : >"$STATE/coolify"
+  coolify_account
+}
+
+do_coolify_account() {
+  [ -e "$STATE/coolify" ] && [ ! -e "$STATE/coolify-linked" ] || fail forbidden
+  read_account
+  coolify_account
+}
+
+# Once only, and only for a Coolify installed from here: an existing Coolify never gives a key this way.
+do_coolify_link() {
+  [ -e "$STATE/coolify" ] && [ -e "$STATE/coolify-link" ] || fail forbidden
+  local out
+  out=$(docker exec coolify php artisan tinker --execute='
+    $user = App\Models\User::findOrFail(0);
+    $team = App\Models\Team::findOrFail(0);
+    session(["currentTeam" => $team]);
+    App\Models\InstanceSettings::findOrFail(0)->update(["is_api_enabled" => true]);
+    echo "KEY=" . $user->createToken("BlinkerCode", ["read", "read:sensitive", "write", "deploy", "delete"])->plainTextToken . "=KEY";' 2>&1)
+  if [[ $out =~ KEY=([0-9]+\|[A-Za-z0-9]+)=KEY ]]; then
+    rm -f "$STATE/coolify-link"
+    : >"$STATE/coolify-linked"
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  else
+    fail coolify-link
+  fi
+}
+
+do_dokploy() {
+  check_room 80 443 3000
+  # The official script leaves the current swarm by force: never do that to someone's services.
+  swarm_here && fail swarm
+  local tmp i; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+  fetch "$DOKPLOY_URL" "$tmp/install.sh"
+  step install
+  bash "$tmp/install.sh" </dev/null || fail install
+  step start
+  for i in $(seq 90); do
+    curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/ && break
+    sleep 2
+  done
+  curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:3000/ || fail start
+  : >"$STATE/dokploy"
+}
+
+do_remove() { rm -f "$RULE"; rm -rf "$DIR"; }
+
+do_setup() {  # sudo bash blinkercode-admin setup USER
+  local uid a line="" tmp
+  uid=$(id -u -- "${1:?user}") || exit 1
+  [ "$uid" != 0 ] || { echo "root needs no permission"; return 0; }
+  have visudo || { echo "sudo is required"; exit 1; }
+  install -d -o root -g root -m 755 "$DIR"
+  install -d -o root -g root -m 700 "$STATE"
+  [ "$SRC" = "$SELF" ] || install -o root -g root -m 755 "$SRC" "$SELF" || exit 1
+  for a in "${ACTIONS[@]}"; do line+="${line:+, }$SELF $a"; done
+  tmp=$(mktemp)
+  printf '# BlinkerCode: installations started from the web interface. Remove with: sudo %s remove\n#%s ALL=(root) NOPASSWD: %s\n' "$SELF" "$uid" "$line" >"$tmp"
+  visudo -cqf "$tmp" || { rm -f "$tmp"; echo "invalid sudo rule"; exit 1; }
+  install -o root -g root -m 440 "$tmp" "$RULE"
+  rm -f "$tmp"
+}
+
+[ "$(id -u)" = 0 ] || { echo "Run with sudo." >&2; exit 1; }
+[ "${1:-}" = setup ] || [ $# -eq 1 ] || { echo "Unknown action." >&2; exit 2; }
+[ "${1:-}" = remove ] || [ "${1:-}" = setup ] || mkdir -p -m 700 "$STATE"
+case ${1:-} in
+  status) do_status ;;
+  codex-sandbox) do_sandbox ;;
+  coolify) do_coolify ;;
+  coolify-account) do_coolify_account ;;
+  coolify-link) do_coolify_link ;;
+  dokploy) do_dokploy ;;
+  remove) do_remove ;;
+  setup) do_setup "${2:-}" ;;
+  *) echo "Unknown action." >&2; exit 2 ;;
+esac

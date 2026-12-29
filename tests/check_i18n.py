@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Vérifie les traductions de l'interface (static/i18n.js) et du serveur (helmshell/i18n.py).
+"""Vérifie les traductions de l'interface (static/i18n.js) et du serveur (blinkercode/i18n.py).
 
 Interface : extrait les clés des appels t('…') et tp(n, '…', '…') de static/*.js (le texte français sert
 de clé) et vérifie que chacune a sa traduction dans static/locales/en.json.
-Serveur : extrait les clés des appels _("…") de server.py et helmshell/*.py (analyse syntaxique Python) et
-vérifie que chacune a sa traduction dans helmshell/locales/en.json.
+Serveur : extrait les clés des appels _("…") de server.py et blinkercode/*.py (analyse syntaxique Python) et
+vérifie que chacune a sa traduction dans blinkercode/locales/en.json.
 
 - clé absente de en.json : erreur (code de sortie 1) ;
 - variables {nom} différentes entre une clé du serveur et sa traduction : erreur ;
@@ -25,8 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 DICT = STATIC / "locales" / "en.json"
-SERVER_DICT = ROOT / "helmshell" / "locales" / "en.json"
-SERVER_FILES = [ROOT / "server.py"] + sorted((ROOT / "helmshell").glob("*.py"))
+SERVER_DICT = ROOT / "blinkercode" / "locales" / "en.json"
+SERVER_FILES = [ROOT / "server.py"] + sorted([*(ROOT / "blinkercode").glob("*.py"), *(ROOT / "blinkercode").glob("web/*.py")])
 VAR = re.compile(r"\{(\w+)\}")
 
 STR = r"'((?:[^'\\\n]|\\.)*)'"
@@ -114,18 +114,18 @@ def extract_server(files):
 
 
 def check_server():
-    """Vérifie helmshell/locales/en.json ; renvoie le nombre d'erreurs."""
+    """Vérifie blinkercode/locales/en.json ; renvoie le nombre d'erreurs."""
     keys, errors = extract_server(SERVER_FILES)
     try:
         en = json.loads(SERVER_DICT.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        print(f"ÉCHEC : {SERVER_DICT.relative_to(ROOT)} introuvable (python3 tools/merge_locales.py)")
+        print(f"ÉCHEC : {SERVER_DICT.relative_to(ROOT)} introuvable")
         return 1
     missing = sorted(k for k in keys if not isinstance(en.get(k), str))
     unused = sorted(k for k in en if k not in keys)
     for k, v in en.items():
         if isinstance(v, str) and set(VAR.findall(k)) != set(VAR.findall(v)):
-            errors.append(f"helmshell/locales/en.json : variables différentes pour {k!r} → {v!r}")
+            errors.append(f"blinkercode/locales/en.json : variables différentes pour {k!r} → {v!r}")
     for k in unused:
         print(f"  inutilisée (serveur) : {k!r}")
     for e in errors:
@@ -144,7 +144,7 @@ def main():
             print(f"ERREUR {e}", file=sys.stderr)
         print(json.dumps(sorted(keys), ensure_ascii=False, indent=1))
         return 1 if errors else 0
-    files = sorted(STATIC.glob("*.js"))
+    files = sorted([*STATIC.glob("*.js"), *STATIC.glob("ui/*.js")])
     keys, warnings = extract(files)
     if "--keys" in sys.argv:
         print(json.dumps(sorted(keys), ensure_ascii=False, indent=1))
@@ -152,7 +152,7 @@ def main():
     try:
         en = json.loads(DICT.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        print(f"ÉCHEC : {DICT.relative_to(ROOT)} introuvable (python3 tools/merge_locales.py)")
+        print(f"ÉCHEC : {DICT.relative_to(ROOT)} introuvable")
         return 1
     missing = sorted(k for k in keys if not isinstance(en.get(k), str))
     unused = sorted(k for k in en if k not in keys)

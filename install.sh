@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
-# Helmshell installer: interactive, bilingual (English / Français), safe to re-run.
+# BlinkerCode installer: interactive, bilingual (English / Français), safe to re-run.
 #
-#   curl -fsSL https://raw.githubusercontent.com/MrDDream/Helmshell/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash
 #   # or, from a clone:
-#   git clone https://github.com/MrDDream/Helmshell.git ~/helmshell && ~/helmshell/install.sh
+#   git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode && ~/blinkercode/install.sh
 #
-# Nothing is installed with sudo without an explicit "y". Run with --help for the options and
-# --dry-run to see every action without changing anything.
+# Quick installation: a summary, one agreement, then everything runs by itself; the rest (AI agents, Coolify, Dokploy,
+# mobile access) happens in the browser. Nothing runs with sudo before that agreement. --help lists the options,
+# --dry-run shows every action without changing anything.
 set -euo pipefail
+HOME=${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}
 
-REPO_URL="https://github.com/MrDDream/Helmshell.git"
-CLAUDE_INSTALL="curl -fsSL https://claude.ai/install.sh | bash"
-CODEX_INSTALL_NPM="npm install -g @openai/codex"
-CODEX_INSTALL_SH="curl -fsSL https://chatgpt.com/codex/install.sh | sh"
-AGY_INSTALL="curl -fsSL https://antigravity.google/cli/install.sh | bash"
+REPO_URL="${BLINKERCODE_REPO:-https://github.com/MrDDream/BlinkerCode.git}"
+ADMIN=/usr/local/lib/blinkercode/blinkercode-admin
 
 # --- Options -------------------------------------------------------------------------------------
 YES=0
 DRY_RUN=0
-NO_AGENTS=0
+QUICK=0
+OPT_ADMIN=""
+REMOVE_ADMIN=0
+AGREED=${BLINKERCODE_AGREED:-0}  # summary already accepted before the code was downloaded
+VIA=${BLINKERCODE_VIA:-}        # "tunnel": BlinkerCode reached through SSH
 OPT_LANG=""
 OPT_MODE=""
 OPT_DIR=""
@@ -32,20 +35,24 @@ PASSWORD=""
 
 usage() {
   cat <<'EOF'
-Helmshell installer
+BlinkerCode installer
 
 Usage: install.sh [options]
-   or: curl -fsSL https://raw.githubusercontent.com/MrDDream/Helmshell/main/install.sh | bash -s -- [options]
+   or: curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash -s -- [options]
 
-  --yes                 Accept the default answers (non-interactive). Never installs packages or
-                        agents and never runs sudo: those defaults are "no".
-  --lang en|fr          Language of the installer and initial language of Helmshell.
+  --quick               Quick installation, without the first menu.
+  --yes                 Accept the default answers (non-interactive). Never installs packages and
+                        never runs sudo: those defaults are "no".
+  --lang en|fr          Language of the installer and initial language of BlinkerCode.
   --mode systemd|docker Installation mode (default: systemd).
-  --dir PATH            Where to clone Helmshell when the installer is piped (default: ~/helmshell).
+  --dir PATH            Where to clone BlinkerCode when the installer is piped (default: ~/blinkercode).
   --projects PATH       Projects folder (default: ~/projects, or ~/projets in French, or the one that exists).
   --port N              Port of the web interface (default: 8787).
   --networks CIDRs      Comma-separated networks allowed to connect (default: detected LAN + VPN).
-  --no-agents-install   Do not offer to install Claude Code, Codex or Antigravity.
+  --admin               Let BlinkerCode install Coolify, Dokploy and the Codex sandbox from the web interface
+                        (sudo, once). On an existing installation, does only that.
+  --no-admin            Do not give that permission.
+  --remove-admin        Take that permission back, then stop.
   --dry-run             Print the actions without changing anything.
   --help                Show this help.
 EOF
@@ -69,7 +76,11 @@ parse_args() {
     case $arg in
       -y|--yes) YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
-      --no-agents-install) NO_AGENTS=1 ;;
+      --no-agents-install) ;;  # kept for old commands: agents are now installed from the web interface
+      --quick) QUICK=1 ;;
+      --admin) OPT_ADMIN=1 ;;
+      --no-admin) OPT_ADMIN=0 ;;
+      --remove-admin) REMOVE_ADMIN=1 ;;
       --lang) OPT_LANG=$val ;;
       --mode) OPT_MODE=$val ;;
       --dir) OPT_DIR=$val ;;
@@ -97,18 +108,55 @@ L() { if [ "$UI_LANG" = fr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; 
 say() { printf '%s\n' "$(L "$1" "$2")"; }
 ok() { printf '%s\n' "${GRN}✓${R} $(L "$1" "$2")"; }
 warn() { printf '%s\n' "${YEL}!${R} $(L "$1" "$2")"; }
-step() { printf '\n%s\n' "${B}${CYA}[$1/8]${R} ${B}$(L "$2" "$3")${R}"; }
+step() { printf '\n%s\n' "${B}${CYA}[$1/7]${R} ${B}$(L "$2" "$3")${R}"; }
 
-TTY=""
+# Questions are read on descriptor 3: the script itself may come from a pipe, and the terminal of a root session cannot be
+# opened again by the normal user BlinkerCode is installed for.
 setup_tty() {
-  if [ -t 0 ]; then
-    TTY=/dev/stdin
-  elif { : </dev/tty; } 2>/dev/null; then
-    TTY=/dev/tty
-  elif [ "$YES" != 1 ]; then
-    die "No terminal to ask questions: run it from a terminal, or add --yes (bash -s -- --yes)."
+  if [ -t 0 ]; then exec 3<&0
+  elif { : </dev/tty; } 2>/dev/null; then exec 3</dev/tty
+  elif [ "$YES" = 1 ]; then exec 3</dev/null
+  else die "No terminal to ask questions: run it from a terminal, or add --yes (bash -s -- --yes)."
   fi
 }
+
+# menu VAR "title" "choice 1" "explanation 1" "choice 2" "explanation 2"…  → VAR = 1, 2… (first one by default)
+menu() {
+  local __var=$1 __title=$2 __n __cur=1 __i __k __rest __cols __first=1; shift 2
+  local __t=("$@"); __n=$(( $# / 2 ))
+  printf '\n%s\n' "${B}$__title${R}"
+  if [ "$YES" = 1 ]; then printf '  → %s\n' "${__t[0]}"; printf -v "$__var" 1; return 0; fi
+  if [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ]; then
+    for ((__i = 0; __i < __n; __i++)); do printf '  %s) %s: %s\n' $((__i + 1)) "${__t[__i * 2]}" "${__t[__i * 2 + 1]}"; done
+    while :; do
+      ask __k "$(L "Your choice" "Ton choix")" 1
+      [[ $__k =~ ^[0-9]+$ ]] && [ "$__k" -ge 1 ] && [ "$__k" -le "$__n" ] && break
+    done
+    printf -v "$__var" '%s' "$__k"; return 0
+  fi
+  __cols=$(stty size <&3 2>/dev/null | cut -d' ' -f2); [ "${__cols:-0}" -gt 20 ] || __cols=80
+  printf '%s\n\033[?25l' "${DIM}$(L "Arrow keys to choose, Enter to confirm" "Flèches pour choisir, Entrée pour valider")${R}"
+  while :; do
+    [ $__first = 1 ] || printf '\033[%dA' $((__n * 2))
+    __first=0
+    for ((__i = 0; __i < __n; __i++)); do
+      if [ $((__i + 1)) = $__cur ]; then printf '\033[K%s\n' "${CYA}❯ ${B}${__t[__i * 2]:0:__cols - 4}${R}"; else printf '\033[K  %s\n' "${__t[__i * 2]:0:__cols - 4}"; fi
+      printf '\033[K    %s\n' "${DIM}${__t[__i * 2 + 1]:0:__cols - 6}${R}"
+    done
+    __k=""; IFS= read -rsn1 __k <&3 || { printf '\033[?25h'; die "$(L "Stopped." "Arrêté.")"; }
+    case $__k in
+      $'\033') __rest=""; IFS= read -rsn2 -t 0.2 __rest <&3 || true
+        case $__rest in '[A'|OA) [ $__cur -gt 1 ] && __cur=$((__cur - 1)) ;; '[B'|OB) [ $__cur -lt "$__n" ] && __cur=$((__cur + 1)) ;; esac ;;
+      k) [ $__cur -gt 1 ] && __cur=$((__cur - 1)) ;;
+      j) [ $__cur -lt "$__n" ] && __cur=$((__cur + 1)) ;;
+      [1-9]) [ "$__k" -le "$__n" ] && __cur=$__k ;;
+      "") break ;;
+    esac
+  done
+  printf '\033[?25h'
+  printf -v "$__var" '%s' "$__cur"
+}
+trap '[ -t 1 ] && printf "\033[?25h"' EXIT
 
 # ask VAR "question" "default"
 ask() {
@@ -117,7 +165,7 @@ ask() {
     printf '%s %s\n' "$__q" "${DIM}[${__def}]${R} → ${__def}"
     __ans=$__def
   else
-    read -r -p "$__q [${__def}]: " __ans <"$TTY" || true
+    read -r -p "$__q [${__def}]: " __ans <&3 || true
     [ -n "$__ans" ] || __ans=$__def
   fi
   printf -v "$__var" '%s' "$__ans"
@@ -126,12 +174,14 @@ ask() {
 # ask_yn "question" y|n  → status 0 for yes. With --yes, the default is taken.
 ask_yn() {
   local q=$1 def=$2 hint ans=""
+  # y_no_sudo: "yes" for a person, but --yes never runs sudo
+  if [ "$def" = y_no_sudo ]; then def=y; [ "$YES" = 1 ] && def=n; fi
   if [ "$def" = y ]; then hint="$(L "[Y/n]" "[O/n]")"; else hint="$(L "[y/N]" "[o/N]")"; fi
   if [ "$YES" = 1 ]; then
     printf '%s %s → %s\n' "$q" "$hint" "$def"
     ans=$def
   else
-    read -r -p "$q $hint " ans <"$TTY" || true
+    read -r -p "$q $hint " ans <&3 || true
     [ -n "$ans" ] || ans=$def
   fi
   case $ans in y|Y|yes|Yes|YES|o|O|oui|Oui|OUI) return 0 ;; *) return 1 ;; esac
@@ -162,13 +212,36 @@ write_file() {
   local path=$1 mode=$2 content=$3
   if [ "$DRY_RUN" = 1 ]; then
     printf '%s\n' "${DIM}[dry-run]${R} write $path (chmod $mode):"
-    printf '%s\n' "$content" | sed -e 's/^\(HELMSHELL_PASSWORD=\).*/\1********/' -e 's/^/    /'
+    printf '%s\n' "$content" | sed -e 's/^\(BLINKERCODE_PASSWORD=\).*/\1********/' -e 's/^/    /'
   else
     printf '%s\n' "${DIM}→ write $path${R}"
     (umask 077 && printf '%s\n' "$content" >"$path")
     chmod "$mode" "$path"
   fi
 }
+
+# task "label" function : one line with a tick; the detail goes to a log, shown only if it fails
+LOG=""
+task() {
+  local label=$1 pid rc=0 i=0 spin='|/-\\'; shift
+  if [ "$DRY_RUN" = 1 ]; then printf '\n%s\n' "${B}$label${R}"; "$@"; return 0; fi
+  [ -n "$LOG" ] || LOG=$(mktemp "${TMPDIR:-/tmp}/blinkercode-install-XXXXXX.log")
+  printf '\n== %s\n' "$label" >>"$LOG"
+  ( set -e; "$@" ) >>"$LOG" 2>&1 </dev/null &
+  pid=$!
+  if [ -t 1 ]; then
+    while kill -0 $pid 2>/dev/null; do printf '\r  %s %s' "${CYA}${spin:i++ % 4:1}${R}" "$label"; sleep 0.15; done
+    printf '\r\033[K'
+  fi
+  wait $pid || rc=$?
+  if [ $rc = 0 ]; then printf '  %s\n' "${GRN}✓${R} $label"; return 0; fi
+  printf '  %s\n\n' "${RED}✗ $label${R}"
+  tail -n 12 "$LOG" | sed 's/^/    /'
+  return 1
+}
+stop_task() { die "$(L "$1" "$2")
+$(L "Full detail: $LOG" "Détail complet : $LOG")
+$(L "Fix it, then run the same command again: it continues where it stopped." "Corrige, puis relance la même commande : elle reprend là où elle s'est arrêtée.")"; }
 
 expand_path() {
   local p=$1
@@ -191,32 +264,64 @@ PM=""
 detect_pm() {
   if command -v apt-get >/dev/null 2>&1; then PM=apt
   elif command -v dnf >/dev/null 2>&1; then PM=dnf
+  elif command -v pacman >/dev/null 2>&1; then PM=pacman
+  elif command -v zypper >/dev/null 2>&1; then PM=zypper
   else PM=""
   fi
 }
 
+pkg_name() { if [ "$1" = python3 ] && [ "$PM" = pacman ]; then printf python; else printf '%s' "$1"; fi; }
+
 pkg_install_cmd() {
+  local s=${SUDO:+$SUDO }
   case $PM in
-    apt) printf '%s' "${SUDO:+$SUDO }apt-get update && ${SUDO:+$SUDO }apt-get install -y $*" ;;
-    dnf) printf '%s' "${SUDO:+$SUDO }dnf install -y $*" ;;
+    apt) printf '%s' "${s}apt-get update && ${s}apt-get install -y $*" ;;
+    dnf) printf '%s' "${s}dnf install -y $*" ;;
+    pacman) printf '%s' "${s}pacman -Sy --needed --noconfirm $*" ;;
+    zypper) printf '%s' "${s}zypper --non-interactive install $*" ;;
   esac
 }
 
 pkg_install() {
   case $PM in
-    apt) run $SUDO apt-get update && run $SUDO apt-get install -y "$@" ;;
+    apt) run $SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update && run $SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y "$@" ;;
     dnf) run $SUDO dnf install -y "$@" ;;
+    pacman) run $SUDO pacman -Sy --needed --noconfirm "$@" ;;
+    zypper) run $SUDO zypper --non-interactive install "$@" ;;
     *) return 1 ;;
   esac
 }
 
+# BlinkerCode needs Python 3.10: some distributions keep an older python3 and offer a newer one beside it
+PYTHON=""
 python_ok() {
-  command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null
+  local p
+  for p in python3 python3.14 python3.13 python3.12 python3.11 python3.10; do
+    if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then PYTHON=$(command -v "$p"); return 0; fi
+  done
+  return 1
 }
 
-has_claude() { command -v claude >/dev/null 2>&1 || [ -x "$HOME/.local/bin/claude" ]; }
-has_codex() { command -v codex >/dev/null 2>&1 || [ -x "$HOME/.local/bin/codex" ]; }
-has_agy() { command -v agy >/dev/null 2>&1 || [ -x "$HOME/.local/bin/agy" ]; }
+# MISSING=(packages) : what has to be installed first
+MISSING=()
+find_missing() {
+  local tool
+  MISSING=()
+  detect_pm
+  if ! python_ok; then
+    if ! command -v python3 >/dev/null 2>&1; then MISSING+=("$(pkg_name python3)")
+    else
+      case $PM in
+        dnf) MISSING+=(python3.12) ;;
+        zypper) MISSING+=(python312) ;;
+        *) die "$(L "BlinkerCode needs Python 3.10 or newer (found $(python3 -V 2>&1)). Upgrade this server's system first." \
+                    "BlinkerCode demande Python 3.10 ou plus (trouvé : $(python3 -V 2>&1)). Mets d'abord à jour le système de ce serveur.")" ;;
+      esac
+    fi
+  fi
+  for tool in tmux git curl; do command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool"); done
+}
+
 docker_ok() {
   if [ "$DRY_RUN" = 1 ]; then command -v docker >/dev/null 2>&1; else docker compose version >/dev/null 2>&1; fi
 }
@@ -265,21 +370,67 @@ detect_networks() {
   printf '%s\n' "${nets[@]}" | awk '!seen[$0]++' | paste -sd, -
 }
 
+is_private() {  # private, VPN (100.64.0.0/10), link-local or loopback IPv4 address
+  local n; n=$(ip2int "${1%/*}")
+  [ $((n >> 24)) = 10 ] || [ $((n >> 24)) = 127 ] || [ $((n >> 20)) = $(((172 << 4) + 1)) ] || [ $((n >> 16)) = $(((192 << 8) + 168)) ] \
+    || [ $((n >> 16)) = $(((169 << 8) + 254)) ] || is_cgnat "$1"
+}
+is_ipv4() { [[ ${1:-} =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
+
+# Address this person connects from, when they are on SSH
+CLIENT_IP=${SSH_CONNECTION:-}
+CLIENT_IP=${CLIENT_IP%% *}
+# Is this server reached from the Internet (public address, or an SSH connection coming from one)?
+on_internet() {
+  if [ -n "$LAN_IP" ] && ! is_private "$LAN_IP"; then return 0; fi
+  is_ipv4 "$CLIENT_IP" && ! is_private "$CLIENT_IP"
+}
+vpn_networks() {
+  command -v ip >/dev/null 2>&1 || return 0
+  ip -o -4 addr show 2>/dev/null | awk '$2 ~ /^(tailscale|wt|wg|nb|netbird)/ {print $4}' | while read -r a; do
+    if is_cgnat "$a"; then echo 100.64.0.0/10; elif is_private "$a"; then network_of "$a" 16; echo; fi
+  done | awk 'NF && !s[$0]++' | paste -sd, -
+}
+
+port_free() { ! command -v ss >/dev/null 2>&1 || [ -z "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]; }
+
+FIREWALL=""
+detect_firewall() {
+  if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; then FIREWALL=ufw
+  elif systemctl is-active --quiet firewalld 2>/dev/null; then FIREWALL=firewalld
+  fi
+}
+# Opens the port to the allowed networks only, never to everyone
+open_firewall() {
+  local net fam nets=()
+  IFS=, read -r -a nets <<<"$NETWORKS"
+  for net in "${nets[@]}"; do
+    case $net in 127.*|::1*) continue ;; *:*) fam=ipv6 ;; *) fam=ipv4 ;; esac
+    if [ "$FIREWALL" = ufw ]; then run $SUDO ufw allow from "$net" to any port "$PORT" proto tcp comment BlinkerCode
+    else run $SUDO firewall-cmd --permanent --add-rich-rule="rule family=$fam source address=$net port port=$PORT protocol=tcp accept"
+    fi
+  done
+  [ "$FIREWALL" != firewalld ] || run $SUDO firewall-cmd --reload
+}
+
+setup_admin() { run $SUDO bash "$APP_DIR/deploy/blinkercode-admin" setup "$USER"; }
+
 initial_password_file() {
   local f
   for f in initial-password.txt mot-de-passe-initial.txt; do
-    [ -f "$HOME/.config/helmshell/$f" ] && { printf '%s' "$HOME/.config/helmshell/$f"; return 0; }
+    [ -f "$HOME/.config/$SVC/$f" ] && { printf '%s' "$HOME/.config/$SVC/$f"; return 0; }
   done
   return 1
 }
 
+enable_linger() { linger_enabled || run loginctl enable-linger "$USER" 2>/dev/null </dev/null || run $SUDO loginctl enable-linger "$USER"; }
 linger_enabled() { loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q yes; }
 
 offer_linger() {
   linger_enabled && return 0
-  say "Without \"lingering\", your user services stop when you log out and do not start at boot." \
-      "Sans « linger », tes services utilisateur s'arrêtent à la déconnexion et ne démarrent pas au boot."
-  if ask_yn "$(L "Enable it now (sudo loginctl enable-linger $USER)?" "L'activer maintenant (sudo loginctl enable-linger $USER) ?")" n; then
+  say "Without this setting, BlinkerCode stops when you log out and does not start with the server." \
+      "Sans ce réglage, BlinkerCode s'arrête à ta déconnexion et ne démarre pas avec le serveur."
+  if ask_yn "$(L "Enable it now (sudo loginctl enable-linger $USER)?" "L'activer maintenant (sudo loginctl enable-linger $USER) ?")" y_no_sudo; then
     run $SUDO loginctl enable-linger "$USER" || warn "Failed: run it yourself later." "Échec : lance-la toi-même plus tard."
   else
     say "Later: sudo loginctl enable-linger $USER" "Plus tard : sudo loginctl enable-linger $USER"
@@ -292,63 +443,261 @@ find_checkout() {
   local src=${BASH_SOURCE[0]:-} dir
   [ -n "$src" ] && [ -f "$src" ] || return 1
   dir=$(cd "$(dirname "$src")" && pwd)
-  [ -f "$dir/server.py" ] && [ -f "$dir/helmshell/__init__.py" ] || return 1
+  [ -f "$dir/server.py" ] && [ -f "$dir/blinkercode/__init__.py" ] || return 1
   APP_DIR=$dir
 }
 
-ask_language() {
+guess_language() {
   if [ -n "$OPT_LANG" ]; then UI_LANG=$OPT_LANG; return 0; fi
-  local ans
-  ask ans "Language / Langue (en, fr)" en
-  case $ans in fr|FR|fr_*|français|francais|Français) UI_LANG=fr ;; *) UI_LANG=en ;; esac
+  case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in fr*|FR*) UI_LANG=fr ;; *) UI_LANG=en ;; esac
 }
 
-bootstrap() {
-  local dest ans
-  printf '\n%s\n' "${B}Helmshell${R}"
-  step 1 "Language" "Langue"
-  ask_language
-  say "Helmshell is not downloaded yet: the installer will clone it with git." \
-      "Helmshell n'est pas encore téléchargé : l'installateur va le cloner avec git."
-  ask dest "$(L "Where should Helmshell be installed?" "Où installer Helmshell ?")" "${OPT_DIR:-$HOME/helmshell}"
-  dest=$(expand_path "$dest")
-  if [ -f "$dest/install.sh" ] && [ -f "$dest/server.py" ]; then
-    ok "Existing copy found in $dest." "Copie existante trouvée dans $dest."
-  elif [ -e "$dest" ] && [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then
-    die "$(L "$dest exists and is not empty: choose another folder (--dir)." "$dest existe et n'est pas vide : choisis un autre dossier (--dir).")"
-  else
-    if ! command -v git >/dev/null 2>&1; then
-      detect_pm
-      [ -n "$PM" ] || die "$(L "git is required." "git est requis.")"
-      if ask_yn "$(L "git is missing. Install it ($(pkg_install_cmd git))?" "git manque. L'installer ($(pkg_install_cmd git)) ?")" n; then
-        pkg_install git
-      else
-        die "$(L "git is required: $(pkg_install_cmd git)" "git est requis : $(pkg_install_cmd git)")"
-      fi
-    fi
-    run git clone "$REPO_URL" "$dest"
+# First screen: quick or custom, and the other language
+choose_how() {
+  local c other
+  [ "$QUICK" = 1 ] && return 0
+  [ "$YES" = 1 ] && return 0
+  while :; do
+    if [ "$UI_LANG" = fr ]; then other=English; else other=Français; fi
+    menu c "$(L "How do you want to install BlinkerCode?" "Comment installer BlinkerCode ?")" \
+      "$(L "Quick (recommended)" "Rapide (conseillé)")" "$(L "Everything by itself, after one question." "Tout se fait tout seul, après une seule question.")" \
+      "$(L "Custom" "Personnalisé")" "$(L "Choose the folder, port, networks, Docker…" "Choisir le dossier, le port, les réseaux, Docker…")" \
+      "$other" "$(L "Continuer en français" "Continue in English")"
+    case $c in
+      1) QUICK=1; return 0 ;;
+      2) return 0 ;;
+      *) if [ "$UI_LANG" = fr ]; then UI_LANG=en; else UI_LANG=fr; fi ;;
+    esac
+  done
+}
+
+banner() {
+  printf '\n%s\n' "${B}BlinkerCode${R} ${DIM}$1${R}"
+  say "Your AI coding agents on your own server, from any browser." "Tes IA de programmation sur ton serveur, depuis n'importe quel navigateur."
+}
+
+clone_code() {
+  local dest=$1
+  if [ -f "$dest/install.sh" ] && [ -f "$dest/server.py" ]; then return 0; fi
+  if [ -e "$dest" ] && [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then
+    printf '%s\n' "$(L "$dest exists and is not empty: choose another folder (--dir)." "$dest existe et n'est pas vide : choisis un autre dossier (--dir).")"; return 1
   fi
+  run git clone "$REPO_URL" "$dest"
+}
+
+continue_from() {  # the downloaded copy takes over
+  local dest=$1; shift
   if [ ! -f "$dest/install.sh" ]; then
     say "[dry-run] The installer would now continue with $dest/install.sh." \
         "[dry-run] L'installateur continuerait maintenant avec $dest/install.sh."
     exit 0
   fi
-  exec bash "$dest/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --lang "$UI_LANG" --dir "$dest"
+  exec bash "$dest/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --lang "$UI_LANG" --dir "$dest" "$@"
 }
 
+bootstrap() {
+  local dest
+  dest=$(expand_path "${OPT_DIR:-$HOME/blinkercode}")
+  if [ "$QUICK" = 1 ]; then
+    [ ! -f "$dest/server.py" ] || continue_from "$dest" --quick
+    quick_plan "$dest"
+    quick_prereqs
+    task "$(L "Download BlinkerCode" "Télécharger BlinkerCode")" clone_code "$dest" || stop_task "The download failed." "Le téléchargement a échoué."
+    export BLINKERCODE_AGREED=1 BLINKERCODE_VIA=$VIA
+    continue_from "$dest" --quick --port "$PORT" --networks "$NETWORKS" "$([ "$OPT_ADMIN" = 1 ] && echo --admin || echo --no-admin)"
+  fi
+  ask dest "$(L "Folder for BlinkerCode" "Dossier de BlinkerCode")" "$dest"
+  dest=$(expand_path "$dest")
+  check_prereqs
+  clone_code "$dest" || exit 1
+  continue_from "$dest"
+}
+
+# --- Started as root (new VPS): BlinkerCode runs as a normal user ----------------------------------
+as_normal_user() {
+  local users=() args=() u c name home tmp
+  if [ "$YES" = 1 ]; then
+    die "$(L "You are root: create a normal user, then run this command as that user." "Tu es root : crée un utilisateur normal, puis lance cette commande avec lui.")"
+  fi
+  say "" ""
+  say "You are connected as root, the server's administrator. For safety, BlinkerCode and your AI agents must run as a normal user." \
+      "Tu es connecté en root, l'administrateur du serveur. Par sécurité, BlinkerCode et tes IA doivent tourner avec un utilisateur normal."
+  while IFS=: read -r name _ u _ _ home _; do
+    if [ "$u" -ge 1000 ] && [ "$u" -lt 60000 ] && [ -d "$home" ]; then users+=("$name"); fi
+  done </etc/passwd
+  for u in ${users[@]+"${users[@]}"}; do args+=("$u" "$(L "User already on this server" "Utilisateur déjà présent sur ce serveur")"); done
+  menu c "$(L "Which user?" "Quel utilisateur ?")" ${args[@]+"${args[@]}"} \
+    "$(L "Create a user" "Créer un utilisateur")" "$(L "You choose a name and a password." "Tu choisis un nom et un mot de passe.")"
+  if [ "$c" -le ${#users[@]} ]; then name=${users[c - 1]}
+  else
+    while :; do
+      ask name "$(L "Name (lowercase letters)" "Nom (lettres minuscules)")" blinker
+      [[ $name =~ ^[a-z][a-z0-9_-]{0,30}$ ]] && ! id "$name" >/dev/null 2>&1 && break
+      warn "This name is taken or not valid." "Ce nom est déjà pris ou n'est pas valable."
+    done
+    run useradd -m -s /bin/bash "$name"
+    say "Choose this user's password (nothing shows while you type):" "Choisis le mot de passe de cet utilisateur (rien ne s'affiche pendant la frappe) :"
+    if [ "$DRY_RUN" = 1 ]; then run passwd "$name"
+    else until passwd "$name" <&3; do say "Try again." "Recommence."; done
+    fi
+    detect_pm
+    command -v sudo >/dev/null 2>&1 || pkg_install sudo
+    if getent group sudo >/dev/null; then run usermod -aG sudo "$name"; elif getent group wheel >/dev/null; then run usermod -aG wheel "$name"; fi
+  fi
+  find_missing
+  if [ ${#MISSING[@]} -gt 0 ] && [ -n "$PM" ] && ask_yn "$(L "Install what is missing (${MISSING[*]})?" "Installer ce qui manque (${MISSING[*]}) ?")" y; then
+    task "$(L "Install ${MISSING[*]}" "Installer ${MISSING[*]}")" pkg_install "${MISSING[@]}" || stop_task "These programs could not be installed." "Ces programmes n'ont pas pu être installés."
+  fi
+  run loginctl enable-linger "$name"
+  if [ "$DRY_RUN" = 1 ]; then say "[dry-run] The installer would now continue as $name." "[dry-run] L'installateur continuerait maintenant avec $name."; exit 0; fi
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/user/$(id -u "$name")/bus" ] && break; sleep 1; done
+  tmp=$(mktemp -d); chmod 755 "$tmp"
+  if [ -n "$APP_DIR" ]; then cp -r "$APP_DIR" "$tmp/code"; REPO_FROM="$tmp/code"; else REPO_FROM=""; fi
+  home=$(getent passwd "$name" | cut -d: -f6)
+  if [ -n "$REPO_FROM" ] && [ ! -e "$home/blinkercode" ]; then cp -r "$REPO_FROM" "$home/blinkercode"; chown -R "$name:" "$home/blinkercode"; fi
+  if [ -f "$home/blinkercode/install.sh" ]; then set -- bash "$home/blinkercode/install.sh"
+  else
+    curl -fsSL "https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh" -o "$tmp/install.sh" && chmod 644 "$tmp/install.sh"
+    set -- bash "$tmp/install.sh"
+  fi
+  cd /
+  exec runuser -u "$name" -- env HOME="$home" USER="$name" LOGNAME="$name" XDG_RUNTIME_DIR="/run/user/$(id -u "$name")" \
+    SSH_CONNECTION="${SSH_CONNECTION:-}" "$@" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --lang "$UI_LANG"
+}
+
+# --- Quick installation ----------------------------------------------------------------------------
+quick_networks() {
+  local vpn c args=()
+  if [ -n "$OPT_NETWORKS" ]; then NETWORKS=$OPT_NETWORKS; return 0; fi
+  if ! on_internet; then NETWORKS=$(detect_networks); return 0; fi
+  vpn=$(vpn_networks)
+  say "" ""
+  warn "This server is on the Internet. BlinkerCode gives full control of it, and its page is not encrypted (HTTP): do not open it to everyone." \
+       "Ce serveur est sur Internet. BlinkerCode en donne le contrôle complet, et sa page n'est pas chiffrée (HTTP) : ne l'ouvre pas à tout le monde."
+  [ -z "$vpn" ] || args+=("$(L "Through my VPN (recommended)" "Par mon VPN (conseillé)")" "$vpn")
+  args+=("$(L "Through SSH$([ -n "$vpn" ] || echo ' (recommended)')" "Par SSH$([ -n "$vpn" ] || echo ' (conseillé)')")" "$(L "Encrypted. One command to run on your computer, shown at the end." "Chiffré. Une commande à lancer sur ton ordinateur, donnée à la fin.")")
+  if is_ipv4 "$CLIENT_IP" && ! is_private "$CLIENT_IP"; then
+    args+=("$(L "Only from my current address" "Seulement depuis mon adresse actuelle")" "$(L "$CLIENT_IP. Not encrypted, and stops working if your address changes." "$CLIENT_IP. Non chiffré, et ne marche plus si ton adresse change.")")
+  fi
+  menu c "$(L "How will you open BlinkerCode?" "Comment ouvriras-tu BlinkerCode ?")" "${args[@]}"
+  [ -n "$vpn" ] || c=$((c + 1))
+  case $c in
+    1) NETWORKS=$vpn ;;
+    2) NETWORKS=127.0.0.1/32; VIA=tunnel ;;
+    *) NETWORKS=$CLIENT_IP/32 ;;
+  esac
+}
+
+can_sudo() { [ "$(id -u)" = 0 ] || { command -v sudo >/dev/null 2>&1 && { sudo -n true 2>/dev/null || id -nG | grep -qwE 'sudo|wheel|admin|root'; }; }; }
+
+quick_plan() {
+  local dest=$1 line
+  find_missing
+  detect_firewall
+  PORT=${OPT_PORT:-8787}
+  if [ -z "$OPT_PORT" ]; then while ! port_free "$PORT" && [ "$PORT" -lt 8887 ]; do PORT=$((PORT + 1)); done; fi
+  quick_networks
+  if [ "$NETWORKS" = 127.0.0.1/32 ]; then FIREWALL=""; fi
+  if [ -z "$OPT_ADMIN" ]; then if [ "$YES" != 1 ] && can_sudo; then OPT_ADMIN=1; else OPT_ADMIN=0; fi; fi
+  [ "$YES" != 1 ] || FIREWALL=""
+  printf '\n%s\n' "${B}$(L "Here is what I am going to do:" "Voici ce que je vais faire :")${R}"
+  item() { printf '  • %s\n' "$(L "$1" "$2")"; }
+  [ ${#MISSING[@]} -eq 0 ] || item "install what is missing: ${MISSING[*]}" "installer ce qui manque : ${MISSING[*]}"
+  [ -f "$dest/server.py" ] || item "download BlinkerCode into $dest" "télécharger BlinkerCode dans $dest"
+  item "start BlinkerCode now, and each time the server starts" "lancer BlinkerCode maintenant, et à chaque démarrage du serveur"
+  if [ "$VIA" = tunnel ]; then item "make it reachable only through SSH (port $PORT)" "le rendre accessible seulement par SSH (port $PORT)"
+  else item "make it reachable only from: ${NETWORKS//,/, } (port $PORT)" "le rendre accessible seulement depuis : ${NETWORKS//,/, } (port $PORT)"; fi
+  [ -z "$FIREWALL" ] || item "open this port in the $FIREWALL firewall, for these addresses only" "ouvrir ce port dans le pare-feu $FIREWALL, pour ces adresses seulement"
+  if [ "$OPT_ADMIN" = 1 ]; then
+    item "let BlinkerCode install Coolify, Dokploy and the Codex sandbox as administrator, only when you ask for it in the browser" \
+         "permettre à BlinkerCode d'installer Coolify, Dokploy et le bac à sable de Codex en administrateur, seulement quand tu le demandes dans le navigateur"
+    printf '    %s\n' "${DIM}$(L "To take this back later: $ADMIN remove (with sudo), or in Settings." "À retirer quand tu veux dans les Paramètres, ou avec : sudo $ADMIN remove")${R}"
+  fi
+  printf '\n'
+  ask_yn "$(L "Shall I start?" "Je commence ?")" y || { say "Nothing was changed." "Rien n'a été changé."; exit 0; }
+  AGREED=1
+}
+
+# One password, before the work: afterwards nothing waits for an answer
+quick_sudo() {
+  { [ -n "$SUDO" ] && [ "$DRY_RUN" != 1 ] && [ "$YES" != 1 ]; } || return 0
+  if [ ${#MISSING[@]} -eq 0 ] && [ "$OPT_ADMIN" != 1 ] && [ -z "$FIREWALL" ]; then return 0; fi
+  sudo -n true 2>/dev/null && return 0
+  say "Your password on this server (nothing shows while you type):" "Ton mot de passe sur ce serveur (rien ne s'affiche pendant la frappe) :"
+  if ! sudo -v; then
+    [ ${#MISSING[@]} -eq 0 ] || die "$(L "Without it, I cannot install: ${MISSING[*]}." "Sans lui, je ne peux pas installer : ${MISSING[*]}.")"
+    warn "I continue without the administrator steps." "Je continue sans les étapes d'administrateur."
+    OPT_ADMIN=0 FIREWALL=""
+  fi
+}
+
+quick_prereqs() {
+  quick_sudo
+  [ ${#MISSING[@]} -gt 0 ] || return 0
+  [ -n "$PM" ] || die "$(L "Install ${MISSING[*]} with your package manager, then run the same command again." "Installe ${MISSING[*]} avec ton gestionnaire de paquets, puis relance la même commande.")"
+  if [ "$YES" = 1 ] && [ "$DRY_RUN" != 1 ]; then die "$(L "Required: $(pkg_install_cmd "${MISSING[*]}")" "Requis : $(pkg_install_cmd "${MISSING[*]}")")"; fi
+  task "$(L "Install ${MISSING[*]}" "Installer ${MISSING[*]}")" pkg_install "${MISSING[@]}" || stop_task "These programs could not be installed." "Ces programmes n'ont pas pu être installés."
+  [ "$DRY_RUN" = 1 ] || { find_missing; [ ${#MISSING[@]} -eq 0 ] || die "$(L "Still missing: ${MISSING[*]}" "Il manque encore : ${MISSING[*]}")"; }
+}
+
+quick_install() {
+  MODE=systemd
+  if [ "$AGREED" = 1 ]; then find_missing; detect_firewall; PORT=${OPT_PORT:-8787}; NETWORKS=$OPT_NETWORKS; [ "$NETWORKS" != 127.0.0.1/32 ] || FIREWALL=""
+  else quick_plan "$APP_DIR"
+  fi
+  quick_prereqs
+  command -v systemctl >/dev/null 2>&1 || die "$(L "BlinkerCode needs systemd, missing on this system." "BlinkerCode demande systemd, absent de ce système.")"
+  PROJECTS=${OPT_PROJECTS:-}
+  if [ -z "$PROJECTS" ]; then
+    if [ -d "$HOME/projets" ]; then PROJECTS="$HOME/projets"; elif [ -d "$HOME/projects" ]; then PROJECTS="$HOME/projects"
+    elif [ "$UI_LANG" = fr ]; then PROJECTS="$HOME/projets"; else PROJECTS="$HOME/projects"; fi
+  fi
+  PROJECTS=$(expand_path "$PROJECTS")
+  task "$(L "Start BlinkerCode" "Lancer BlinkerCode")" quick_service || stop_task "BlinkerCode did not start." "BlinkerCode n'a pas démarré."
+  if [ "$YES" != 1 ]; then
+    task "$(L "Start it with the server" "Le lancer avec le serveur")" enable_linger || warn "BlinkerCode will stop when you log out." "BlinkerCode s'arrêtera à ta déconnexion."
+  fi
+  if [ -n "$FIREWALL" ]; then
+    task "$(L "Open port $PORT in the firewall" "Ouvrir le port $PORT dans le pare-feu")" open_firewall || warn "Open port $PORT yourself in $FIREWALL." "Ouvre toi-même le port $PORT dans $FIREWALL."
+  fi
+  if [ "$OPT_ADMIN" = 1 ]; then
+    task "$(L "Allow installations from the browser" "Permettre les installations depuis le navigateur")" setup_admin \
+      || warn "Not done: you can allow it later in Settings." "Pas fait : tu pourras l'autoriser plus tard dans les Paramètres."
+  fi
+  final_message "$PORT" systemd
+}
+quick_service() { run mkdir -p "$PROJECTS"; install_service; wait_ready "$PORT"; }
+
 # --- Existing installation: update ---------------------------------------------------------------
-SERVICE_FILE="$HOME/.config/systemd/user/helmshell.service"
-ENV_FILE="$HOME/.config/helmshell/helmshell.env"
+# Installed when the project was called Helmshell: the service and the data folder keep that name.
+SVC=blinkercode
+if [ ! -f "$HOME/.config/blinkercode/config.json" ] && { [ -f "$HOME/.config/helmshell/config.json" ] || [ -f "$HOME/.config/systemd/user/helmshell.service" ]; }; then
+  SVC=helmshell
+fi
+SERVICE_FILE="$HOME/.config/systemd/user/$SVC.service"
+ENV_FILE="$HOME/.config/$SVC/$SVC.env"
 
 render_service() {
   local content py
-  content=$(<"$APP_DIR/deploy/helmshell.service")
-  py=$(command -v python3 || echo /usr/bin/python3)
+  content=$(<"$APP_DIR/deploy/blinkercode.service")
+  python_ok || true
+  py=${PYTHON:-/usr/bin/python3}
   shopt -u patsub_replacement 2>/dev/null || true
-  content=${content//"%h/helmshell"/"$APP_DIR"}
+  content=${content//"%h/.config/blinkercode/blinkercode.env"/"$ENV_FILE"}
+  content=${content//"%h/blinkercode"/"$APP_DIR"}
   content=${content//"/usr/bin/python3"/"$py"}
   run mkdir -p "$HOME/.config/systemd/user"
   write_file "$SERVICE_FILE" 644 "$content"
+}
+
+# deploy/.env written before the rename: same values under the new names (a copy is kept as .env.bak).
+migrate_docker_env() {
+  local f="$APP_DIR/deploy/.env" content
+  grep -q '^HELMSHELL_' "$f" 2>/dev/null || return 0
+  backup "$f"
+  content=$(sed -E 's/^(#?)HELMSHELL_/\1BLINKERCODE_/' "$f")
+  if [ "$SVC" = helmshell ]; then content+=$'\n'"BLINKERCODE_CONFIG=.config/helmshell"; fi
+  write_file "$f" 600 "$content"
 }
 
 update_existing() {
@@ -359,14 +708,15 @@ update_existing() {
     warn "$APP_DIR is not a git clone: code not updated." "$APP_DIR n'est pas un clone git : code non mis à jour."
   fi
   if [ "$mode" = docker ]; then
+    migrate_docker_env
     run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$APP_DIR/deploy/.env" pull
-    run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$APP_DIR/deploy/.env" up -d
+    run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$APP_DIR/deploy/.env" up -d --remove-orphans
   else
     render_service
     run systemctl --user daemon-reload
-    run systemctl --user restart helmshell
+    run systemctl --user restart $SVC
   fi
-  ok "Helmshell updated, settings kept." "Helmshell mis à jour, réglages conservés."
+  ok "BlinkerCode updated, settings kept." "BlinkerCode mis à jour, réglages conservés."
   UPDATING=1
   final_message "$(existing_port "$mode")" "$mode"
   exit 0
@@ -375,7 +725,7 @@ update_existing() {
 existing_port() {
   local f p=""
   if [ "$1" = docker ]; then f="$APP_DIR/deploy/.env"; else f=$ENV_FILE; fi
-  [ -f "$f" ] && p=$(sed -n -E 's/^HELMSHELL_PORT=//p' "$f" | tail -n1)
+  [ -f "$f" ] && p=$(sed -n -E 's/^(BLINKERCODE|HELMSHELL)_PORT=//p' "$f" | tail -n1)
   printf '%s' "${p:-8787}"
 }
 
@@ -386,7 +736,7 @@ check_existing() {
   fi
   [ -n "$mode" ] || return 0
   printf '\n'
-  ok "Existing Helmshell installation found ($mode)." "Installation existante de Helmshell trouvée ($mode)."
+  ok "Existing BlinkerCode installation found ($mode)." "Installation existante de BlinkerCode trouvée ($mode)."
   if ask_yn "$(L "Update it (git pull + restart, settings kept)?" "La mettre à jour (git pull + redémarrage, réglages conservés) ?")" y; then
     update_existing "$mode"
   fi
@@ -401,103 +751,39 @@ backup() {
 
 # --- Steps ---------------------------------------------------------------------------------------
 check_prereqs() {
-  step 2 "Prerequisites" "Prérequis"
-  detect_pm
-  local missing=() tool
-  if python_ok; then ok "python3 $(python3 -c 'import platform; print(platform.python_version())')" "python3 $(python3 -c 'import platform; print(platform.python_version())')"
-  elif command -v python3 >/dev/null 2>&1; then
-    die "$(L "Python 3.10 or newer is required (found $(python3 -V 2>&1)). Upgrade your distribution's Python first." \
-             "Python 3.10 ou plus est requis (trouvé : $(python3 -V 2>&1)). Mets d'abord à jour le Python de ta distribution.")"
-  else missing+=(python3)
-  fi
-  for tool in tmux git; do
-    if command -v "$tool" >/dev/null 2>&1; then ok "$tool" "$tool"; else missing+=("$tool"); fi
-  done
-  [ ${#missing[@]} -eq 0 ] && return 0
-  warn "Missing: ${missing[*]}" "Manquant : ${missing[*]}"
+  step 1 "Required programs" "Programmes nécessaires"
+  find_missing
+  if [ ${#MISSING[@]} -eq 0 ]; then ok "Everything is there." "Tout est là."; return 0; fi
+  warn "Missing: ${MISSING[*]}" "Manquant : ${MISSING[*]}"
   if [ -z "$PM" ]; then
     die "$(L "Install them with your package manager, then re-run the installer." "Installe-les avec ton gestionnaire de paquets, puis relance l'installateur.")"
   fi
-  if ask_yn "$(L "Install them now ($(pkg_install_cmd "${missing[*]}"))?" "Les installer maintenant ($(pkg_install_cmd "${missing[*]}")) ?")" n; then
-    pkg_install "${missing[@]}"
+  if ask_yn "$(L "Install them now ($(pkg_install_cmd "${MISSING[*]}"))?" "Les installer maintenant ($(pkg_install_cmd "${MISSING[*]}")) ?")" y_no_sudo; then
+    pkg_install "${MISSING[@]}"
   elif [ "$DRY_RUN" = 1 ]; then
-    warn "[dry-run] Continuing although ${missing[*]} is missing." "[dry-run] On continue malgré l'absence de ${missing[*]}."
+    warn "[dry-run] Continuing although ${MISSING[*]} is missing." "[dry-run] On continue malgré l'absence de ${MISSING[*]}."
     return 0
   else
-    die "$(L "Required: $(pkg_install_cmd "${missing[*]}")" "Requis : $(pkg_install_cmd "${missing[*]}")")"
+    die "$(L "Required: $(pkg_install_cmd "${MISSING[*]}")" "Requis : $(pkg_install_cmd "${MISSING[*]}")")"
   fi
   if [ "$DRY_RUN" != 1 ]; then
-    python_ok && command -v tmux >/dev/null && command -v git >/dev/null \
-      || die "$(L "Prerequisites still missing." "Prérequis toujours manquants.")"
+    find_missing
+    [ ${#MISSING[@]} -eq 0 ] || die "$(L "Still missing: ${MISSING[*]}" "Il manque encore : ${MISSING[*]}")"
   fi
-}
-
-codex_install_cmd() {
-  local major prefix
-  if [ "$OPT_MODE" != docker ] && command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-    major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-    prefix=$(npm prefix -g 2>/dev/null || echo /nonexistent)
-    # npm only when Node is recent enough and the global prefix is writable without sudo
-    if [ "${major:-0}" -ge 18 ] 2>/dev/null && { [ -w "$prefix/lib/node_modules" ] || [ -w "$prefix/lib" ]; }; then
-      printf '%s' "$CODEX_INSTALL_NPM"; return 0
-    fi
-  fi
-  printf '%s' "$CODEX_INSTALL_SH"
-}
-
-check_agents() {
-  step 3 "AI agents" "Agents IA"
-  local cmd
-  if has_claude; then ok "Claude Code" "Claude Code"
-  else
-    warn "Claude Code (claude) not found." "Claude Code (claude) introuvable."
-    if [ "$NO_AGENTS" != 1 ] && ask_yn "$(L "Install Claude Code ($CLAUDE_INSTALL)?" "Installer Claude Code ($CLAUDE_INSTALL) ?")" n; then
-      run_sh "$CLAUDE_INSTALL" || warn "Claude Code installation failed." "L'installation de Claude Code a échoué."
-    fi
-  fi
-  if has_codex; then ok "OpenAI Codex" "OpenAI Codex"
-  else
-    warn "OpenAI Codex (codex) not found." "OpenAI Codex (codex) introuvable."
-    cmd=$(codex_install_cmd)
-    if [ "$NO_AGENTS" != 1 ] && ask_yn "$(L "Install Codex ($cmd)?" "Installer Codex ($cmd) ?")" n; then
-      run_sh "$cmd" || warn "Codex installation failed." "L'installation de Codex a échoué."
-    fi
-  fi
-  if has_agy; then ok "Google Antigravity" "Google Antigravity"
-  else
-    warn "Google Antigravity CLI (agy) not found." "Google Antigravity CLI (agy) introuvable."
-    if [ "$NO_AGENTS" != 1 ] && ask_yn "$(L "Install Antigravity CLI ($AGY_INSTALL)?" "Installer Antigravity CLI ($AGY_INSTALL) ?")" n; then
-      run_sh "$AGY_INSTALL" || warn "Antigravity CLI installation failed." "L'installation d'Antigravity CLI a échoué."
-    fi
-  fi
-  if ! has_claude && ! has_codex && ! has_agy && [ "$DRY_RUN" != 1 ]; then
-    warn "No AI agent installed: Helmshell will work (files, Git, terminals) but cannot start agent sessions." \
-         "Aucun agent IA installé : Helmshell fonctionnera (fichiers, Git, terminaux) mais sans sessions d'agent."
-    if [ "$YES" != 1 ] && ! ask_yn "$(L "Continue anyway?" "Continuer quand même ?")" n; then
-      die "$(L "Install Claude Code, Codex or Antigravity, then re-run the installer." "Installe Claude Code, Codex ou Antigravity, puis relance l'installateur.")"
-    fi
-  fi
-  say "Remember to log in once, as $USER, before using an agent in Helmshell:" \
-      "Pense à te connecter une fois, en tant que $USER, avant d'utiliser un agent dans Helmshell :"
-  printf '    %s\n' "Claude Code : claude   $(L "then" "puis") /login" "Codex       : codex login --device-auth" \
-    "Antigravity : agy login --no-browser"
 }
 
 choose_mode() {
-  step 4 "Installation mode" "Mode d'installation"
-  local ans
+  step 2 "How BlinkerCode runs" "Façon de faire tourner BlinkerCode"
+  local c
   if [ -n "$OPT_MODE" ]; then
     MODE=$OPT_MODE
   elif docker_ok; then
-    say "  1) systemd: user service running directly on the server (recommended)" \
-        "  1) systemd : service utilisateur, directement sur le serveur (recommandé)"
-    say "  2) docker: container (ghcr.io/mrddream/helmshell) driving the host's tmux" \
-        "  2) docker : conteneur (ghcr.io/mrddream/helmshell) qui pilote le tmux de l'hôte"
-    ask ans "$(L "Mode" "Mode")" 1
-    case $ans in 2|docker) MODE=docker ;; *) MODE=systemd ;; esac
+    menu c "$(L "Directly or in a container?" "Directement ou dans un conteneur ?")" \
+      "$(L "Directly on the server (recommended)" "Directement sur le serveur (conseillé)")" "$(L "A service of your user (systemd)." "Un service de ton utilisateur (systemd).")" \
+      "$(L "In a Docker container" "Dans un conteneur Docker")" "ghcr.io/mrddream/blinkercode"
+    case $c in 2) MODE=docker ;; *) MODE=systemd ;; esac
   else
     MODE=systemd
-    say "Docker Compose not available: systemd mode." "Docker Compose indisponible : mode systemd."
   fi
   if [ "$MODE" = docker ] && ! docker_ok; then
     die "$(L "docker compose does not work for $USER." "docker compose ne fonctionne pas pour $USER.")"
@@ -509,7 +795,7 @@ choose_mode() {
 }
 
 choose_projects() {
-  step 5 "Projects folder" "Dossier des projets"
+  step 3 "Projects folder" "Dossier des projets"
   local def
   if [ -n "$OPT_PROJECTS" ]; then def=$OPT_PROJECTS
   elif [ -d "$HOME/projets" ]; then def="$HOME/projets"
@@ -527,7 +813,7 @@ choose_projects() {
 }
 
 choose_port() {
-  step 6 "Port" "Port"
+  step 4 "Port" "Port"
   while :; do
     ask PORT "$(L "Port of the web interface" "Port de l'interface web")" "${OPT_PORT:-8787}"
     if [[ $PORT =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ]; then break; fi
@@ -535,20 +821,23 @@ choose_port() {
     warn "Invalid port." "Port invalide."
   done
   if command -v ss >/dev/null 2>&1 && [ -n "$(ss -ltnH "sport = :$PORT" 2>/dev/null)" ]; then
-    warn "Port $PORT is already in use (fine if it is a previous Helmshell)." \
-         "Le port $PORT est déjà utilisé (normal si c'est un Helmshell précédent)."
+    warn "Port $PORT is already in use (fine if it is a previous BlinkerCode)." \
+         "Le port $PORT est déjà utilisé (normal si c'est un BlinkerCode précédent)."
   fi
 }
 
 choose_networks() {
-  step 7 "Allowed networks" "Réseaux autorisés"
+  step 5 "Who can open BlinkerCode" "Qui peut ouvrir BlinkerCode"
   local def item ok_all
-  def=${OPT_NETWORKS:-$(detect_networks)}
-  say "Only these networks can reach Helmshell (others get a 403); refine later in Settings › Security." \
-      "Seuls ces réseaux peuvent joindre Helmshell (les autres reçoivent une 403) ; à affiner ensuite dans Paramètres › Sécurité."
+  if on_internet && [ "$YES" != 1 ]; then quick_networks; def=$NETWORKS
+  elif on_internet && [ -z "$OPT_NETWORKS" ]; then def=$(vpn_networks); def=${def:-127.0.0.1/32}  # never the provider's public network
+  else def=${OPT_NETWORKS:-$(detect_networks)}
+  fi
+  say "Only these addresses can open BlinkerCode. You can change them later in Settings › Security." \
+      "Seules ces adresses peuvent ouvrir BlinkerCode. À changer ensuite dans Paramètres › Sécurité."
   [ -n "$LAN_IP" ] && say "Detected: $LAN_IP on $DEFAULT_IFACE." "Détecté : $LAN_IP sur $DEFAULT_IFACE."
   while :; do
-    ask NETWORKS "$(L "Networks (comma-separated CIDRs)" "Réseaux (CIDR séparés par des virgules)")" "$def"
+    ask NETWORKS "$(L "Addresses or networks, separated by commas" "Adresses ou réseaux, séparés par des virgules")" "$def"
     NETWORKS=${NETWORKS// /}
     ok_all=1
     IFS=, read -r -a _items <<<"$NETWORKS"
@@ -562,24 +851,22 @@ choose_networks() {
 }
 
 choose_password() {
-  step 8 "Password" "Mot de passe"
+  step 6 "Password" "Mot de passe"
   PASSWORD=""
   if [ "$MODE" = docker ]; then
-    say "Helmshell generates a random initial password on first start; change it in Settings › Security." \
-        "Helmshell génère un mot de passe initial aléatoire au premier lancement ; change-le dans Paramètres › Sécurité."
+    say "BlinkerCode generates a random initial password on first start; change it in Settings › Security." \
+        "BlinkerCode génère un mot de passe initial aléatoire au premier lancement ; change-le dans Paramètres › Sécurité."
     return 0
   fi
-  say "  1) Generated by Helmshell on first start (recommended: stored hashed, changeable in Settings)" \
-      "  1) Généré par Helmshell au premier lancement (recommandé : stocké haché, modifiable dans Paramètres)"
-  say "  2) Fixed password of your choice (stored in $ENV_FILE, chmod 600; cannot be changed from the interface)" \
-      "  2) Mot de passe fixe de ton choix (stocké dans $ENV_FILE, chmod 600 ; non modifiable depuis l'interface)"
   local ans p2
-  ask ans "$(L "Choice" "Choix")" 1
+  menu ans "$(L "Password of BlinkerCode" "Mot de passe de BlinkerCode")" \
+    "$(L "Generated (recommended)" "Créé automatiquement (conseillé)")" "$(L "Shown at the end; you choose yours in the browser." "Affiché à la fin ; tu choisis le tien dans le navigateur.")" \
+    "$(L "Fixed, chosen now" "Fixe, choisi maintenant")" "$(L "Stored in $ENV_FILE; cannot be changed from the browser." "Gardé dans $ENV_FILE ; pas modifiable depuis le navigateur.")"
   [ "$ans" = 2 ] || return 0
   while :; do
-    read -r -s -p "$(L "Password (12 characters or more): " "Mot de passe (12 caractères ou plus) : ")" PASSWORD <"$TTY" || true
+    read -r -s -p "$(L "Password (12 characters or more): " "Mot de passe (12 caractères ou plus) : ")" PASSWORD <&3 || true
     printf '\n'
-    read -r -s -p "$(L "Again: " "Encore : ")" p2 <"$TTY" || true
+    read -r -s -p "$(L "Again: " "Encore : ")" p2 <&3 || true
     printf '\n'
     if [ "${#PASSWORD}" -lt 12 ]; then warn "Too short." "Trop court."
     elif [ "$PASSWORD" != "$p2" ]; then warn "The two entries differ." "Les deux saisies diffèrent."
@@ -595,130 +882,160 @@ env_quote() {
   printf '"%s"' "$v"
 }
 
+choose_admin() {
+  step 7 "Installations from the browser" "Installations depuis le navigateur"
+  if [ "$OPT_ADMIN" = 0 ]; then return 0; fi
+  if [ "$OPT_ADMIN" != 1 ]; then
+    say "BlinkerCode can install Coolify, Dokploy and the Codex sandbox when you ask for it in the browser. For that, one small program of a fixed list of actions gets administrator rights. Anyone signed in to BlinkerCode could then start these installations." \
+        "BlinkerCode peut installer Coolify, Dokploy et le bac à sable de Codex quand tu le demandes dans le navigateur. Pour cela, un petit programme, limité à une liste fixe d'actions, reçoit les droits d'administrateur. Toute personne connectée à BlinkerCode pourrait alors lancer ces installations."
+    ask_yn "$(L "Allow it (sudo, once)?" "L'autoriser (sudo, une seule fois) ?")" y_no_sudo || return 0
+  fi
+  setup_admin || warn "Not done: you can allow it later in Settings." "Pas fait : tu pourras l'autoriser plus tard dans les Paramètres."
+}
+
 install_systemd() {
   printf '\n%s\n' "${B}$(L "Installing (systemd)" "Installation (systemd)")${R}"
+  install_service
+  offer_linger
+}
+
+install_service() {
+  [ -n "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
   if [ "$DRY_RUN" != 1 ] && ! systemctl --user show-environment >/dev/null 2>&1; then
     die "$(L "The systemd user manager is not reachable (log in over SSH as $USER, not with su)." \
              "Le gestionnaire systemd utilisateur est injoignable (connecte-toi en SSH en tant que $USER, pas avec su).")"
   fi
-  run mkdir -p "$HOME/.config/helmshell"
-  run chmod 700 "$HOME/.config/helmshell"
+  run mkdir -p "$HOME/.config/$SVC"
+  run chmod 700 "$HOME/.config/$SVC"
   backup "$ENV_FILE"
   local content
-  content="# Helmshell settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
-# All options: $APP_DIR/deploy/helmshell.env.example. Apply changes with: systemctl --user restart helmshell
-HELMSHELL_HOST=0.0.0.0
-HELMSHELL_PORT=$PORT
-HELMSHELL_LANGUAGE=$UI_LANG
+  content="# BlinkerCode settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
+# All options: $APP_DIR/deploy/blinkercode.env.example. Apply changes with: systemctl --user restart $SVC
+BLINKERCODE_HOST=0.0.0.0
+BLINKERCODE_PORT=$PORT
+BLINKERCODE_LANGUAGE=$UI_LANG
 PROJECTS_ROOT=$PROJECTS
-HELMSHELL_ALLOWED_NETWORKS=$NETWORKS"
-  if [ -n "$PASSWORD" ]; then content+=$'\n'"HELMSHELL_PASSWORD=$(env_quote "$PASSWORD")"; fi
+BLINKERCODE_ALLOWED_NETWORKS=$NETWORKS"
+  if [ -n "$PASSWORD" ]; then content+=$'\n'"BLINKERCODE_PASSWORD=$(env_quote "$PASSWORD")"; fi
   write_file "$ENV_FILE" 600 "$content"
   backup "$SERVICE_FILE"
   render_service
   run systemctl --user daemon-reload
-  run systemctl --user enable helmshell
-  run systemctl --user restart helmshell
-  offer_linger
+  run systemctl --user enable $SVC
+  run systemctl --user restart $SVC
 }
 
 install_docker() {
   printf '\n%s\n' "${B}$(L "Installing (docker)" "Installation (docker)")${R}"
-  if [ "$DRY_RUN" != 1 ] && systemctl --user is-active --quiet helmshell 2>/dev/null; then
-    warn "The systemd service \"helmshell\" is running and would conflict with the container." \
-         "Le service systemd « helmshell » tourne et entrerait en conflit avec le conteneur."
+  if [ "$DRY_RUN" != 1 ] && systemctl --user is-active --quiet $SVC 2>/dev/null; then
+    warn "The systemd service \"$SVC\" is running and would conflict with the container." \
+         "Le service systemd « $SVC » tourne et entrerait en conflit avec le conteneur."
     if ask_yn "$(L "Stop and disable it?" "L'arrêter et le désactiver ?")" y; then
-      run systemctl --user disable --now helmshell
+      run systemctl --user disable --now $SVC
     fi
   fi
   run bash "$APP_DIR/deploy/prepare-host.sh"
   local envf="$APP_DIR/deploy/.env" content
   backup "$envf"
-  content="# Helmshell container settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
+  content="# BlinkerCode container settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
 # All options: deploy/.env.example
-HELMSHELL_HOME=$HOME
+BLINKERCODE_HOME=$HOME
 HOST_USER=$USER
 HOST_UID=$(id -u)
 HOST_GID=$(id -g)
-HELMSHELL_PORT=$PORT
-HELMSHELL_LANG=$UI_LANG
-HELMSHELL_ALLOWED_NETWORKS=$NETWORKS
-HELMSHELL_PROJECTS_ROOT=$PROJECTS"
+BLINKERCODE_PORT=$PORT
+BLINKERCODE_LANG=$UI_LANG
+BLINKERCODE_ALLOWED_NETWORKS=$NETWORKS
+BLINKERCODE_PROJECTS_ROOT=$PROJECTS"
+  if [ "$SVC" = helmshell ]; then content+=$'\n'"BLINKERCODE_CONFIG=.config/helmshell"; fi
   write_file "$envf" 600 "$content"
   run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$envf" pull
-  run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$envf" up -d
+  run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$envf" up -d --remove-orphans
   offer_linger
 }
 
+wait_ready() {
+  local i
+  [ "$DRY_RUN" != 1 ] || return 0
+  for i in $(seq 1 60); do
+    if (exec 9<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
 final_message() {
-  local port=$1 mode=$2 host pwfile="" i
+  local port=$1 mode=$2 host pwfile="" up=1 n=1
   host=${LAN_IP%/*}
   [ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{print $1}')
-  [ -n "$host" ] || host="<server-ip>"
+  [ -n "$host" ] || host="$(L "<server address>" "<adresse du serveur>")"
   if [ "$DRY_RUN" != 1 ]; then
-    say "Waiting for Helmshell to start…" "Attente du démarrage de Helmshell…"
-    for i in $(seq 1 60); do
-      pwfile=$(initial_password_file || true)
-      [ -n "$pwfile" ] && break
-      if command -v python3 >/dev/null 2>&1 && python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', $port), 1)" 2>/dev/null; then break; fi
-      sleep 1
-    done
+    wait_ready "$port" || up=0
     pwfile=$(initial_password_file || true)
   fi
-  printf '\n%s\n' "${B}${GRN}Helmshell: http://$host:$port${R}"
+  if [ $up = 1 ]; then printf '\n%s\n\n' "${B}${GRN}$(L "BlinkerCode is ready." "BlinkerCode est prêt.")${R}"
+  else printf '\n'; warn "BlinkerCode is installed but does not answer yet." "BlinkerCode est installé mais ne répond pas encore."; fi
+  if [ "$VIA" = tunnel ]; then
+    printf '  %s. %s\n     %s\n' $((n++)) "$(L "On your computer, open a terminal and leave this command running:" "Sur ton ordinateur, ouvre un terminal et laisse tourner cette commande :")" "${B}ssh -N -L $port:localhost:$port $USER@$host${R}"
+    host=localhost
+  fi
+  printf '  %s. %s %s\n' $((n++)) "$(L "Open this page:" "Ouvre cette page :")" "${B}${CYA}http://$host:$port${R}"
   if [ -n "$pwfile" ]; then
-    say "Initial password: $(<"$pwfile")  (file: $pwfile)" "Mot de passe initial : $(<"$pwfile")  (fichier : $pwfile)"
-    say "Change it in Settings › Security: the file is then deleted." "Change-le dans Paramètres › Sécurité : le fichier est alors supprimé."
+    printf '  %s. %s %s\n' $((n++)) "$(L "Password:" "Mot de passe :")" "${B}$(<"$pwfile")${R}"
+    printf '\n'
+    say "The rest happens there: your password, your AI, putting projects online." "La suite se passe là : ton mot de passe, ton IA, la mise en ligne de tes projets."
   elif [ "$UPDATING" = 1 ]; then
     say "Password: unchanged." "Mot de passe : inchangé."
   elif [ -n "${PASSWORD:-}" ]; then
     say "Password: the one you typed (stored in $ENV_FILE)." "Mot de passe : celui que tu as saisi (stocké dans $ENV_FILE)."
   else
-    say "Initial password: in ~/.config/helmshell/ (initial password file) once Helmshell has started." \
-        "Mot de passe initial : dans ~/.config/helmshell/ (fichier du mot de passe initial) une fois Helmshell démarré."
+    say "Password: the one you already use, or the one written in ~/.config/$SVC/ on first start." \
+        "Mot de passe : celui que tu utilises déjà, ou celui écrit dans ~/.config/$SVC/ au premier lancement."
   fi
   if [ "$mode" = docker ]; then
-    say "Logs: docker compose -f $APP_DIR/deploy/docker-compose.yml --env-file $APP_DIR/deploy/.env logs -f" \
-        "Journaux : docker compose -f $APP_DIR/deploy/docker-compose.yml --env-file $APP_DIR/deploy/.env logs -f"
+    printf '%s\n' "${DIM}$(L "Logs:" "Journaux :") docker compose -f $APP_DIR/deploy/docker-compose.yml --env-file $APP_DIR/deploy/.env logs -f${R}"
   else
-    say "Status: systemctl --user status helmshell · Logs: journalctl --user -u helmshell -f" \
-        "État : systemctl --user status helmshell · Journaux : journalctl --user -u helmshell -f"
+    printf '%s\n' "${DIM}$(L "If something goes wrong:" "En cas de souci :") journalctl --user -u $SVC -e${R}"
   fi
-  say "Keep Helmshell on your LAN or VPN: it gives a shell on this server." \
-      "Garde Helmshell sur ton réseau local ou ton VPN : il donne un shell sur ce serveur."
 }
 
 # --- Main ----------------------------------------------------------------------------------------
 main() {
   parse_args "$@"
+  guess_language
+  if [ "$REMOVE_ADMIN" = 1 ]; then
+    if [ -x "$ADMIN" ]; then run $SUDO "$ADMIN" remove; fi
+    ok "BlinkerCode has no administrator permission any more." "BlinkerCode n'a plus d'autorisation d'administrateur."
+    exit 0
+  fi
   setup_tty
   [ "$DRY_RUN" = 1 ] && printf '%s\n' "${YEL}Dry run: nothing will be changed.${R}"
-  if ! find_checkout; then
-    bootstrap
-  fi
+  find_checkout || true
   case $APP_DIR in
-    *[[:space:]%]*) die "The Helmshell folder path must not contain spaces or %: $APP_DIR" ;;
+    *[[:space:]%]*) die "The BlinkerCode folder path must not contain spaces or %: $APP_DIR" ;;
   esac
-  if [ "$(id -u)" = 0 ]; then
-    UI_LANG=${OPT_LANG:-en}
-    warn "You are root: Helmshell should run as your normal user (it uses its home, SSH keys and agents)." \
-         "Tu es root : Helmshell doit tourner sous ton utilisateur normal (son dossier, ses clés SSH, ses agents)."
-    ask_yn "$(L "Continue as root?" "Continuer en root ?")" n || exit 1
-  fi
-  printf '\n%s\n' "${B}Helmshell $(cat "$APP_DIR/VERSION" 2>/dev/null || true)${R} ${DIM}($APP_DIR)${R}"
-  step 1 "Language" "Langue"
-  ask_language
-  ok "$UI_LANG" "$UI_LANG"
+  [ "$AGREED" = 1 ] || banner "$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
+  if [ "$(id -u)" = 0 ]; then as_normal_user; fi
   detect_lan
-  check_existing
+  if [ -n "$APP_DIR" ] && [ "$AGREED" != 1 ]; then
+    if [ "$OPT_ADMIN" = 1 ] && { [ -f "$SERVICE_FILE" ] || [ -f "$APP_DIR/deploy/.env" ]; }; then
+      setup_admin
+      ok "BlinkerCode can now install Coolify, Dokploy and the Codex sandbox from the browser." "BlinkerCode peut maintenant installer Coolify, Dokploy et le bac à sable de Codex depuis le navigateur."
+      exit 0
+    fi
+    check_existing
+  fi
+  choose_how
+  if [ -z "$APP_DIR" ]; then bootstrap; fi
+  if [ "$QUICK" = 1 ]; then quick_install; exit 0; fi
   check_prereqs
-  check_agents
   choose_mode
   choose_projects
   choose_port
   choose_networks
   choose_password
   if [ "$MODE" = docker ]; then install_docker; else install_systemd; fi
+  choose_admin
   final_message "$PORT" "$MODE"
 }
 

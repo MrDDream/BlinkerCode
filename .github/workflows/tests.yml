@@ -2,7 +2,9 @@ name: Tests
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:  # the Docker image is only published once these tests pass
 
 permissions:
   contents: read
@@ -33,14 +35,64 @@ jobs:
       - name: Smoke test (API)
         run: python3 tests/smoke.py
 
+      - name: Mobile gateway, devices, files and delegation
+        run: python3 tests/mobile.py
+
+      - name: Skills, scheduled tasks, models and gateway installation
+        run: python3 tests/features.py
+
+      - name: Safeguards (locks, crafted repositories, sessions, files)
+        run: python3 tests/gardefous.py
+
+      - name: English translations
+        run: python3 tests/check_i18n.py
+
+      - name: Encrypted backup and passkeys
+        run: python3 tests/access.py
+      - name: Going back, AI comparison and site preview
+        run: python3 tests/versions.py
+      - name: Installation made under the former name
+        run: python3 tests/legacy.py
+      - name: Handover between AIs, automatic backup and daily summary
+        run: python3 tests/routine.py
+
+      - name: Installations from the web interface, AI sign-in and administrator program
+        run: python3 tests/setup.py
+
       - name: Update check
         run: python3 tests/test_updates.py
 
       - name: JavaScript syntax
-        run: python3 tests/check_js.py static/*.js site/demo/*.js site/assets/*.js
+        run: python3 tests/check_js.py static/*.js static/ui/*.js site/demo/*.js site/assets/*.js
 
       - name: Website build
         run: python3 tools/build_site.py
 
       - name: Installer syntax
-        run: bash -n install.sh
+        run: |
+          bash -n install.sh && bash -n deploy/blinkercode-admin
+          shellcheck -S error install.sh deploy/blinkercode-admin
+          ./install.sh --dry-run --yes && ./install.sh --dry-run --quick --yes --lang fr
+
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every page in a real browser, desktop and phone
+        run: python3 tests/screens.py
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, tests and lint
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --console=plain :app:assembleDebug :app:testDebugUnitTest :app:lintDebug

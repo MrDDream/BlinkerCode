@@ -3,6 +3,8 @@
 .gitignore
 .dockerignore
 .claude
+.blinkercode
+.helmshell
 **/__pycache__
 **/*.pyc
 .pytest_cache
@@ -14,3 +16,4 @@ node_modules
 **/*.env
 deploy/.env
 .DS_Store
+android

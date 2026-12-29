@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérification statique légère des fichiers JavaScript de Helmshell (pas de node sur le serveur).
+"""Vérification statique légère des fichiers JavaScript de BlinkerCode (pas de node sur le serveur).
 
 Détecte :
 - parenthèses, crochets et accolades mal équilibrés, chaînes non fermées ;

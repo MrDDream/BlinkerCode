@@ -1,9 +1,9 @@
-// Langue de l'interface : anglais par défaut, français au choix (localStorage « helmshell.lang »).
+// Langue de l'interface : anglais par défaut, français au choix (localStorage « blinkercode.lang »).
 // Le texte source est le français : t(« Texte français ») renvoie la traduction anglaise de /locales/en.json
 // quand la langue est l'anglais, sinon le texte tel quel. Les clés doivent rester des chaînes littérales
 // entre apostrophes simples (tests/check_i18n.py les extrait du code).
 
-const STORE = 'helmshell.lang';
+const STORE = 'blinkercode.lang';
 let stored = null;
 try { stored = localStorage.getItem(STORE); } catch (_) { /* stockage indisponible : anglais */ }
 
@@ -93,16 +93,6 @@ export function ago(ts) {
   if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
   if (s < 172800) return rtf.format(-1, 'day');
   return new Date(ms).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
-}
-
-/**
- * Date (et heure) selon la locale. date : Date, millisecondes ou chaîne ISO.
- * opts : options Intl.DateTimeFormat (défaut : date moyenne et heure courte).
- */
-export function fmtDate(date, opts = { dateStyle: 'medium', timeStyle: 'short' }) {
-  const d = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat(LOCALE, opts).format(d);
 }
 
 /** Comparaison de textes pour les tris (ordre alphabétique de la langue). */

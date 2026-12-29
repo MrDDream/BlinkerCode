@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Test de fumée : lance une instance de Helmshell isolée (dossiers temporaires, port libre),
+"""Test de fumée : lance une instance de BlinkerCode isolée (dossiers temporaires, port libre),
 se connecte, crée un projet et appelle les routes principales.
 
     python3 tests/smoke.py
 Aucune session Claude n'est lancée et la vraie configuration n'est pas touchée.
 """
+import gzip
+import http.client
 import http.cookiejar
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -18,16 +21,26 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bac  # noqa: E402,F401 — les vrais réglages restent hors de portée
+
 ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "test-fumee-123"
 
 
+_ports = iter(range(20000 + os.getpid() * 16 % 12000, 32768))
+
+
 def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    """Hors de la plage que le système donne au hasard : deux suites lancées ensemble ne prennent pas le même port."""
+    for p in _ports:
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p))
+                return p
+            except OSError:
+                continue
+    raise RuntimeError("aucun port libre")
 
 
 class Client:
@@ -38,7 +51,7 @@ class Client:
     def call(self, method, path, body=None, raw=False, expect=200):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data, method=method,
-                                     headers={"X-Helmshell": "1", "Content-Type": "application/json"})
+                                     headers={"X-BlinkerCode": "1", "Content-Type": "application/json"})
         try:
             with self.opener.open(req, timeout=30) as r:
                 status, payload = r.status, r.read()
@@ -51,15 +64,15 @@ class Client:
 
 def main():
     failures = []
-    with tempfile.TemporaryDirectory(prefix="helmshell-fumee-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="blinkercode-fumee-") as tmp:
         tmp = Path(tmp)
         (tmp / "projets").mkdir()
         port = free_port()
-        env = dict(os.environ, HELMSHELL_DATA=str(tmp / "data"), PROJECTS_ROOT=str(tmp / "projets"),
-                   HELMSHELL_PASSWORD=PASSWORD, HELMSHELL_PORT=str(port), HELMSHELL_HOST="127.0.0.1",
-                   HELMSHELL_TMUX_SOCKET=str(tmp / "tmux.sock"), COOLIFY_URL="http://127.0.0.1:9",
-                   HELMSHELL_ALLOWED_NETWORKS="", HELMSHELL_LOGIN_MAX_FAILS="30", GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="t@t",
-                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="t@t", HELMSHELL_UPDATE_CHECK="0")
+        env = dict(os.environ, BLINKERCODE_DATA=str(tmp / "data"), PROJECTS_ROOT=str(tmp / "projets"),
+                   BLINKERCODE_PASSWORD=PASSWORD, BLINKERCODE_PORT=str(port), BLINKERCODE_HOST="127.0.0.1",
+                   BLINKERCODE_TMUX_SOCKET=str(tmp / "tmux.sock"), COOLIFY_URL="http://127.0.0.1:9",
+                   BLINKERCODE_ALLOWED_NETWORKS="", BLINKERCODE_LOGIN_MAX_FAILS="30", GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="t@t", BLINKERCODE_UPDATE_CHECK="0")
         proc = subprocess.Popen([sys.executable, str(ROOT / "server.py")], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
@@ -82,16 +95,16 @@ def main():
                     failures.append(f"{label} : {e}")
                     print(f"  ÉCHEC {label} : {e}")
 
-            # Modules importés dans ce processus (sans HELMSHELL_DATA : configuration de la machine) : textes en anglais
+            # Modules importés dans ce processus (sans BLINKERCODE_DATA : configuration de la machine) : textes en anglais
             sys.path.insert(0, str(ROOT))
-            from helmshell import config as inproc_cfg
+            from blinkercode import config as inproc_cfg
             inproc_cfg.get = (lambda orig: (lambda key: "en" if key == "language" else orig(key)))(inproc_cfg.get)
 
             for f in ("app.js", "app.css", "index.html"):
                 if (ROOT / "static" / f).exists():
                     check(f"statique {f}", lambda f=f: c.call("GET", "/" + f, raw=True))
-            for js in sorted((ROOT / "static").glob("*.js")):
-                check(f"en-tête module {js.name}", lambda js=js: c.call("GET", "/" + js.name, raw=True))
+            for js in sorted([*(ROOT / "static").glob("*.js"), *(ROOT / "static").glob("ui/*.js")]):
+                check(f"en-tête module {js.name}", lambda js=js: c.call("GET", f"/{js.relative_to(ROOT / 'static')}", raw=True))
 
             check("créer un projet", lambda: c.call("POST", "/api/projects",
                                                    {"name": "fumee", "source": "vide", "opts": {"git": True, "claudemd": True}}))
@@ -99,6 +112,7 @@ def main():
             gets = ["/api/me", "/api/overview", "/api/projects", "/api/sessions", "/api/activity", "/api/settings",
                     f"/api/projects/{slug}", f"/api/projects/{slug}/tree", f"/api/projects/{slug}/git",
                     f"/api/projects/{slug}/git/diff", f"/api/projects/{slug}/claude",
+                    f"/api/projects/{slug}/on-fail", "/api/versus", "/api/digest",
                     f"/api/projects/{slug}/claude/history", f"/api/projects/{slug}/file?path=CLAUDE.md"]
             gets += [g for g in os.environ.get("SMOKE_EXTRA_GETS", "").split() if g]
             extra = ROOT / "tests" / "smoke_routes.json"
@@ -113,7 +127,8 @@ def main():
                 assert "Bonjour" in json.dumps(got), got
             check("écrire puis relire un fichier", file_roundtrip)
             check("commit", lambda: c.call("POST", f"/api/projects/{slug}/git/commit",
-                                           {"message": "test", "push": False}))
+                                           {"message": "test", "push": False, "paths": [x["path"] for x in c.call("GET", f"/api/projects/{slug}/git")["changes"]]}))
+            check("commit sans la liste affichée refusé", lambda: c.call("POST", f"/api/projects/{slug}/git/commit", {"message": "tout"}, expect=400))
             def partial_commit():
                 c.call("PUT", f"/api/projects/{slug}/file?path=a.txt", {"content": "a\n"})
                 c.call("PUT", f"/api/projects/{slug}/file?path=b.txt", {"content": "b\n"})
@@ -191,7 +206,7 @@ def main():
                 assert any(p["slug"] == slug and p["icon"] == v for p in c.call("GET", "/api/projects"))
                 c.call("POST", f"/api/projects/{slug}/icon", {"path": "../../etc/passwd"}, expect=403)
                 req = urllib.request.Request(c.base + f"/api/projects/{slug}/icon?name=x.exe", data=b"MZ", method="PUT",
-                                             headers={"X-Helmshell": "1"})
+                                             headers={"X-BlinkerCode": "1"})
                 try:
                     c.opener.open(req, timeout=10)
                     raise AssertionError("format .exe accepté")
@@ -205,6 +220,34 @@ def main():
                 c.call("DELETE", "/api/terminals/..%2F..", expect=404)
             check("icône du projet, moyennes, terminaux", icons_and_metrics)
 
+            def profile():
+                def put(data, code):
+                    req = urllib.request.Request(c.base + "/api/me/avatar", data=data, method="PUT", headers={"X-BlinkerCode": "1"})
+                    try:
+                        with c.opener.open(req, timeout=10) as r:
+                            assert code == 200, r.status
+                            return json.loads(r.read())
+                    except urllib.error.HTTPError as e:
+                        assert e.code == code, e.code
+                sys_user = c.call("GET", "/api/overview")["user"]
+                c.call("PUT", "/api/settings", {"display_name": "  Capi\ntaine\u202e  Test " + "x" * 60})
+                s = c.call("GET", "/api/settings")
+                assert s["display_name"].startswith("Capi taine Test x") and len(s["display_name"]) == 40, s["display_name"]
+                assert c.call("GET", "/api/overview")["user"] == s["display_name"]
+                c.call("PUT", "/api/settings", {"display_name": ""})
+                assert c.call("GET", "/api/overview")["user"] == sys_user
+                c.call("GET", "/api/me/avatar", expect=404)
+                png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+                put(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", 400)
+                put(b"", 400)
+                put(png + b"0" * 1024 * 1024, 413)
+                v = put(png, 200)["avatar"]
+                assert v and c.call("GET", "/api/overview")["avatar"] == v and c.call("GET", "/api/me/avatar", raw=True) == png
+                assert (tmp / "data" / "photo-profil").stat().st_mode & 0o777 == 0o600
+                c.call("DELETE", "/api/me/avatar")
+                c.call("GET", "/api/me/avatar", expect=404)
+            check("profil : pseudo et photo", profile)
+
             def status_first_line():
                 # « git status --porcelain » commence par une espace pour un fichier modifié non indexé :
                 # elle ne doit pas être mangée (bug « ndroid/… » au lieu de « android/… »).
@@ -213,7 +256,7 @@ def main():
                 assert any(x["path"] == "notes.md" for x in g["changes"]), g["changes"]
             check("git status : premier fichier modifié intact", status_first_line)
             def notif_services():
-                # Faux serveur Gotify / ntfy local : on vérifie ce qu'Helmshell publie
+                # Faux serveur Gotify / ntfy local : on vérifie ce qu'BlinkerCode publie
                 import http.server, threading as th
                 got = []
 
@@ -234,7 +277,7 @@ def main():
                     assert st["notify_service"] == "gotify" and st["gotify_token_set"] and "gotify_token" not in st, st
                     c.call("POST", "/api/notify/test")
                     path, headers, body = got[-1]
-                    assert path == "/message" and headers.get("X-Gotify-Key") == "Atok" and body["title"] == "Helmshell", got[-1]
+                    assert path == "/message" and headers.get("X-Gotify-Key") == "Atok" and body["title"] == "BlinkerCode", got[-1]
                     assert body["message"].startswith("Notifications are working."), body
                     c.call("PUT", "/api/settings", {"notify_service": "ntfy", "ntfy_url": base + "/sujet"})
                     c.call("POST", "/api/notify/test")
@@ -250,11 +293,13 @@ def main():
             check("notifications : Gotify, ntfy, Discord, page de confirmation", notif_services)
             def two_factor():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import totp
+                from blinkercode import totp
                 assert c.call("GET", "/api/2fa") == {"enabled": False, "recovery_left": 0}
-                setup = c.call("POST", "/api/2fa/setup")
+                c.call("POST", "/api/2fa/setup", {}, expect=403)
+                c.call("POST", "/api/2fa/setup", {"password": "mauvais"}, expect=403)
+                setup = c.call("POST", "/api/2fa/setup", {"password": PASSWORD})
                 secret = setup["secret"]
-                assert setup["uri"].startswith("otpauth://totp/Helmshell") and secret in setup["uri"]
+                assert setup["uri"].startswith("otpauth://totp/BlinkerCode") and secret in setup["uri"]
                 step = int(time.time() // 30)
                 c.call("POST", "/api/2fa/enable", {"code": "000000" if totp.code_at(secret, step) != "000000" else "111111"}, expect=403)
                 rec = c.call("POST", "/api/2fa/enable", {"code": totp.code_at(secret, step)})["recovery"]
@@ -278,6 +323,32 @@ def main():
                 c.call("POST", "/api/2fa/disable", {"password": PASSWORD, "code": rec[1]})
                 Client(c.base).call("POST", "/api/login", {"password": PASSWORD})
             check("double authentification : activation, connexion, rejeu, secours", two_factor)
+
+            def hardening():
+                # Nombres de l'adresse : refusés proprement, ou ramenés dans les bornes
+                for path in ("/api/activity?limit=", "/api/tasks?limit=", "/api/metrics?hours=", "/api/alerts?after=", "/api/usage/history?days="):
+                    for bad in ("abc", "1.5", "%C2%B2", "9" * 40):
+                        c.call("GET", path + bad, expect=400)
+                assert isinstance(c.call("GET", "/api/activity?limit=-5"), list) and isinstance(c.call("GET", "/api/tasks?limit=999999"), list)
+                # Changement de mot de passe refusé (ici fixé par l'environnement) : rien d'autre n'est enregistré
+                name = c.call("GET", "/api/settings")["display_name"]
+                c.call("PUT", "/api/settings", {"display_name": "Pas moi", "new_password": "nouveau-mot", "current_password": "faux"}, expect=400)
+                assert c.call("GET", "/api/settings")["display_name"] == name
+                # Supprimer une clé d'accès : mot de passe exigé
+                c.call("DELETE", "/api/passkeys/" + "A" * 22, expect=403)
+                c.call("DELETE", "/api/passkeys/" + "A" * 22, {"password": "mauvais"}, expect=403)
+                # Rien ne vient d'un autre site
+                page = c.call("GET", "/", raw=True).decode()
+                css = c.call("GET", "/app.css", raw=True).decode()
+                csp = urllib.request.urlopen(c.base + "/").headers["Content-Security-Policy"]
+                for x in (page, css, csp):
+                    assert "googleapis" not in x and "gstatic" not in x
+                assert "font-src 'self';" in csp, csp
+                fonts = set(re.findall(r"/fonts/[\w.-]+\.woff2", css + page))
+                assert len(fonts) == 11, sorted(fonts)
+                for f in fonts:
+                    assert c.call("GET", f, raw=True)[:4] == b"wOF2", f
+            check("nombres refusés proprement, mot de passe redemandé, polices servies ici", hardening)
             def git_accounts():
                 # Fausse forge Forgejo (API Gitea) : compte, dépôts, jeton jamais renvoyé
                 import http.server, threading as th
@@ -290,9 +361,9 @@ def main():
                             body, code = b'{"message":"unauthorized"}', 401
                         elif self.path.startswith("/api/v1/user/repos"):
                             page = 1 if "page=1" in self.path else 2
-                            body, code = json.dumps([{"name": "helmshell", "full_name": "bob/helmshell", "private": True,
-                                                      "clone_url": "https://git.exemple.fr/bob/helmshell.git",
-                                                      "html_url": "https://git.exemple.fr/bob/helmshell", "pushed_at": "2026-11-01T10:00:00Z"}]
+                            body, code = json.dumps([{"name": "blinkercode", "full_name": "bob/blinkercode", "private": True,
+                                                      "clone_url": "https://git.exemple.fr/bob/blinkercode.git",
+                                                      "html_url": "https://git.exemple.fr/bob/blinkercode", "pushed_at": "2026-11-01T10:00:00Z"}]
                                                      if page == 1 else []).encode(), 200
                         elif self.path == "/api/v1/user":
                             body, code = b'{"login":"bob","full_name":"Bob"}', 200
@@ -315,7 +386,7 @@ def main():
                     assert len(lst) == 1 and "secret-123" not in json.dumps(lst), lst
                     assert "secret-123" not in json.dumps(c.call("GET", "/api/settings"))
                     repos = c.call("GET", f"/api/forges/{f['id']}/repos")
-                    assert repos[0]["full_name"] == "bob/helmshell" and repos[0]["private"], repos
+                    assert repos[0]["full_name"] == "bob/blinkercode" and repos[0]["private"], repos
                     c.call("DELETE", f"/api/forges/{f['id']}")
                     assert c.call("GET", "/api/forges") == []
                     c.call("GET", "/api/forges/deadbeef/repos", expect=404)
@@ -323,10 +394,10 @@ def main():
                     srv.shutdown()
                 # Authentification git : seulement en HTTPS vers l'hôte du compte, par l'environnement
                 sys.path.insert(0, str(ROOT))
-                from helmshell import forges
+                from blinkercode import forges
                 forges._all = lambda: [{"url": "https://git.exemple.fr", "token": "T0K", "kind": "forgejo", "user": "bob"},
                                        {"url": "https://github.com", "token": "GH", "kind": "github", "user": "x"}]
-                env = forges.git_env("https://git.exemple.fr/bob/helmshell.git", {})
+                env = forges.git_env("https://git.exemple.fr/bob/blinkercode.git", {})
                 import base64 as b64
                 assert env["GIT_CONFIG_KEY_0"] == "http.https://git.exemple.fr/.extraheader", env
                 assert env["GIT_CONFIG_VALUE_0"] == "Authorization: Basic " + b64.b64encode(b"bob:T0K").decode(), env
@@ -369,7 +440,7 @@ def main():
             check("dépôt distant : validation, fetch", remote_link)
             def platforms():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import projects as pr
+                from blinkercode import projects as pr
                 d = tmp / "plateformes"
                 (d / "app" / "src" / "main").mkdir(parents=True)
                 (d / "app" / "src" / "main" / "AndroidManifest.xml").write_text("<manifest/>")
@@ -402,7 +473,7 @@ def main():
 
             def dotnet_and_logo():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import projects as pr
+                from blinkercode import projects as pr
                 d = tmp / "projets" / "snapdemo"
                 (d / "src" / "Snap.App").mkdir(parents=True)
                 (d / "src" / "Snap.App" / "Snap.App.csproj").write_text('<Project><ItemGroup><PackageReference Include="Avalonia" /></ItemGroup></Project>')
@@ -430,7 +501,7 @@ def main():
                 c.call("PUT", "/api/settings", {"notify_done": True})
                 # Transition « travaille » -> « en attente » : une notification « Claude a terminé »
                 sys.path.insert(0, str(ROOT))
-                from helmshell import events, notify, config as cfg
+                from blinkercode import events, notify, config as cfg
                 sent = []
                 events.notify.send = lambda title, *a, **k: sent.append(title)
                 cfg.get = (lambda orig: (lambda key: True if key == "notify_done" else orig(key)))(cfg.get)
@@ -449,7 +520,7 @@ def main():
             def agents_codex():
                 import shutil as sh
                 sys.path.insert(0, str(ROOT))
-                from helmshell import codex as CX, tasks as T
+                from blinkercode import codex as CX, tasks as T
                 # Registre des agents
                 info = c.call("GET", "/api/agents")
                 ids = [a["id"] for a in info["agents"]]
@@ -537,7 +608,7 @@ def main():
                     assert [m["role"] for m in tr["messages"]] == ["user", "tool", "assistant"], tr
                     assert CX.find(proj, "1111aaaa-0000-0000-0000-000000000000") is None
                     assert CX.history(tmp / "nulle-part") == []
-                    from helmshell.i18n import _ as I18N
+                    from blinkercode.i18n import _ as I18N
                     # Ancien format sans « source » : compté comme interactif
                     assert CX.has_interactive(proj) and not CX.has_interactive(tmp / "nulle-part")
                     # Format de Codex 0.171 (relevé sur une vraie session) : item_completed + custom_tool_call « exec »
@@ -550,7 +621,7 @@ def main():
                         "last_token_usage": {"input_tokens": 12800, "cached_input_tokens": 12000, "output_tokens": 120,
                                              "total_tokens": 12920}, "model_context_window": 258400},
                         "rate_limits": {"limit_id": "codex", "plan_type": "free", "secondary": None,
-                                        "primary": {"used_percent": 12.5, "window_minutes": 43200, "resets_at": 1797844157}}}
+                                        "primary": {"used_percent": 12.5, "window_minutes": 43200, "resets_at": 4102444800}}}
                     rows = [
                         {"timestamp": ts % 0, "type": "session_meta",
                          "payload": {"id": sid2, "session_id": sid2, "cwd": str(proj), "source": "cli",
@@ -592,7 +663,7 @@ def main():
                     assert CX.session_context(proj, since=time.time() + 60) is None
                     lim = CX.rate_limits()
                     assert lim["plan"] == "free" and lim["limits"] == [{"id": "codex_primary", "label": I18N("Mois"), "used": 12.5,
-                                                                        "resets_at": 1797844157, "window": 2592000}], lim
+                                                                        "resets_at": 4102444800, "window": 2592000}], lim
                     # Écrans du TUI relevés sur Codex 0.171 (tmux capture-pane)
                     working = ("› Crée hello.txt\n• Je crée hello.txt.\n\n• Working (3s • esc to interrupt)\n\n"
                                "› Ask Codex to do anything\n  GPT-6-Luna default · /p\n  ← for agents · ? for shortcuts")
@@ -605,7 +676,7 @@ def main():
                     idle = ("• hello.txt contient bonjour.\n  Worked for 21s • 9:11 AM\n› Ask Codex to do anything\n"
                             "  GPT-6-Luna default · /p\n  ← for agents · ? for shortcuts")
                     assert CX.screen_state(working) == ("busy", ""), CX.screen_state(working)
-                    assert CX.screen_state(approval) == ("waiting", "Autorisez-vous la création de hello.txt ?"), CX.screen_state(approval)
+                    assert CX.screen_state(approval) == ("waiting", "printf 'bonjour' > hello.txt"), CX.screen_state(approval)  # jamais la raison donnée par l'IA
                     assert CX.screen_state(approval.replace("  Reason: Autorisez-vous la création de hello.txt ?\n", "")) == (
                         "waiting", "printf 'bonjour' > hello.txt")
                     assert CX.screen_state(trust)[0] == "waiting" and CX.screen_state(trust)[1] == I18N("Faire confiance à ce dossier ?")
@@ -615,7 +686,7 @@ def main():
                     assert {x["id"] for x in allc} == {sid, sid2, sid3} and all(x["slug"] == slug for x in allc), allc
                     assert CX.history_all(tmp / "nulle-part") == []
                     # (dans ce processus : dossier des projets du serveur de test, pas de session tmux)
-                    from helmshell import claude as CLm, projects as PJ, usage as US
+                    from blinkercode import claude as CLm, projects as PJ, usage as US
                     orig_root, orig_list = PJ.root, CLm.list_repo_sessions
                     PJ.root = lambda: tmp / "projets"
                     CLm.list_repo_sessions = lambda **k: []
@@ -623,7 +694,7 @@ def main():
                         rc = PJ.recent_conversations(40, "codex")
                         assert rc and all(x["agent"] == "codex" and x["project"] for x in rc), rc
                         assert all(x["agent"] == "claude" for x in PJ.recent_conversations(40, "claude"))
-                        cu = US.codex_summary()
+                        cu = US.agent_summary("codex")
                         assert cu["plan"] == "free" and cu["limits"][0]["used"] == 12.5 and cu["sessions"] == [], cu
                     finally:
                         PJ.root, CLm.list_repo_sessions = orig_root, orig_list
@@ -667,7 +738,7 @@ def main():
                 c.call("POST", f"/api/projects/{slug}/claude/repo/rc?agent=codex", {}, expect=400)
                 c.call("POST", f"/api/projects/{slug}/claude/repo/open?agent=codex", {"mode": "acceptEdits"}, expect=400)
                 c.call("POST", f"/api/projects/{slug}/claude/repo/send?agent=codex", {"text": "x"}, expect=404)
-                from helmshell import claude as CL
+                from blinkercode import claude as CL
                 assert CL.repo_session("codex-x") == "depot-codex-x" and CL.repo_session("x", "codex") == "codex-x"
                 assert CL.repo_key("x", "b", "codex") == "codex:x@b" and CL.repo_key("x") == "x"
                 if codex_missing:
@@ -681,7 +752,7 @@ def main():
                         c.call("POST", f"/api/projects/{slug}/claude/repo/kill?agent=codex", {})
                 c.call("POST", f"/api/projects/{slug}/tasks", {"prompt": "x", "agent": "bidon"}, expect=400)
                 # Notifications de Codex : validation demandée (une fois par question), puis fin de travail
-                from helmshell import events
+                from blinkercode import events
                 sent = []
                 orig_send = events.notify.send
                 events.notify.send = lambda title, *a, **k: sent.append((title, a[0] if a else ""))
@@ -716,8 +787,8 @@ def main():
             def agents_antigravity():
                 import sqlite3
                 sys.path.insert(0, str(ROOT))
-                from helmshell import antigravity as AG, agents as AGS, tasks as T, config as CFG
-                from helmshell.i18n import _ as I18N
+                from blinkercode import antigravity as AG, agents as AGS, tasks as T, config as CFG
+                from blinkercode.i18n import _ as I18N
                 info = c.call("GET", "/api/agents")
                 ag = info["agents"][2]
                 assert ag["id"] == "antigravity" and ag["label"] == "Antigravity" and ag["default_mode"] == "auto", ag
@@ -865,8 +936,8 @@ def main():
                                      "gemini-5h": {"remaining_fraction": 0.4, "reset_in_seconds": 3600},
                                      "claude-weekly": {"remaining_fraction": 1, "disabled": True}},
                            "plan_tier": "pro", "tool_confirmation_pending": False}
-                out = subprocess.run([sys.executable, str(ROOT / "helmshell" / "agy_statusline.py")], input=json.dumps(payload),
-                                     capture_output=True, text=True, env=dict(os.environ, HELMSHELL_DATA=str(data)), timeout=20)
+                out = subprocess.run([sys.executable, str(ROOT / "blinkercode" / "agy_statusline.py")], input=json.dumps(payload),
+                                     capture_output=True, text=True, env=dict(os.environ, BLINKERCODE_DATA=str(data)), timeout=20)
                 assert out.returncode == 0 and "12%" in out.stdout, out
                 card = json.loads((data / "usage" / "antigravity" / "conv-eeee-5555.json").read_text())
                 assert card["state"] == "working" and card["cwd"] == str(proj), card
@@ -898,7 +969,7 @@ def main():
                 assert isinstance(c.call("GET", "/api/agents/antigravity/usage")["limits"], list)
                 c.call("GET", "/api/agents/bidon/usage", expect=400)
                 # Sessions, notifications, réglages
-                from helmshell import claude as CL, events
+                from blinkercode import claude as CL, events
                 assert CL.repo_session("x", "antigravity") == "agy-x" and CL.repo_session("agy-x") == "depot-agy-x"
                 assert CL.repo_key("x", None, "antigravity") == "antigravity:x"
                 st = c.call("GET", f"/api/projects/{slug}/claude/repo?agent=antigravity")
@@ -947,12 +1018,12 @@ def main():
                 assert c.call("GET", "/api/auth-info")["language"] == "fr"
                 assert c.call("GET", "/api/settings")["update_check"] is False
                 c.call("PUT", "/api/settings", {"language": "en", "update_check": True})
-                # Installation existante (config.json déjà là) : français ; neuve : HELMSHELL_LANGUAGE, sinon anglais
-                code = "from helmshell import config; config.ensure_initialized(); print(config.get('language'))"
+                # Installation existante (config.json déjà là) : français ; neuve : BLINKERCODE_LANGUAGE, sinon anglais
+                code = "from blinkercode import config; config.ensure_initialized(); print(config.get('language'))"
 
                 def lang(data_dir, **extra):
-                    e = {k: v for k, v in os.environ.items() if k != "HELMSHELL_LANGUAGE"}
-                    e.update(HELMSHELL_DATA=str(data_dir), HELMSHELL_PASSWORD="x", **extra)
+                    e = {k: v for k, v in os.environ.items() if k != "BLINKERCODE_LANGUAGE"}
+                    e.update(BLINKERCODE_DATA=str(data_dir), BLINKERCODE_PASSWORD="x", **extra)
                     r = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), env=e, capture_output=True,
                                        text=True, timeout=30)
                     assert r.returncode == 0, r.stderr
@@ -962,11 +1033,31 @@ def main():
                 (old / "config.json").write_text(json.dumps({"secret": "s", "default_mode": "plan"}))
                 assert lang(old) == "fr"
                 assert json.loads((old / "config.json").read_text())["language"] == "fr"
-                assert lang(old, HELMSHELL_LANGUAGE="en") == "fr"  # réglage d'installation ignoré : déjà installé
+                assert lang(old, BLINKERCODE_LANGUAGE="en") == "fr"  # réglage d'installation ignoré : déjà installé
                 assert lang(tmp / "lang-neuve") == "en"
-                assert lang(tmp / "lang-neuve-fr", HELMSHELL_LANGUAGE="fr") == "fr"
+                assert lang(tmp / "lang-neuve-fr", BLINKERCODE_LANGUAGE="fr") == "fr"
                 assert lang(tmp / "lang-neuve") == "en"  # relancé : la langue enregistrée reste
             check("langue : nouvelle installation, installation existante, réglage", language)
+
+            def light_files():
+                # Fichiers de l'interface : compressés, et rien n'est renvoyé s'ils n'ont pas changé
+                def get(path, **headers):
+                    h = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                    h.request("GET", path, headers={k.replace("_", "-"): v for k, v in headers.items()})
+                    r = h.getresponse()
+                    return r.status, r.headers, r.read()
+                plain, packed = get("/helm.css"), get("/helm.css", Accept_Encoding="gzip, br")
+                source = (ROOT / "static/helm.css").read_bytes()
+                assert plain[2] == source and not plain[1]["Content-Encoding"]
+                assert packed[1]["Content-Encoding"] == "gzip" and gzip.decompress(packed[2]) == source and len(packed[2]) * 3 < len(source)
+                assert plain[1]["ETag"] != packed[1]["ETag"] and packed[1]["Vary"] == "Accept-Encoding"
+                again = get("/helm.css", Accept_Encoding="gzip", If_None_Match=packed[1]["ETag"])
+                assert again[0] == 304 and again[2] == b"" and again[1]["Content-Security-Policy"]
+                assert get("/helm.css", Accept_Encoding="gzip", If_None_Match='"autre"')[0] == 200
+                assert get("/icone-192.png", Accept_Encoding="gzip")[1]["Content-Encoding"] is None
+                assert get("/../server.py")[2] == (ROOT / "static/index.html").read_bytes(), "hors du dossier : la page d'accueil"
+                assert not get("/api/me", Accept_Encoding="gzip")[1]["Content-Encoding"], "jamais les données"
+            check("interface : fichiers compressés et revalidés", light_files)
 
             def server_language():
                 # Textes du serveur dans la langue réglée : anglais par défaut, français au choix
@@ -979,7 +1070,7 @@ def main():
                 assert c.call("GET", "/api/projects/inexistant", expect=404)["error"] == "Project not found"
                 assert c.call("GET", "/api/rien", expect=404)["error"] == "Unknown route"
                 m = manifest()
-                assert m["lang"] == "en" and m["name"] == "Helmshell" and m["start_url"] == "/", m
+                assert m["lang"] == "en" and m["name"] == "BlinkerCode" and m["start_url"] == "/", m
                 assert m["description"].startswith("Run your server") and m["shortcuts"][0]["name"] == "Projects", m
                 assert len(m["icons"]) == 4 and [s_["url"] for s_ in m["shortcuts"]][-1] == "/#/nouveau", m
                 c.call("PUT", "/api/settings", {"language": "fr"})
@@ -1001,11 +1092,11 @@ def main():
             check("langue des textes du serveur : erreurs, manifeste, notifications, pages", server_language)
 
             def version():
-                # Vérification des mises à jour coupée (HELMSHELL_UPDATE_CHECK=0) : réponse sans réseau
+                # Vérification des mises à jour coupée (BLINKERCODE_UPDATE_CHECK=0) : réponse sans réseau
                 v = c.call("GET", "/api/version")
                 for k in ("version", "repo", "current", "latest", "url", "notes", "available", "kind", "checked"):
                     assert k in v, (k, v)
-                assert v["repo"] == "https://github.com/MrDDream/Helmshell" and v["version"] == v["current"], v
+                assert v["repo"] == "https://github.com/MrDDream/BlinkerCode" and v["version"] == v["current"], v
                 assert v["available"] is False and v["disabled"] is True and v["kind"] in ("docker", "git", "other"), v
                 assert c.call("GET", "/api/version?force=1")["available"] is False
             check("version et mises à jour", version)
@@ -1101,7 +1192,7 @@ def main():
                                 "rc_on() { printf 'Remote control on for this session.\\n"
                                 "Open https://antigravity.google.com/r/fake-instance-v2 on another device to take over.\\n'; }\n"
                                 "case \" $* \" in *' --remote-control '*) rc_on;; esac\n"
-                                # awk au premier plan (pas un shell : Helmshell y voit l'agent qui tourne)
+                                # awk au premier plan (pas un shell : BlinkerCode y voit l'agent qui tourne)
                                 "exec awk '/^\\/remote-control off/ { print \"Remote control off. No longer reachable.\"; fflush(); next }\n"
                                 "/^\\/remote-control/ { print \"Remote control on for this session.\"; "
                                 "print \"Open https://antigravity.google.com/r/fake-instance-v2 on another device.\"; fflush() }'\n")
@@ -1130,7 +1221,7 @@ def main():
                     assert terms and terms[0]["agent"] == "antigravity" and terms[0]["slug"] == slug, terms
                     copies = c.call("GET", f"/api/projects/{slug}/branches")
                     assert all(set(x["agents"]) == {"codex", "antigravity"} for x in copies), copies
-                    # Remote Control : Helmshell tape /remote-control et relève le lien ; « off » le coupe
+                    # Remote Control : BlinkerCode tape /remote-control et relève le lien ; « off » le coupe
                     assert st["rc"] is False and st["url"] == "", st
                     st = c.call("POST", f"/api/projects/{slug}/claude/repo/rc?agent=antigravity", {})
                     assert st["rc"] is True and st["url"] == "https://antigravity.google.com/r/fake-instance-v2", st
@@ -1178,6 +1269,67 @@ def main():
                     subprocess.run(["tmux", "-S", sock, "kill-server"], capture_output=True)
             check("Antigravity simulé : session interactive, tâche, relance, message de commit", fake_agy)
 
+            def chat_api():
+                from blinkercode import chat as CH
+                # Menu numéroté (Claude), avec descriptions entre les choix ; la citation « > 1. » n'en est pas un
+                scr = ("⏺ Bash(ls)\n────────────\n Bash command\n╌╌╌╌╌╌\n   ls -la\n╌╌╌╌╌╌\n Do you want to proceed?\n ❯ 1. Yes\n"
+                       "   2. Yes, and don't ask again\n      pour ce dossier\n   3. No\n\n Esc to cancel\n")
+                mn = CH.parse_menu(scr)
+                assert mn["options"] == ["Yes", "Yes, and don't ask again", "No"] and mn["selected"] == 0, mn
+                assert mn["question"] == "Bash command\nls -la\nDo you want to proceed?", mn
+                moved = CH.parse_menu(scr.replace("❯ 1", "  1").replace("  3. No", "❯ 3. No"))
+                assert moved["id"] == mn["id"] and moved["selected"] == 2, moved
+                long = CH.parse_menu("\n".join(f"ligne {i}" for i in range(45)) + "\n ❯ 1. Yes\n   2. No\n")
+                assert long["question"].startswith("…\nligne 0\n") and long["question"].endswith("ligne 44"), long
+                # Codex : l'historique au-dessus n'est pas la question, mais une commande en retrait y reste entière
+                mn = CH.parse_menu("› ma demande\n• Voici.\n• Calling outil\n  $ echo a\n    • faux début\n  › 1. Allow          Run it\n    2. Cancel         Stop\n")
+                assert mn["question"] == "• Calling outil\n$ echo a\n• faux début" and mn["options"] == ["Allow — Run it", "Cancel — Stop"], mn
+                assert CH.with_files([{"role": "user", "text": '<pasted_content id="a1">\nligne 1\nligne 2\n</pasted_content id="a1">'}])[0]["text"] == "ligne 1\nligne 2"
+                assert CH.parse_menu("> 1. un\n> 2. deux\n") is None and CH.parse_menu("❯ \n") is None
+                # Sans numéro (agy : confiance du dossier), l'aide des touches n'est pas un choix
+                mn = CH.parse_menu("Do you trust the contents of this project?\n\n> Yes, I trust this folder\n  No, exit\n"
+                                   "  ↑/↓ Navigate · enter Confirm\n")
+                assert mn["options"] == ["Yes, I trust this folder", "No, exit"], mn
+                # Confiance du dossier par Claude : sans numéro, « No » choisi d'abord
+                mn = CH.parse_menu("$ claude --name demo\n──────────\n Trust this folder?\n\n /home/user/demo\n\n ❯ No, exit\n"
+                                   "   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n")
+                assert mn["options"] == ["No, exit", "Yes, I trust this folder"] and not mn["numbered"], mn
+                assert mn["question"] == "Trust this folder?\n/home/user/demo", mn
+                st = c.call("GET", f"/api/projects/{slug}/chat")
+                assert st["alive"] is False and st["messages"] == [] and st["menu"] is None, st
+                c.call("GET", f"/api/projects/{slug}/chat?agent=bidon", expect=400)
+                c.call("GET", "/api/projects/inexistant/chat", expect=404)
+                import shutil as sh
+                if not sh.which("tmux"):
+                    return
+                # Faux TUI : menu à flèches, écrit le choix validé
+                sock, tui, res = str(tmp / "tmux.sock"), tmp / "faux-tui.py", tmp / "faux-tui.txt"
+                tui.write_text("import sys, tty\ntty.setraw(0)\ns = 0\no = ['Yes', 'Always', 'No']\nwhile True:\n"
+                               "    print('\\x1b[2J\\x1b[H' + '─' * 40 + '\\r\\nContinue?\\r\\n' + ''.join(('❯ ' if i == s else '  ') + f'{i+1}. {x}\\r\\n'"
+                               " for i, x in enumerate(o)), end='', flush=True)\n    k = sys.stdin.read(1)\n"
+                               "    if k == '\\x1b':\n        k = sys.stdin.read(2)[1]\n"
+                               "        s = max(0, min(2, s + {'A': -1, 'B': 1}.get(k, 0)))\n"
+                               "    elif k in '\\r\\n':\n        break\n"
+                               f"open({str(res)!r}, 'w').write(o[s])\n")
+                T = ["tmux", "-S", sock]
+                subprocess.run([*T, "new-session", "-d", "-s", slug, "-x", "100", "-y", "30", sys.executable, str(tui)], check=True)
+                try:
+                    for _ in range(40):
+                        st = c.call("GET", f"/api/projects/{slug}/chat")
+                        if st["menu"]:
+                            break
+                        time.sleep(0.1)
+                    assert st["status"] == "waiting" and st["menu"]["question"] == "Continue?", st
+                    url = f"/api/projects/{slug}/chat/answer"
+                    c.call("POST", url, {"menu": "autre", "option": 0}, expect=409)
+                    c.call("POST", url, {"menu": st["menu"]["id"], "option": 9}, expect=400)
+                    assert not res.exists()
+                    c.call("POST", url, {"menu": st["menu"]["id"], "option": 2})
+                    assert res.read_text() == "No", res.read_text()
+                finally:
+                    subprocess.run([*T, "kill-session", "-t", "=" + slug], capture_output=True)
+            check("Chat (application Android) : menus, état, réponse vérifiée", chat_api)
+
             def coolify_guard():
                 c.call("DELETE", "/api/deploy/apps/abc123", {}, expect=400)          # sans confirmation
                 c.call("DELETE", "/api/deploy/apps/abc123", {"confirm": "autre"}, expect=400)
@@ -1191,7 +1343,7 @@ def main():
                 assert ov["deploy"]["provider"] == "" and "coolify" not in ov, ov.get("deploy")
                 c.call("GET", "/api/deploy/apps", expect=404)
                 c.call("PUT", "/api/settings", {"deploy_provider": "heroku"}, expect=400)
-                # Faux Dokploy local : on vérifie ce qu'Helmshell appelle et ce qu'il comprend
+                # Faux Dokploy local : on vérifie ce qu'BlinkerCode appelle et ce qu'il comprend
                 calls, state = [], {"env": "A=1\n# commentaire\nB=\"deux mots\"\n", "domains": [{"domainId": "d1", "host": "vieux.exemple.fr", "https": True, "port": 8080}]}
                 app = {"applicationId": "app1", "name": "Fumée", "appName": "fumee-x1", "applicationStatus": "done",
                        "sourceType": "github", "owner": "moi", "repository": "fumee", "branch": "main", "buildType": "nixpacks"}
@@ -1264,7 +1416,9 @@ def main():
                     deps = c.call("GET", "/api/deploy/apps/app1/deployments")
                     assert [d["label"] for d in deps] == ["Récent", "Ancien"] and deps[0]["status"] == "failed", deps
                     envs = c.call("GET", "/api/deploy/apps/app1/envs")
-                    assert [(e["key"], e["value"]) for e in envs] == [("A", "1"), ("B", "deux mots")], envs
+                    assert [(e["key"], e["value"], e["filled"]) for e in envs] == [("A", "", True), ("B", "", True)], envs
+                    assert c.call("GET", "/api/deploy/apps/app1/envs/B") == {"value": "deux mots"}
+                    c.call("GET", "/api/deploy/apps/app1/envs/Z", expect=404)
                     c.call("POST", "/api/deploy/apps/app1/envs", {"key": "C", "value": "3", "create": True})
                     c.call("POST", "/api/deploy/apps/app1/envs", {"key": "A", "value": "un"})
                     c.call("DELETE", "/api/deploy/apps/app1/envs/B")
@@ -1356,7 +1510,7 @@ def main():
                        "context_window": {"context_window_size": 1000000, "used_percentage": 40},
                        "rate_limits": {"five_hour": {"used_percentage": 12, "resets_at": int(time.time()) + 3600},
                                        "seven_day": {"used_percentage": 30, "resets_at": "2099-01-01T00:00:00Z"}}}
-                out = subprocess.run([sys.executable, str(ROOT / "helmshell" / "statusline.py")], input=json.dumps(inp),
+                out = subprocess.run([sys.executable, str(ROOT / "blinkercode" / "statusline.py")], input=json.dumps(inp),
                                      capture_output=True, text=True, env=env, timeout=20).stdout
                 assert "context 40%" in out and "session 12%" in out, out
                 u = c.call("GET", "/api/claude/usage")
@@ -1366,7 +1520,7 @@ def main():
             def usage_cli_parse():
                 # Sortie de `claude -p /usage` : lue quand aucune session n'exécute la ligne d'état
                 sys.path.insert(0, str(ROOT))
-                from helmshell import usage as U
+                from blinkercode import usage as U
                 r = U.parse_usage("Current session: 60% used · resets Nov 18, 6:20pm (UTC)\n"
                                   "Current week (all models): 51% used · resets Nov 21, 4am (UTC)\n"
                                   "Current week (Fable): 0% used · resets Nov 21, 4am (UTC)\nContributions…")
@@ -1387,7 +1541,7 @@ def main():
             check("utilisation de Claude : délai d'actualisation réglable", usage_every)
             def tech_detect():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import projects as P
+                from blinkercode import projects as P
                 d = tmp / "tech-detect"
                 (d / "web").mkdir(parents=True, exist_ok=True)
                 (d / "web" / "package.json").write_text('{"dependencies": {"react": "1", "@prisma/client": "1"}, "devDependencies": {"vite": "1", "typescript": "1"}}')
@@ -1426,16 +1580,16 @@ def main():
 
             def network_access():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import access
-                from helmshell.util import ApiError
+                from blinkercode import access
+                from blinkercode.util import ApiError
                 # Règles (sans serveur)
-                dom = access.clean({"domain": True, "domains": ["helmshell.exemple.fr"], "trusted_proxies": ["172.18.0.0/16"]})
-                ev = access.evaluate("172.18.0.5", {"Host": "helmshell.exemple.fr", "X-Forwarded-For": "1.2.3.4, 203.0.113.7"}, dom)
+                dom = access.clean({"domain": True, "domains": ["blinkercode.exemple.fr"], "trusted_proxies": ["172.18.0.0/16"]})
+                ev = access.evaluate("172.18.0.5", {"Host": "blinkercode.exemple.fr", "X-Forwarded-For": "1.2.3.4, 203.0.113.7"}, dom)
                 assert ev["allowed"] and ev["ip"] == "203.0.113.7" and ev["via_proxy"], ev
                 assert not access.evaluate("172.18.0.5", {"Host": "autre.fr", "X-Forwarded-For": "203.0.113.7"}, dom)["allowed"]
                 dom_ip = dict(dom, ips=["198.51.100.0/24"])
-                assert not access.evaluate("172.18.0.5", {"Host": "helmshell.exemple.fr", "X-Forwarded-For": "203.0.113.7"}, dom_ip)["allowed"]
-                assert access.evaluate("172.18.0.5", {"Host": "helmshell.exemple.fr", "X-Forwarded-For": "198.51.100.4"}, dom_ip)["allowed"]
+                assert not access.evaluate("172.18.0.5", {"Host": "blinkercode.exemple.fr", "X-Forwarded-For": "203.0.113.7"}, dom_ip)["allowed"]
+                assert access.evaluate("172.18.0.5", {"Host": "blinkercode.exemple.fr", "X-Forwarded-For": "198.51.100.4"}, dom_ip)["allowed"]
                 lan = access.clean({"lan": True})
                 assert access.evaluate("192.168.1.5", {}, lan)["allowed"]
                 assert not access.evaluate("192.168.1.5", {"X-Forwarded-For": "8.8.8.8"}, lan)["allowed"]  # proxy non approuvé
@@ -1457,7 +1611,7 @@ def main():
                         pass
                 # Serveur : anti-blocage, puis réseau local, puis remise à zéro
                 c.call("PUT", "/api/settings", {"access": {"ips": ["10.9.9.9"]}}, expect=400)
-                c.call("PUT", "/api/settings", {"access": {"domain": True, "domains": ["helmshell.test"], "trusted_proxies": ["127.0.0.1"]}}, expect=400)
+                c.call("PUT", "/api/settings", {"access": {"domain": True, "domains": ["blinkercode.test"], "trusted_proxies": ["127.0.0.1"]}}, expect=400)
                 c.call("PUT", "/api/settings", {"access": {"lan": True}})
                 who = c.call("GET", "/api/access/whoami")
                 assert who["source"] == "settings" and who["rule"] == "Local network" and who["ip"] == "127.0.0.1", who
@@ -1490,22 +1644,22 @@ def main():
 
             def low_fixes():
                 sys.path.insert(0, str(ROOT))
-                from helmshell import notify, util
+                from blinkercode import notify, util
                 assert raw("GET", "/api/auth-info", {"Host": "evil.example.com"})[0] == 421     # DNS rebinding
                 assert raw("GET", "/api/auth-info", {"Host": "serveur.netbird.cloud"})[0] == 200
                 st, hd, _ = raw("GET", "/api/auth-info")
                 h = {k.lower(): v for k, v in hd}
                 assert h.get("x-content-type-options") == "nosniff" and "frame-ancestors" in h.get("content-security-policy", ""), h
-                old = os.environ.get("HELMSHELL_PASSWORD")
-                os.environ["HELMSHELL_PASSWORD"] = "secret"
+                old = os.environ.get("BLINKERCODE_PASSWORD")
+                os.environ["BLINKERCODE_PASSWORD"] = "secret"
                 try:
                     env = util.child_env()
-                    assert "HELMSHELL_PASSWORD" not in env and "COOLIFY_TOKEN" not in env
+                    assert "BLINKERCODE_PASSWORD" not in env and "COOLIFY_TOKEN" not in env
                 finally:
                     if old is None:
-                        os.environ.pop("HELMSHELL_PASSWORD", None)
+                        os.environ.pop("BLINKERCODE_PASSWORD", None)
                     else:
-                        os.environ["HELMSHELL_PASSWORD"] = old
+                        os.environ["BLINKERCODE_PASSWORD"] = old
                 assert notify.md_escape("[Oui](https://x)") == "\\[Oui\\]\\(https://x\\)"
                 assert util.tmux_slug("a.b") != util.tmux_slug("a_b")
                 csp = {k.lower(): v for k, v in raw("GET", "/")[1]}["content-security-policy"]
@@ -1546,7 +1700,7 @@ def main():
 
             def oidc_login():
                 import base64, http.server, threading as th
-                idp = {"nonce": None, "email": "moi@exemple.fr", "auth": None, "aud": "helmshell"}
+                idp = {"nonce": None, "email": "moi@exemple.fr", "auth": None, "aud": "blinkercode"}
 
                 class I(http.server.BaseHTTPRequestHandler):
                     def reply(self, obj):
@@ -1583,26 +1737,26 @@ def main():
                     hd = dict(hd) if not isinstance(hd, dict) else hd
                     loc = urllib.parse.urlsplit(dict((k.lower(), v) for k, v in hd.items())["location"])
                     q = urllib.parse.parse_qs(loc.query)
-                    assert q["code_challenge_method"] == ["S256"] and q["client_id"] == ["helmshell"], q
+                    assert q["code_challenge_method"] == ["S256"] and q["client_id"] == ["blinkercode"], q
                     idp["nonce"] = q["nonce"][0] if nonce_ok else "faux"
                     state = q["state"][0]
-                    ck = f"helmshell_oidc={state}" + (f"; {cookie}" if cookie else "")
+                    ck = f"blinkercode_oidc={state}" + (f"; {cookie}" if cookie else "")
                     return raw("GET", f"/auth/oidc/callback?code=abc&state={state}", {"Cookie": ck})
                 try:
                     base = f"http://127.0.0.1:{srv.server_port}"
                     c.call("PUT", "/api/settings", {"oidc_issuer": "http://idp.exemple.fr"}, expect=400)  # https exigé
-                    c.call("PUT", "/api/settings", {"oidc_issuer": base, "oidc_client_id": "helmshell", "oidc_client_secret": "s3cret",
+                    c.call("PUT", "/api/settings", {"oidc_issuer": base, "oidc_client_id": "blinkercode", "oidc_client_secret": "s3cret",
                                                     "oidc_allowed_emails": "moi@exemple.fr", "oidc_label": "Test"})
                     st = c.call("GET", "/api/settings")
                     assert st["oidc"]["configured"] and not st["oidc"]["tested"] and "oidc_client_secret" not in st, st["oidc"]
                     c.call("PUT", "/api/settings", {"oidc_enabled": True}, expect=400)  # pas encore testé
-                    assert c.call("GET", "/api/auth-info") == {"password": True, "oidc": None, "language": "en"}
+                    assert c.call("GET", "/api/auth-info") == {"password": True, "passkey": False, "oidc": None, "language": "en"}
                     assert raw("GET", "/auth/oidc/start?test=1")[0] == 401  # test réservé à une session ouverte
                     # Les réglages OIDC enregistrés ont révoqué les sessions : on reprend le cookie renouvelé
                     sess_cookie = "; ".join(f"{k.name}={k.value}" for k in session)
                     stt, _, body = flow(test=True, cookie=sess_cookie)
                     assert stt == 200 and "Test succeeded" in body.decode(), (stt, body[:200])
-                    assert idp["auth"] == "Basic " + base64.b64encode(b"helmshell:s3cret").decode(), idp["auth"]
+                    assert idp["auth"] == "Basic " + base64.b64encode(b"blinkercode:s3cret").decode(), idp["auth"]
                     assert c.call("GET", "/api/settings")["oidc"]["tested"]
                     assert c.call("GET", "/api/auth-info")["oidc"] == {"label": "Test"}
                     assert flow(nonce_ok=False)[0] == 403
@@ -1610,21 +1764,21 @@ def main():
                     assert flow()[0] == 403
                     idp["email"], idp["aud"] = "moi@exemple.fr", "autre-client"
                     assert flow()[0] == 403
-                    idp["aud"] = "helmshell"
-                    stt, _, _ = raw("GET", "/auth/oidc/callback?code=abc&state=inconnu", {"Cookie": "helmshell_oidc=inconnu"})
+                    idp["aud"] = "blinkercode"
+                    stt, _, _ = raw("GET", "/auth/oidc/callback?code=abc&state=inconnu", {"Cookie": "blinkercode_oidc=inconnu"})
                     assert stt == 400, stt
                     stt, hd, _ = flow()
                     cookies = [v for k, v in hd if k.lower() == "set-cookie"]
-                    assert stt == 302 and any(v.startswith("helmshell=") and "Max-Age=0" not in v for v in cookies), (stt, cookies)
-                    tok = next(v for v in cookies if v.startswith("helmshell=")).split(";")[0]
+                    assert stt == 302 and any(v.startswith("blinkercode=") and "Max-Age=0" not in v for v in cookies), (stt, cookies)
+                    tok = next(v for v in cookies if v.startswith("blinkercode=")).split(";")[0]
                     assert raw("GET", "/api/me", {"Cookie": tok})[0] == 200
                     c.call("PUT", "/api/settings", {"oidc_enabled": True})
-                    assert c.call("GET", "/api/auth-info") == {"password": False, "oidc": {"label": "Test"}, "language": "en"}
+                    assert c.call("GET", "/api/auth-info") == {"password": False, "passkey": False, "oidc": {"label": "Test"}, "language": "en"}
                     c.call("POST", "/api/login", {"password": PASSWORD}, expect=403)
                     c.call("PUT", "/api/settings", {"oidc_enabled": False})
                     c.call("POST", "/api/login", {"password": PASSWORD})
                     # Changer de client oblige à refaire le test
-                    c.call("PUT", "/api/settings", {"oidc_client_id": "helmshell2"})
+                    c.call("PUT", "/api/settings", {"oidc_client_id": "blinkercode2"})
                     assert not c.call("GET", "/api/settings")["oidc"]["tested"]
                     c.call("PUT", "/api/settings", {"oidc_issuer": "", "oidc_client_id": "", "clear_oidc_client_secret": True})
                 finally:
@@ -1636,10 +1790,16 @@ def main():
                 old = "; ".join(f"{k.name}={k.value}" for k in jar)
                 assert old.count(".") >= 2, old  # génération.expiration.signature
                 assert raw("GET", "/api/me", {"Cookie": old})[0] == 200
+                live = http.client.HTTPConnection("127.0.0.1", port, timeout=40)
+                live.request("GET", "/api/events", headers={"Cookie": old})
+                stream = live.getresponse()
+                assert stream.status == 200 and stream.readline().startswith(b"data:")
                 c.call("POST", "/api/logout-all")
+                stream.read()  # le flux déjà ouvert avec l'ancien cookie se ferme de lui-même (sinon : délai dépassé)
+                live.close()
                 assert raw("GET", "/api/me", {"Cookie": old})[0] == 401   # l'ancien cookie (volé) ne vaut plus
                 c.call("GET", "/api/me")                                  # cet appareil reste connecté
-                assert raw("GET", "/api/me", {"Cookie": "helmshell=123.4567890123.abc"})[0] == 401
+                assert raw("GET", "/api/me", {"Cookie": "blinkercode=123.4567890123.abc"})[0] == 401
             check("sessions : déconnexion de tous les appareils, ancien format refusé", sessions_revocation)
             check("lien de notification falsifié refusé",
                   lambda: c.call("POST", "/hook/answer?t=abc.def", expect=403))
@@ -1648,7 +1808,7 @@ def main():
                 fresh = Client(f"http://127.0.0.1:{port}")
                 seen = []
                 for _ in range(40):
-                    st, _, _ = raw("POST", "/api/login", {"Content-Type": "application/json", "X-Helmshell": "1"},
+                    st, _, _ = raw("POST", "/api/login", {"Content-Type": "application/json", "X-BlinkerCode": "1"},
                                    body=json.dumps({"password": "faux"}).encode())
                     seen.append(st)
                     if st == 429:
@@ -1671,7 +1831,7 @@ def main():
             if "Traceback" in (out or ""):
                 failures.append("traceback côté serveur :\n" + out[-2000:])
     js = subprocess.run([sys.executable, str(ROOT / "tests" / "check_js.py"),
-                         *map(str, sorted((ROOT / "static").glob("*.js")))], capture_output=True, text=True)
+                         *map(str, sorted([*(ROOT / "static").glob("*.js"), *(ROOT / "static").glob("ui/*.js")]))], capture_output=True, text=True)
     print(js.stdout.strip())
     if js.returncode:
         failures.append("JavaScript")

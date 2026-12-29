@@ -26,7 +26,7 @@ function parse(text) {
     }
     if (line.startsWith('+')) hunk.rows.push({ t: 'add', b: b++, s: line.slice(1) });
     else if (line.startsWith('-')) hunk.rows.push({ t: 'del', a: a++, s: line.slice(1) });
-    else if (line.startsWith('\\')) continue;
+    else if (line.startsWith('\\') || line === '') continue;  // fin du texte : une ligne de contexte commence par une espace
     else hunk.rows.push({ t: 'ctx', a: a++, b: b++, s: line.slice(1) });
   }
   return files.filter((f) => f.hunks.length || f.meta.length);

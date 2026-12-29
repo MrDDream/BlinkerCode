@@ -1,5 +1,5 @@
 // Outils partagés entre les modules : échappement HTML et chargement des bibliothèques.
-// Les bibliothèques sont servies par Helmshell lui-même (static/vendor, voir tools/vendor.py) : pas de CDN,
+// Les bibliothèques sont servies par BlinkerCode lui-même (static/vendor, voir tools/vendor.py) : pas de CDN,
 // la CSP n'autorise que 'self'.
 
 export const CDN = '/vendor/';

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Unit test of helmshell/updates.py against a local fake of the GitHub releases API.
+"""Unit test of blinkercode/updates.py against a local fake of the GitHub releases API.
 
     python3 tests/test_updates.py
-No network access; the real configuration is not touched (temporary HELMSHELL_DATA).
+No network access; the real configuration is not touched (temporary BLINKERCODE_DATA).
 """
 import json
 import os
@@ -14,10 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = tempfile.mkdtemp(prefix="helmshell-updates-")
-os.environ["HELMSHELL_DATA"] = DATA
-os.environ.pop("HELMSHELL_UPDATE_CHECK", None)
-os.environ.pop("HELMSHELL_DOCKER", None)
+DATA = tempfile.mkdtemp(prefix="blinkercode-updates-")
+os.environ["BLINKERCODE_DATA"] = DATA
+os.environ.pop("BLINKERCODE_UPDATE_CHECK", None)
+os.environ.pop("BLINKERCODE_DOCKER", None)
 sys.path.insert(0, str(ROOT))
 
 
@@ -36,7 +36,7 @@ class Fake(BaseHTTPRequestHandler):
             self.send_header("Location", "http://example.invalid/")
             self.end_headers()
             return
-        payload = json.dumps({"tag_name": Fake.tag, "html_url": "https://github.com/MrDDream/Helmshell/releases/tag/" + Fake.tag,
+        payload = json.dumps({"tag_name": Fake.tag, "html_url": "https://github.com/MrDDream/BlinkerCode/releases/tag/" + Fake.tag,
                               "body": Fake.body}).encode()
         self.send_response(Fake.status)
         self.send_header("Content-Type", "application/json")
@@ -52,8 +52,8 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    from helmshell import __version__, config, updates
-    updates.RELEASES_URL = f"http://127.0.0.1:{server.server_address[1]}/repos/MrDDream/Helmshell/releases/latest"
+    from blinkercode import __version__, config, updates
+    updates.RELEASES_URL = f"http://127.0.0.1:{server.server_address[1]}/repos/MrDDream/BlinkerCode/releases/latest"
 
     # Version comparison
     assert __version__ and __version__ != "0.0.0", __version__
@@ -75,7 +75,7 @@ def main():
     assert "error" not in r, r
     assert Fake.hits == 1
     assert Fake.headers_seen.get("Accept") == "application/vnd.github+json", Fake.headers_seen
-    assert Fake.headers_seen.get("User-Agent") == f"Helmshell/{__version__}", Fake.headers_seen
+    assert Fake.headers_seen.get("User-Agent") == f"BlinkerCode/{__version__}", Fake.headers_seen
     cache = Path(DATA) / "update.json"
     assert cache.exists() and (cache.stat().st_mode & 0o777) == 0o600
 
@@ -121,10 +121,10 @@ def main():
 
     # Disabled by the environment, then by the config: no request
     hits = Fake.hits
-    os.environ["HELMSHELL_UPDATE_CHECK"] = "0"
+    os.environ["BLINKERCODE_UPDATE_CHECK"] = "0"
     r = updates.check(force=True)
     assert r["available"] is False and r["latest"] is None and r.get("disabled"), r
-    del os.environ["HELMSHELL_UPDATE_CHECK"]
+    del os.environ["BLINKERCODE_UPDATE_CHECK"]
     config.load()["update_check"] = False
     r = updates.check(force=True)
     assert r["available"] is False and r["latest"] is None, r
@@ -132,9 +132,9 @@ def main():
     assert Fake.hits == hits
 
     # Install kind
-    os.environ["HELMSHELL_DOCKER"] = "1"
+    os.environ["BLINKERCODE_DOCKER"] = "1"
     assert updates.check()["kind"] == "docker"
-    del os.environ["HELMSHELL_DOCKER"]
+    del os.environ["BLINKERCODE_DOCKER"]
 
     server.shutdown()
     shutil.rmtree(DATA, ignore_errors=True)

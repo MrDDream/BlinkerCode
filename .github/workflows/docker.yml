@@ -1,4 +1,4 @@
-# Builds the container image for amd64 and arm64 and publishes it to ghcr.io/mrddream/helmshell
+# Builds the container image for amd64 and arm64 and publishes it to ghcr.io/mrddream/blinkercode
 # for every release tag (v1.2.3 → 1.2.3, 1.2 and latest).
 name: Docker image
 
@@ -17,7 +17,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   build:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -42,7 +48,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/mrddream/helmshell
+          images: ghcr.io/mrddream/blinkercode
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

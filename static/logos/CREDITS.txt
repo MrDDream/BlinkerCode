@@ -12,7 +12,7 @@ Provenance des logos
     partagée par Google, utilisée selon les termes de la licence Creative Commons Attribution 3.0.
     Tux (Linux) d'après Larry Ewing <lewing@isc.tamu.edu>, créé avec The GIMP ;
   - windows : Devicon 2.18.0 (https://devicon.dev, licence MIT) ;
-  - web : dessin original de Helmshell (licence du projet).
+  - web : dessin original de BlinkerCode (licence du projet).
 - codex.svg : logo OpenAI de Simple Icons 15.22.0 (https://simpleicons.org, CC0 1.0 ; dernière version qui le
   contient), attribut fill="#000000" ajouté. OpenAI et Codex sont des marques d'OpenAI.
 - antigravity.svg : logo Antigravity (couleur) de LobeHub Icons 1.107.0 (@lobehub/icons-static-svg,

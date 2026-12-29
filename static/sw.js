@@ -1,9 +1,12 @@
-// Service worker de Helmshell : l'interface reste disponible (et s'ouvre vite) comme une application.
+// Service worker de BlinkerCode : l'interface reste disponible (et s'ouvre vite) comme une application.
 // Les données (/api, /auth, /hook) ne sont jamais mises en cache : elles passent toujours par le réseau.
-const VERSION = 'helmshell-v2';
-const SHELL = ['/', '/app.js', '/app.css', '/palettes.css', '/theme-init.js', '/load.js', '/editor.js', '/md.js', '/diff.js',
+const VERSION = 'blinkercode-v24';
+const SHELL = ['/', '/app.js', '/app.css', '/helm.css', '/theme-init.js', '/load.js', '/editor.js', '/md.js', '/diff.js',
   '/chart.js', '/live.js', '/icons.js', '/i18n.js', '/locales/en.json', '/logo.svg', '/favicon.svg', '/offline.html', '/manifest.webmanifest',
-  '/icone-192.png', '/icone-512.png', '/logos/claude.svg'];
+  '/icone-192.png', '/icone-512.png', '/fonts/Archivo-700.woff2', '/fonts/RobotoFlex-6.0.1-latin.woff2', '/fonts/RobotoMono-6.0.1-latin.woff2', '/fonts/NotoSerif-6.0.1-latin-400.woff2',
+  '/logos/claude.svg',
+  ...['account', 'agents', 'backup', 'common', 'core', 'custom', 'deployments', 'dialogs', 'digest', 'handover', 'direct', 'forges', 'gateway', 'home', 'launch', 'login', 'menus', 'names', 'new', 'palette', 'passkeys', 'personal', 'plan', 'points',
+    'project', 'project-agents', 'project-chat', 'project-deploy', 'project-files', 'project-git', 'project-settings', 'projects', 'pwa', 'router', 'schedules', 'server', 'sessions', 'settings', 'setup', 'shell', 'site', 'skills', 'status', 'term', 'terminal', 'usage', 'versus', 'welcome'].map((m) => `/ui/${m}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,14 +17,14 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-const PRIVATE = /^\/(api|auth|hook)\//;
+const PRIVATE = /^\/(api|auth|hook|apercu)\//;
 const IMMUTABLE = /^\/(logos|fonts)\//;
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin || PRIVATE.test(url.pathname)) return;   // réseau seul
+  if (url.origin !== location.origin || PRIVATE.test(url.pathname) || url.searchParams.has('apercu')) return;   // réseau seul
   if (req.mode === 'navigate') {
     // Page : toujours la version du serveur ; hors connexion, une page qui le dit
     e.respondWith(fetch(req).catch(() => caches.match('/offline.html')));

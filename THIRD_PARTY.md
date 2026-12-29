@@ -1,17 +1,22 @@
 # Third-party components
 
-Helmshell is released under the MIT license (see `LICENSE`). It bundles the following components, each under
-its own license; the license texts of the libraries are in `static/vendor/<package>@<version>/`.
+BlinkerCode is released under the MIT license (see `LICENSE`). It bundles the following components, each under
+its own license; the license texts of the libraries are in `static/vendor/<package>@<version>/`
+(CodeMirror: `static/vendor/codemirror6-*/licenses/`).
 
 ## Browser libraries (`static/vendor`, via `tools/vendor.py`)
 
 | Component | Version | License |
 | --- | --- | --- |
-| [marked](https://github.com/markedjs/marked) | 18.2.1 | MIT |
-| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.4.18 | Apache 2.0 or MPL 2.0 |
-| [CodeMirror 5](https://codemirror.net/5/) | 5.65.21 | MIT |
-| [xterm.js](https://xtermjs.org) and addon-fit | 5.5.0 / 0.10.0 | MIT |
+| [marked](https://github.com/markedjs/marked) | 18.4.4 | MIT |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.2 | Apache 2.0 or MPL 2.0 |
+| [CodeMirror 6](https://codemirror.net), its languages and the [Lezer](https://lezer.codemirror.net) parsers | see `static/vendor/VERSIONS.json` | MIT |
+| [xterm.js](https://xtermjs.org) and addon-fit | 6.0.0 / 0.11.0 | MIT |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT |
+
+## Android app (in the APK)
+
+[OkHttp](https://square.github.io/okhttp/) and [Okio](https://square.github.io/okio/) (Square), [AndroidX, Jetpack Compose and Material 3](https://developer.android.com/jetpack) (Google), the [Kotlin](https://kotlinlang.org) standard library, coroutines and serialization (JetBrains), [AndroidSVG](https://bigbadaboom.github.io/androidsvg/) (Paul LeBeau): all Apache 2.0. Versions: `android/gradle/libs.versions.toml`.
 
 ## Appearance style icons (`static/icons.js`, via `tools/fetch_icons.py`)
 
@@ -27,7 +32,11 @@ its own license; the license texts of the libraries are in `static/vendor/<packa
 
 - `static/fonts/SymbolsNerdFontMono-3.3.0.ttf`: [Nerd Fonts](https://www.nerdfonts.com) (MIT; the glyphs
   come from icon sets under free licenses, detailed by the project).
-- Roboto Flex, Roboto Mono, Inter and Nunito are loaded from Google Fonts (SIL Open Font License).
+- `static/fonts/Archivo-700.woff2` and `android/app/src/main/res/font/archivo.ttf` (letters of the name only):
+  [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1).
+- `static/fonts/RobotoFlex-*`, `RobotoMono-*` and `NotoSerif-*` (via `tools/vendor.py`, from the
+  [Fontsource](https://fontsource.org) packages, version 6.0.1): Roboto Flex, Roboto Mono and Noto Serif (SIL Open Font
+  License 1.1, texts next to the files). No font is loaded from Google.
 
 ## Platform logos (`static/logos/platform`, via `tools/fetch_platform_logos.py`)
 
@@ -36,7 +45,7 @@ its own license; the license texts of the libraries are in `static/vendor/<packa
 | Apple, Discord, Linux, Telegram | [Simple Icons](https://simpleicons.org) 16.38.0 | CC0 1.0 |
 | Android | Simple Icons 16.38.0 | CC BY 3.0: the Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License |
 | Windows | [Devicon](https://devicon.dev) 2.18.0 | MIT |
-| Web | original Helmshell drawing | MIT (project license) |
+| Web | original BlinkerCode drawing | MIT (project license) |
 
 Tux, the Linux mascot, was created by Larry Ewing with The GIMP.
 
@@ -58,4 +67,4 @@ without warranty, as that license provides. Trademarks (Claude, OpenAI, Codex, G
 Coolify, Dokploy…) remain the property of their owners; their logos are used only to identify them.
 OpenAI and Codex are trademarks of OpenAI.
 Google and Antigravity are trademarks of Google LLC.
-Helmshell is not affiliated with any of them.
+BlinkerCode is not affiliated with any of them.

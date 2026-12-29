@@ -1,11 +1,11 @@
 // État en direct reçu du serveur (Server-Sent Events) : sessions Claude, tâches, santé du serveur.
 //
 // En HTTP, le navigateur n'ouvre que 6 connexions par serveur : avec une connexion permanente par
-// onglet, quelques onglets de Helmshell suffiraient à tout bloquer. Un seul onglet (le « meneur ») garde
+// onglet, quelques onglets de BlinkerCode suffiraient à tout bloquer. Un seul onglet (le « meneur ») garde
 // donc la connexion et relaie l'état aux autres par BroadcastChannel ; si cet onglet se ferme ou
 // s'endort, un autre prend le relais.
 
-const KEY = 'helmshell.live.meneur';
+const KEY = 'blinkercode.live.meneur';
 const BEAT = 2000;
 const STALE = 15000;
 const me = Math.random().toString(36).slice(2);
@@ -14,6 +14,7 @@ let state = null;
 let es = null;
 let bc = null;
 let timer = null;
+let again = null;
 let running = false;
 
 function apply(s) {
@@ -24,18 +25,22 @@ function apply(s) {
 }
 
 function openStream() {
-  if (es) return;
+  if (es && es.readyState !== EventSource.CLOSED) return;
+  es?.close();
   es = new EventSource('/api/events');
+  // Coupure : EventSource se reconnecte tout seul. Mais une réponse d'erreur (serveur ou proxy qui redémarre) l'arrête
+  // pour de bon : on en ouvre un autre.
+  es.onerror = () => { clearTimeout(again); again = setTimeout(() => { if (running && es?.readyState === EventSource.CLOSED) openStream(); }, 4000); };
   es.onmessage = (e) => {
     let s;
     try { s = JSON.parse(e.data); } catch (_) { return; }
     apply(s);
     bc?.postMessage({ type: 'state', state: s });
   };
-  // En cas de coupure, EventSource se reconnecte tout seul.
 }
 
 function closeStream() {
+  clearTimeout(again);
   if (es) es.close();
   es = null;
 }
@@ -63,9 +68,9 @@ export function connectLive() {
   if (running) return;
   running = true;
   let shared = typeof BroadcastChannel !== 'undefined';
-  try { localStorage.setItem('helmshell.live.test', '1'); localStorage.removeItem('helmshell.live.test'); } catch (_) { shared = false; }
+  try { localStorage.setItem('blinkercode.live.test', '1'); localStorage.removeItem('blinkercode.live.test'); } catch (_) { shared = false; }
   if (!shared) { openStream(); return; }
-  bc = new BroadcastChannel('helmshell-direct');
+  bc = new BroadcastChannel('blinkercode-direct');
   bc.onmessage = (e) => {
     const m = e.data || {};
     if (m.type === 'state' && !es) apply(m.state);

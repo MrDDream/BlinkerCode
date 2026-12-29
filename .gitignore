@@ -10,3 +10,11 @@ deploy/.env
 
 # Site GitHub Pages généré par tools/build_site.py
 _site/
+
+# Fichiers envoyés aux IA depuis BlinkerCode, et signature de l'application Android : jamais dans le dépôt
+/.blinkercode/
+/.helmshell/
+keystore.properties
+*.jks
+*.keystore
+*.apk
