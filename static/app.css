@@ -1121,7 +1121,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .upd-notes { max-height: 40vh; overflow: auto; padding: 12px 16px; border-radius: calc(12px * var(--rs)); background: var(--m-s-cont); }
 .upd-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: calc(12px * var(--rs)); background: var(--term-bg); color: #DDE4E1; }
 .upd-cmd code { flex: 1; min-width: 0; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; background: none; color: inherit; }
-.upd-cmd .btn { color: #DDE4E1; flex: none; }
+.upd-cmd .btn.icon.sm { color: #DDE4E1; background: none; flex: none; }
+.upd-log { max-height: 30vh; overflow: auto; margin: 8px 0 0; padding: 12px 14px; border-radius: calc(12px * var(--rs)); background: var(--m-s-cont); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Choix de l'IA (Claude Code ou Codex) quand les deux sont installés */
 dialog.agentdlg { width: min(520px, calc(100vw - 32px)); padding: 24px; box-sizing: border-box; }

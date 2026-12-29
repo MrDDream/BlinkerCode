@@ -400,6 +400,18 @@ All configuration and data live in `~/.config/blinkercode/` (permissions 700 / 6
 BlinkerCode checks the [releases](https://github.com/MrDDream/BlinkerCode/releases) at most once a day and
 shows a badge when a new version is out (`BLINKERCODE_UPDATE_CHECK=0` to disable).
 
+**From the browser.** Click the badge, then **Install version…**. BlinkerCode downloads the release, restarts, and the page
+reloads. Your agents and terminals keep running, and if the new version does not start, the previous one comes back.
+
+| Installation | One click |
+| --- | --- |
+| Installer, systemd service from a Git clone | Yes |
+| Docker Compose | Yes, if your user can run `docker` without `sudo` |
+| Coolify | Yes, once Coolify is connected in **Settings › Deployment** |
+| Dokploy, or code changed by hand | No: use the steps below |
+
+**From a terminal.** The line used to install also updates, and keeps your settings:
+
 ```bash
 # Installer (keeps your settings)
 ~/blinkercode/install.sh
@@ -548,9 +560,11 @@ from the notification, once the phone is unlocked. They come straight from your 
 third-party service. Allow background use when Android offers it: alerts come on time, without a permanent notification. ntfy,
 Gotify and Discord still work alongside.
 
-**Updates.** Download the new APK from the releases, or put `BlinkerCode-Android-v<version>.apk` in the `app/` folder of BlinkerCode's data (`~/.config/blinkercode/app/` by
-default): the app then offers to install it. Android rejects a file signed with another key, such as one you built yourself:
-uninstall the app first, then pair the phone again.
+**Updates.** When mobile access is on, BlinkerCode gets the app that matches its own version from the GitHub release, checks that
+it is signed with the official key, and offers it to your phones; the previous file is then removed. Turning off **Check for
+updates** in Settings stops this. You can also put `BlinkerCode-Android-v<version>.apk` yourself in the `app/` folder of BlinkerCode's data (`~/.config/blinkercode/app/` by
+default). Android rejects a file signed with another key: to replace the official app with one you built, uninstall it first, then
+pair the phone again. BlinkerCode never replaces an APK signed with your own key.
 
 ## Working with several AIs
 
@@ -710,6 +724,7 @@ python3 tests/gardefous.py               # booby-trapped repositories, prompts a
 python3 tests/legacy.py                  # installation made under the former name (Helmshell)
 python3 tests/routine.py                 # handover between AIs, automatic backup and daily summary
 python3 tests/test_updates.py            # update check against a fake GitHub API
+python3 tests/selfupdate.py              # one-click update, Android app offered to phones
 python3 tests/check_i18n.py              # every string translated
 python3 tests/screens.py                 # every page in a real browser (Chrome)
 python3 tests/check_js.py static/*.js static/ui/*.js    # JavaScript syntax (without node)

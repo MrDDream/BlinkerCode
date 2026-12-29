@@ -402,6 +402,19 @@ Toute la configuration et les données sont dans `~/.config/blinkercode/` (droit
 BlinkerCode consulte les [versions publiées](https://github.com/MrDDream/BlinkerCode/releases) au plus une fois
 par jour et affiche une pastille quand une nouvelle version sort (`BLINKERCODE_UPDATE_CHECK=0` pour désactiver).
 
+**Depuis le navigateur.** Clique sur la pastille, puis sur **Installer la version…**. BlinkerCode télécharge la version,
+redémarre, et la page se recharge. Tes agents et tes terminaux continuent, et si la nouvelle version ne démarre pas, celle
+d'avant revient.
+
+| Installation | En un clic |
+| --- | --- |
+| Installateur, service systemd depuis un clone Git | Oui |
+| Docker Compose | Oui, si ton utilisateur peut lancer `docker` sans `sudo` |
+| Coolify | Oui, une fois Coolify relié dans **Paramètres › Déploiement** |
+| Dokploy, ou code modifié à la main | Non : suis les étapes ci-dessous |
+
+**Depuis un terminal.** La ligne qui sert à installer met aussi à jour, et garde tes réglages :
+
 ```bash
 # Installeur (garde tes réglages)
 ~/blinkercode/install.sh
@@ -556,9 +569,12 @@ répondre depuis la notification, téléphone déverrouillé. Elles viennent dir
 ouverte, sans service tiers. Autorise l'app en arrière-plan quand Android le propose : les alertes arrivent à l'heure et
 aucune notification permanente ne s'affiche. ntfy, Gotify et Discord restent possibles à côté.
 
-**Mises à jour.** Télécharge le nouvel APK depuis les versions publiées, ou dépose `BlinkerCode-Android-v<version>.apk` dans le dossier `app/` des données de BlinkerCode
-(`~/.config/blinkercode/app/` par défaut) : l'app propose alors de l'installer. Android refuse un fichier signé par une autre clé,
-par exemple un APK compilé par toi : désinstalle d'abord l'app, puis associe de nouveau le téléphone.
+**Mises à jour.** Quand l'accès mobile est activé, BlinkerCode récupère l'app de sa propre version dans la release GitHub, vérifie
+qu'elle est signée avec la clé officielle, puis la propose à tes téléphones ; le fichier précédent est alors supprimé. Désactiver
+**Vérifier les mises à jour** dans Paramètres arrête cela. Tu peux aussi déposer toi-même `BlinkerCode-Android-v<version>.apk` dans le dossier `app/` des données de BlinkerCode
+(`~/.config/blinkercode/app/` par défaut) : l'app propose alors de l'installer. Android refuse un fichier signé par une autre clé :
+pour remplacer l'app officielle par la tienne, désinstalle-la d'abord, puis associe de nouveau le téléphone. BlinkerCode ne
+remplace jamais un APK signé avec ta propre clé.
 
 ## Travailler avec plusieurs IA
 
@@ -722,6 +738,7 @@ python3 tests/gardefous.py               # dépôts, consignes et messages piég
 python3 tests/legacy.py                  # installation faite sous l’ancien nom (Helmshell)
 python3 tests/routine.py                 # relais entre IA, sauvegarde automatique et résumé du jour
 python3 tests/test_updates.py            # vérification des mises à jour contre une fausse API GitHub
+python3 tests/selfupdate.py              # mise à jour en un clic, app Android proposée aux téléphones
 python3 tests/check_i18n.py              # toutes les phrases traduites
 python3 tests/screens.py                 # chaque page dans un vrai navigateur (Chrome)
 python3 tests/check_js.py static/*.js static/ui/*.js    # syntaxe JavaScript (sans node)

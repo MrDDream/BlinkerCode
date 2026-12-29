@@ -97,6 +97,7 @@ def r_devices(req, m):
 def r_devices_put(req, m):
     d = req.json()
     devices.configure(d.get("enabled") is True, d.get("url"))
+    mobile_app.refresh()
     return devices.public()
 
 
@@ -169,6 +170,7 @@ def r_device_revoke(req, m):
 # Application Android : version disponible sur ce serveur, puis le fichier
 @route("GET", r"/api/app")
 def r_app(req, m):
+    mobile_app.refresh()
     return mobile_app.info()
 
 

@@ -34,7 +34,8 @@ SCRIPTS = {
     "codex": ("https://chatgpt.com/codex/install.sh", "sh"),
     "antigravity": ("https://antigravity.google/cli/install.sh", "bash"),
 }
-NAMES = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "coolify": "Coolify",
+UPDATE = "blinkercode"  # mise à jour de BlinkerCode lui-même (voir selfupdate.py)
+NAMES = {UPDATE: "BlinkerCode", "claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "coolify": "Coolify",
          "coolify-account": "Coolify", "dokploy": "Dokploy"}
 TOOLS = {"coolify": (coolify, 8000), "dokploy": (dokploy, 3000)}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+")
@@ -170,7 +171,7 @@ fi
 
 def start(kind, data=None, host=""):
     data = data or {}
-    if kind not in NAMES:
+    if kind not in NAMES or kind == UPDATE:
         raise ApiError(_("Installation inconnue"), 404)
     account = None
     if kind in ("coolify", "coolify-account", "dokploy"):
@@ -181,6 +182,17 @@ def start(kind, data=None, host=""):
             raise ApiError(_("Active d'abord l'autorisation d'administration"), 409)
         if kind in TOOLS and a["tools"]:
             raise ApiError(_("{name} est déjà installé sur ce serveur", name=NAMES[a["tools"][0]]), 409)
+    body = _agent_script(kind) if kind in SCRIPTS else _sudo(kind)
+    launch(kind, body, account, host)
+    if account and kind != "dokploy":
+        threading.Thread(target=_feed, args=(dict(account),), daemon=True).start()
+    log_activity(_("Installation lancée : {name}", name=NAMES[kind]), "deploy")
+    watch()
+    return progress()
+
+
+def launch(kind, body, account=None, host="", **more):
+    """Lance `body` dans la session de l'hôte. `body` vide : rien à lancer ici, la suite est suivie par ailleurs (Coolify)."""
     with _lock:
         if running():
             raise ApiError(_("Une installation est déjà en cours"), 409)
@@ -189,21 +201,19 @@ def start(kind, data=None, host=""):
         for f in ("code", "tube"):
             (DIR / f).unlink(missing_ok=True)
         q = shlex.quote
-        if kind in SCRIPTS:
-            body = _agent_script(kind)
-        else:
-            body = _sudo(kind)
-            if account and kind != "dokploy":
-                os.mkfifo(DIR / "tube", 0o600)
-                body = f"{body} < {q(str(DIR / 'tube'))}"
+        if account and kind != "dokploy":
+            os.mkfifo(DIR / "tube", 0o600)
+            body = f"{body} < {q(str(DIR / 'tube'))}"
         script = DIR / "etape.sh"
         script.write_text('export PATH="$HOME/.local/bin:$PATH"\n' + body + "\n")
         script.chmod(0o600)
         (DIR / "journal.log").write_text("")
         (DIR / "journal.log").chmod(0o600)
-        _write({"kind": kind, "started": time.time(), "ended": 0, "host": host, "link": ""})
+        _write({"kind": kind, "started": time.time(), "ended": 0, "host": host, "link": "", **more})
         _account.clear()
         _account.update(account or {})
+        if not body:
+            return
         done = q(str(DIR / "code"))
         # setsid : sans terminal de contrôle, un script officiel ne peut pas poser de question et attendre pour toujours
         wrap = f"umask 077; setsid -w bash {q(str(script))} > {q(str(DIR / 'journal.log'))} 2>&1; echo $? > {done}.tmp; mv {done}.tmp {done}"
@@ -213,11 +223,6 @@ def start(kind, data=None, host=""):
             _write(dict(_read(), ended=time.time(), error="tmux"))
             _account.clear()
             raise ApiError(_("Impossible de créer la session tmux : {error}", error=out))
-    if account and kind != "dokploy":
-        threading.Thread(target=_feed, args=(dict(account),), daemon=True).start()
-    log_activity(_("Installation lancée : {name}", name=NAMES[kind]), "deploy")
-    watch()
-    return progress()
 
 
 def _feed(account):
@@ -260,6 +265,14 @@ def running():
     return bool(job and not job["ended"])
 
 
+def end(error=""):
+    """Fin d'une étape suivie ailleurs qu'ici (Coolify)."""
+    with _lock:
+        job = _read()
+        if job and not job["ended"]:
+            _write(dict(job, ended=time.time(), error=error))
+
+
 def progress():
     """Avancement pour l'interface : état, étape, erreur et fin du journal."""
     job = _read()
@@ -271,6 +284,8 @@ def progress():
     out = {"kind": job["kind"], "name": NAMES[job["kind"]], "started": job["started"], "ended": job["ended"], "step": steps[-1] if steps else "",
            "link": job["link"], "log": "\n".join(ln for ln in lines if not ln.startswith("@@"))[-20_000:].strip(),
            "state": "running" if not job["ended"] else "failed" if job.get("error") else "done"}
+    if job["kind"] == UPDATE:
+        out["target"] = job.get("target", "")
     if job.get("error"):
         code, _sep, detail = job["error"].partition(" ")
         out.update(error=code, detail=detail or "\n".join(m[1] for m in marks if m[0] == "detail" and len(m) > 1))
@@ -292,7 +307,7 @@ def dismiss():
 
 def watch():
     """Suit l'installation en cours jusqu'à sa fin, puis règle ce qui vient d'être installé."""
-    if _watching.is_set() or not running():
+    if _watching.is_set() or not running() or (_read() or {}).get("remote"):
         return
     _watching.set()
 
@@ -335,6 +350,9 @@ def _finish(code):
         _link(job, kind.split("-")[0], dict(_account))
     job.update(ended=time.time(), error=error)
     _write(job)
+    if kind == UPDATE:
+        log_activity(_("BlinkerCode mis à jour : version {v}", v=job.get("target", "")) if not error else _("Mise à jour de BlinkerCode en échec"), "deploy")
+        return
     log_activity(_("Installation terminée : {name}", name=NAMES[kind]) if not error else _("Installation en échec : {name}", name=NAMES[kind]), "deploy")
 
 

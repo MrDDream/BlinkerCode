@@ -19,7 +19,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from blinkercode import access, claude, config, delegate, devices, events, gateway_setup, installer, legacy, notify, oidc, passkeys, preview, projects, routine, schedules, totp, usage, watchdog
+from blinkercode import access, claude, config, delegate, devices, events, gateway_setup, installer, legacy, mobile_app, notify, oidc, passkeys, preview, projects, routine, schedules, selfupdate, totp, usage, watchdog
 from blinkercode.i18n import _, lang
 from blinkercode.mobile_routes import MAX_BODY, PUBLIC, allowed, api_path
 from blinkercode.util import ApiError, from_phone, log_activity, log_login
@@ -643,7 +643,9 @@ def main():
     start_mobile()
     gateway_setup.refresh()
     installer.watch()  # installation en cours pendant un redémarrage
+    mobile_app.refresh()
     srv = Server((host, port), Handler)
+    selfupdate.started()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

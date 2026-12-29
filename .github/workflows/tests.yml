@@ -62,6 +62,9 @@ jobs:
       - name: Update check
         run: python3 tests/test_updates.py
 
+      - name: One-click update and Android app
+        run: python3 tests/selfupdate.py
+
       - name: JavaScript syntax
         run: python3 tests/check_js.py static/*.js static/ui/*.js site/demo/*.js site/assets/*.js
 

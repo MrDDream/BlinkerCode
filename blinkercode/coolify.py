@@ -243,6 +243,11 @@ def restart_compose(uuid):
     _call("POST", f"/services/{_q(uuid)}/restart", {}, timeout=60)
 
 
+def update_compose(uuid):
+    """Redémarre le service après avoir récupéré ses images."""
+    _call("POST", f"/services/{_q(uuid)}/restart?latest=true", {}, timeout=60)
+
+
 def create_public_app(name, repo, domain=""):
     project_uuid, server_uuid = _target()
     body = {
