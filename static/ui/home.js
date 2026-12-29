@@ -148,7 +148,8 @@ export async function viewDashboard(main) {
     if (!$('#hc-p') || !projects) return;
     if (!cProject()) C.slug = [...projects].sort((a, b) => b.last_activity - a.last_activity)[0]?.slug || null;
     const p = cProject(), list = availableAgents();
-    if (!C.agent || !list.includes(C.agent)) { const pref = C.slug ? agentPref(C.slug) : 'claude'; C.agent = list.includes(pref) ? pref : list[0] || 'claude'; C.mode = null; C.model = modelPref(C.agent); }
+    // Aucune IA installée : on garde l'agent affiché, sinon chaque dessin en demande un autre, sans fin
+    if (!C.agent || (list.length && !list.includes(C.agent))) { const pref = C.slug ? agentPref(C.slug) : 'claude'; C.agent = list.includes(pref) ? pref : list[0] || 'claude'; C.mode = null; C.model = modelPref(C.agent); }
     const down = ic('chevronDown', 16, 2);
     setHTML($('#hc-p'), p ? `${projectIcon(p)}<span class="ellipsis">${esc(p.name)}</span>${down}` : t('Aucun projet'));
     setHTML($('#hc-a'), `${agentLogo(C.agent, 18)}${agentShort(C.agent)}${down}`);

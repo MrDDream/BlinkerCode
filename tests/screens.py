@@ -36,7 +36,9 @@ ROUTES = ["#/", "#/projets", *(f"{PROJECT}/{t}" for t in ("apercu", "claude", "f
           *(f"#/parametres>{t}" for t in ("claude", "deploy", "git", "notif", "securite", "mobile", "sauvegarde"))]
 # nom : (largeur, hauteur, tactile, thème, langue)
 SCREENS = {"ordinateur": (1440, 900, False, "light", "fr"), "ordinateur sombre": (1100, 760, False, "dark", "en"),
-           "téléphone": (390, 844, True, "light", "fr"), "petit téléphone sombre": (340, 680, True, "dark", "en")}
+           "téléphone": (390, 844, True, "light", "fr"), "petit téléphone sombre": (340, 680, True, "dark", "en"),
+           "serveur neuf": (1280, 800, False, "light", "fr")}
+NEW = "serveur neuf"  # aucune IA installée, aucun projet
 READY = "!!document.querySelector('#main') && ![...document.querySelectorAll('#main .skeleton')].some((e) => e.checkVisibility()) && document.querySelector('#main').innerText.trim().length > 20"
 CHECK = r"""(touch) => {
   const out = [], W = innerWidth, seen = new Set();
@@ -193,7 +195,9 @@ def visit(chrome, base, screen, routes, shots):
     """{page: [défauts]} pour un écran."""
     tab, out = Tab(chrome, screen), {}
     theme, lang = SCREENS[screen][3:]
-    tab("Page.navigate", url=f"{base}?lang={lang}&theme={theme}&shot=1")
+    tab("Page.navigate", url=f"{base}?lang={lang}&theme={theme}&shot=1{'&fresh=1' if screen == NEW else ''}")
+    if screen == NEW:
+        routes = [r for r in routes if PROJECT not in r and "atlas-web" not in r]
     if not tab.until(READY, 15):
         return {"démarrage": ["l'interface ne s'affiche pas", *tab.errors]}
     traps = tab.js(TRAPS)

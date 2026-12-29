@@ -19,6 +19,7 @@
   /* ------------------------------------------------------------ URL parameters */
   const params = new URLSearchParams(location.search);
   const qLang = params.get('lang'), qTheme = params.get('theme');
+  const FRESH = params.has('fresh');  // tests: a new server, without any AI or project
   const SHOT = params.has('shot');  // captures d'écran du site : pas de badge « Démo »
   if (/^[a-z]+$/.test(params.get('stab') || '')) store.set('blinkercode.stab', params.get('stab'));  // onglet des paramètres
   if (qLang === 'en' || qLang === 'fr') store.set('blinkercode.lang', qLang);
@@ -367,12 +368,14 @@
   const agyRcUrl = (p) => `https://antigravity.google.com/r/${D.hex(`agy-rc-${p.slug}`, 8)}-demo-v2`;
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
   function agentsInfo() {
-    return { default_agent: S.settings.default_agent || 'claude', setting: S.settings.default_agent || '',
+    const info = { default_agent: S.settings.default_agent || 'claude', setting: S.settings.default_agent || '',
       agents: [
         { id: 'claude', label: 'Claude Code', available: true, efforts: EFFORTS, models: [['Fable', ['5.2', '5.1']], ['Opus', ['5.6', '5.5', '5']], ['Sonnet', ['5.6', '5.5']], ['Haiku', ['5.5']]].flatMap(([g, vs]) => [{ id: g.toLowerCase(), label: g, group: g, latest: true, efforts: EFFORTS }, ...vs.map((v) => ({ id: `claude-${g.toLowerCase()}-${v.replace('.', '-')}`, label: `${g} ${v}`, group: g, efforts: EFFORTS }))]), bin: S.settings.claude_bin, modes: modeList(MODES_CLAUDE), default_mode: S.settings.default_mode, remote_control: true, rc_home: 'https://claude.ai/code', rc_site: 'claude.ai' },
         { id: 'codex', label: 'Codex', short: 'Codex', available: true, efforts: EFFORTS, models: [['gpt-6-luna', 'GPT-6 Luna'], ['gpt-5.6-luna', 'GPT-5.6 Luna']].map(([id, label]) => ({ id, label, efforts: EFFORTS, default_effort: 'medium' })), bin: S.settings.codex_bin, modes: modeList(MODES_CODEX), default_mode: S.settings.codex_default_mode, logo_invert: true, remote_control: false, report_mode: 'read-only', usage: true },
         { id: 'antigravity', label: 'Antigravity', short: 'Antigravity', available: true, efforts: [], models: [['gemini-pro', 'Gemini Pro'], ['gemini-flash', 'Gemini Flash']].map(([id, label]) => ({ id, label, efforts: EFFORTS.slice(0, 3), default_effort: 'medium' })), bin: S.settings.antigravity_bin, modes: modeList(MODES_AGY), default_mode: S.settings.antigravity_default_mode, logo_invert: false, remote_control: true, rc_home: 'https://antigravity.google.com', rc_site: 'antigravity.google.com', report_mode: 'plan', usage: true },
       ] };
+    if (FRESH) for (const a of info.agents) a.available = false;
+    return info;
   }
   const repoName = (slug, agent, branch) => `${OTHER[agent] ? OTHER[agent].prefix : ''}${slug}${branch ? `@${branch.replace(/[^A-Za-z0-9_-]/g, '_')}` : ''}`;
   const repoKey = (slug, agent, branch) => `${OTHER[agent] ? `${agent}:` : ''}${slug}${branch ? `@${branch}` : ''}`;
@@ -652,7 +655,7 @@
   }
 
   /* --- projects --- */
-  route('GET', '/api/projects', () => [...S.projects.values()].sort((a, b) => a.slug.toLowerCase().localeCompare(b.slug.toLowerCase())).map(summary));
+  route('GET', '/api/projects', () => (FRESH ? [] : [...S.projects.values()]).sort((a, b) => a.slug.toLowerCase().localeCompare(b.slug.toLowerCase())).map(summary));
   route('POST', '/api/projects', (q, b) => createProject(b));
   route('POST', '/api/folders', (q, b) => {
     const name = String(b.name || '').trim() || err(L('Nom vide', 'Empty name'));
