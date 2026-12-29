@@ -154,6 +154,23 @@ def tmux_cmd(*args):
     return ["tmux", *args]
 
 
+def host_copy(src):
+    """Script lancé par un agent, copié dans le dossier de données : l'agent tourne sur l'hôte, qui ne voit pas le code de
+    BlinkerCode quand celui-ci vient de l'image Docker."""
+    f = config.DATA_DIR / "mcp" / src.name
+    code = src.read_text()
+    try:
+        if f.read_text() == code:
+            return f
+    except OSError:
+        f.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=f.parent, prefix=src.name + ".")
+    with os.fdopen(fd, "w") as h:
+        h.write(code)
+    os.replace(tmp, f)
+    return f
+
+
 def host_run(script, timeout=40):
     """Exécute un script sur l'hôte (par son serveur tmux quand BlinkerCode est en conteneur). (code, sortie)."""
     if not tmux_socket():

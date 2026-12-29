@@ -401,7 +401,8 @@ BlinkerCode checks the [releases](https://github.com/MrDDream/BlinkerCode/releas
 shows a badge when a new version is out (`BLINKERCODE_UPDATE_CHECK=0` to disable).
 
 **From the browser.** Click the badge, then **Install version…**. BlinkerCode downloads the release, restarts, and the page
-reloads. Your agents and terminals keep running, and if the new version does not start, the previous one comes back.
+reloads. Your agents and terminals keep running, and if the new version does not start, the previous one comes back (except
+with Coolify: set the previous number in `BLINKERCODE_VERSION`, then redeploy).
 
 | Installation | One click |
 | --- | --- |

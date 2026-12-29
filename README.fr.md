@@ -404,7 +404,7 @@ par jour et affiche une pastille quand une nouvelle version sort (`BLINKERCODE_U
 
 **Depuis le navigateur.** Clique sur la pastille, puis sur **Installer la version…**. BlinkerCode télécharge la version,
 redémarre, et la page se recharge. Tes agents et tes terminaux continuent, et si la nouvelle version ne démarre pas, celle
-d'avant revient.
+d'avant revient (sauf avec Coolify : remets le numéro d'avant dans `BLINKERCODE_VERSION`, puis redéploie).
 
 | Installation | En un clic |
 | --- | --- |

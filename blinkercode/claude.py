@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config, legacy, prompts
 from .i18n import _
-from .util import ApiError, child_env, log_activity, run, tmux_cmd, tmux_style, tmux_slug
+from .util import ApiError, child_env, host_copy, log_activity, run, tmux_cmd, tmux_style, tmux_slug
 
 PREFIX = "claude-"
 MODES = {"default", "acceptEdits", "plan", "auto", "dontAsk"}
@@ -443,10 +443,10 @@ def _claude_cmd(slug, rc=False, mode=None, cont=False, branch=None, model=None):
         cmd.append("--continue")
     cmd += model_flags(model)
     # Ligne d'état de BlinkerCode : elle relève le contexte et les limites du forfait pour la page d'accueil
-    settings = {"statusLine": {"type": "command", "command": f"python3 {shlex.quote(str(STATUSLINE))}"},
+    settings = {"statusLine": {"type": "command", "command": f"python3 {shlex.quote(str(host_copy(STATUSLINE)))}"},
                 # Questions à choix de Claude, gardées pour les présenter dans l'application (forms.py)
                 "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [
-                    {"type": "command", "command": f"python3 {shlex.quote(str(FORM_HOOK))}", "timeout": 5}]}]}}
+                    {"type": "command", "command": f"python3 {shlex.quote(str(host_copy(FORM_HOOK)))}", "timeout": 5}]}]}}
     if rc:
         cmd += ["--remote-control", label]
     else:

@@ -27,7 +27,7 @@ os.environ.update(HOME=str(BASE), BLINKERCODE_DATA=str(BASE / "data"), TMUX_TMPD
 (BASE / "data").mkdir()
 (BASE / "bin").mkdir()
 sys.path.insert(0, str(ROOT))
-from blinkercode import apk_signature, config, installer, mobile_app, selfupdate, updates  # noqa: E402
+from blinkercode import antigravity, apk_signature, claude, config, installer, mobile_app, projects, selfupdate, updates  # noqa: E402
 from blinkercode.mobile_routes import allowed  # noqa: E402
 from blinkercode.util import ApiError, host_run, run, tmux_cmd  # noqa: E402
 
@@ -278,6 +278,21 @@ class GitHub(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def agent_scripts():
+    """Dans l'image Docker, le code est dans /opt/blinkercode : un agent, sur l'hôte, ne peut rien y lancer."""
+    (projects.root() / "essai").mkdir(parents=True, exist_ok=True)
+    cmd = claude._claude_cmd("essai")
+    s = json.loads(cmd[cmd.index("--settings") + 1])
+    used = [s["statusLine"]["command"], s["hooks"]["PreToolUse"][0]["hooks"][0]["command"], json.loads(antigravity._settings())["statusLine"]["command"]]
+    for command, name in zip(used, ("statusline.py", "form_hook.py", "agy_statusline.py"), strict=True):
+        copy = config.DATA_DIR / "mcp" / name
+        assert command == f"python3 {copy}", command
+        assert copy.read_text() == (ROOT / "blinkercode" / name).read_text(), name
+    copy.write_text("ancienne version")
+    antigravity._settings()
+    assert "ancienne" not in copy.read_text()
+
+
 def signature():
     f = BASE / "essai.apk"
     for algorithm in apk_signature.RSA:
@@ -367,6 +382,7 @@ try:
         ("numéro de version étrange : refusé", strange_version),
         ("fermé aux téléphones et à la route des installations", closed_to_phones),
         ("Coolify : image attendue, relance, fin constatée", coolify_way),
+        ("scripts lancés par les IA : dans le dossier de données, que l'hôte voit", agent_scripts),
         ("signature des APK : vraie, altérée, autre clé", signature),
         ("application Android : récupérée une fois", apk_fetch),
         ("application Android : échec, l'ancienne reste ; réussite, elle part", apk_failures),

@@ -22,7 +22,7 @@ from pathlib import Path
 from . import config, follow
 from .actions import describe
 from .i18n import _
-from .util import from_phone
+from .util import from_phone, host_copy
 
 # Modes proposés -> options d'agy. Les trois premiers sont les modes d'agy (--mode) ; « accès complet »
 # approuve tout (--dangerously-skip-permissions).
@@ -76,7 +76,7 @@ def _mode(mode):
 
 def _settings():
     """Réglages de la seule session (jamais enregistrés par agy) : ligne d'état de BlinkerCode, sous celle d'agy."""
-    sl = {"type": "command", "command": f"python3 {shlex.quote(str(STATUSLINE))}", "stack_with_default": True}
+    sl = {"type": "command", "command": f"python3 {shlex.quote(str(host_copy(STATUSLINE)))}", "stack_with_default": True}
     return json.dumps({"statusLine": sl}, separators=(",", ":"))
 
 

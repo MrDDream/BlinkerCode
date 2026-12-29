@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import config, prompts
 from .i18n import _
-from .util import ApiError, log_activity
+from .util import ApiError, host_copy, log_activity
 
 ID_RE = re.compile(r"^[0-9a-f]{16}$")
 PENDING_TTL = 3600
@@ -215,28 +215,12 @@ def session_file(slug, agent, branch=None):
     return f
 
 
-def script():
-    """delegate_mcp.py, copié dans le dossier de données : l'agent tourne sur l'hôte, qui ne voit pas le code de
-    BlinkerCode quand celui-ci vient de l'image Docker."""
-    f = config.DATA_DIR / "mcp" / SCRIPT.name
-    code = SCRIPT.read_text()
-    try:
-        if f.read_text() == code:
-            return f
-    except OSError:
-        f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(code)
-    os.replace(tmp, f)
-    return f
-
-
 def claude_flags(slug, branch=None):
     if config.get("agents_delegate") is False:
         return []
     f = session_file(slug, "claude", branch)
     cfg = f.with_suffix(".mcp")
-    cfg.write_text(json.dumps({"mcpServers": {"blinkercode": {"command": "python3", "args": [str(script()), str(f)]}}}))
+    cfg.write_text(json.dumps({"mcpServers": {"blinkercode": {"command": "python3", "args": [str(host_copy(SCRIPT)), str(f)]}}}))
     # Pas de double question : BlinkerCode demande déjà l'accord avant de lancer quoi que ce soit
     return [f"--mcp-config={cfg}", "--allowedTools=mcp__blinkercode__delegate_task,mcp__blinkercode__delegation_result"]
 
@@ -244,7 +228,7 @@ def claude_flags(slug, branch=None):
 def codex_flags(slug, branch=None):
     if config.get("agents_delegate") is False:
         return []
-    args = json.dumps([str(script()), str(session_file(slug, "codex", branch))])
+    args = json.dumps([str(host_copy(SCRIPT)), str(session_file(slug, "codex", branch))])
     # Pour cet outil seulement, Codex ne demande pas en plus : la demande attend déjà l'accord dans BlinkerCode
     return ["-c", 'mcp_servers.blinkercode.command="python3"', "-c", f"mcp_servers.blinkercode.args={args}",
             "-c", 'mcp_servers.blinkercode.default_tools_approval_mode="approve"']
@@ -265,7 +249,7 @@ def agy_configure(on):
     from . import agents
     from .util import child_env, run
     b = agents.require("antigravity").bin()
-    cmd = [b, "mcp", "add", "blinkercode", "python3", str(script())] if on else [b, "mcp", "remove", "blinkercode"]
+    cmd = [b, "mcp", "add", "blinkercode", "python3", str(host_copy(SCRIPT))] if on else [b, "mcp", "remove", "blinkercode"]
     old = agy_added(("helmshell",))
     if old:  # ajouté avant le changement de nom
         run([b, "mcp", "remove", "helmshell"], timeout=30, env=child_env())
