@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Logo de Helmshell (un gouvernail) : SVG et icônes PNG.
+"""Logo de BlinkerCode (un b et son point) : SVG et icônes PNG.
 
-Dessin dans un carré de 120 unités : huit rayons et leurs poignées, la jante (bleu marine) et le
-moyeu orange. Deux versions : détaillée (logo, icônes d'appli) et grasse (favicon, lisible en 16 px).
-Les PNG sont rendus sans dépendance (champs de distance + lissage) :
+Le b est un tracé dans un carré de 100 unités, posé sur un carré noir de 120. Les PNG sont rendus sans dépendance
+(couverture exacte en largeur, huit sous-lignes en hauteur) :
 
     python3 tools/make_icons.py
 """
@@ -14,92 +13,81 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
-TILE = "#E3EEF8"
-NAVY = "#1F4E79"
-ORANGE = "#D97757"
+TILE, INK, DOT = "#141414", "#FFFFFF", "#FF6A3D"
 TILE_R = 28
-C = (60, 60)
-TIPS = ((60, 16), (60, 104), (16, 60), (104, 60), (29, 29), (91, 91), (91, 29), (29, 91))
-SPOKES = ((TIPS[0], TIPS[1]), (TIPS[2], TIPS[3]), (TIPS[4], TIPS[5]), (TIPS[6], TIPS[7]))
-# version : (largeur des rayons, rayon de la jante, épaisseur de la jante, poignées, rayon du moyeu)
-FULL = (6, 27, 8, 6, 9)
-BOLD = (9, 27, 11, 0, 11)
+B = "M12 14h20v22h20l14 12v26L52 86H12zM32 53v16h10l4-4v-8l-4-4z"
+POINT = "M74 68h18v18H74z"
+# Les mêmes tracés, en points (le second polygone du b est son trou)
+B_POINTS = [[(12, 14), (32, 14), (32, 36), (52, 36), (66, 48), (66, 74), (52, 86), (12, 86)],
+            [(32, 53), (32, 69), (42, 69), (46, 65), (46, 57), (42, 53)]]
+DOT_POINTS = [[(74, 68), (92, 68), (92, 86), (74, 86)]]
+FULL, BOLD, MASK = 0.78, 0.96, 0.655   # taille du dessin : logo, favicon (lisible en 16 px), icône masquable
 
 
-def svg(v=FULL, tile=True):
-    sw, rr, rw, knob, hub = v
-    bg = f'<rect width="120" height="120" rx="{TILE_R}" fill="{TILE}"/>' if tile else ""
-    spokes = "".join(f"M{a[0]} {a[1]}L{b[0]} {b[1]}" for a, b in SPOKES)
-    knobs = "".join(f'<circle cx="{x}" cy="{y}" r="{knob}"/>' for x, y in TIPS) if knob else ""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">{bg}'
-            f'<g stroke="{NAVY}" stroke-linecap="round"><path d="{spokes}" stroke-width="{sw}"/>'
-            f'<circle cx="60" cy="60" r="{rr}" fill="none" stroke-width="{rw}"/></g>'
-            + (f'<g fill="{NAVY}">{knobs}</g>' if knobs else "")
-            + f'<circle cx="60" cy="60" r="{hub}" fill="{ORANGE}"/></svg>\n')
+def place(k):
+    """Dessin (de 12 à 92 en largeur, de 14 à 86 en hauteur) centré dans le carré de 120."""
+    return 60 - 52 * k, 60 - 50 * k
 
 
-# --- Rendu PNG -----------------------------------------------------------------------
+def svg(k=FULL):
+    x, y = place(k)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="{TILE_R}" fill="{TILE}"/>'
+            f'<g transform="translate({x:g} {y:g}) scale({k})"><path fill="{INK}" fill-rule="evenodd" d="{B}"/>'
+            f'<path fill="{DOT}" d="{POINT}"/></g></svg>\n')
+
 
 def _rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def _seg(px, py, ax, ay, bx, by):
-    dx, dy = bx - ax, by - ay
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+def _cover(polys, size, sub=8):
+    """Part de chaque pixel couverte par ces polygones (règle pair-impair)."""
+    out = [[0.0] * size for _ in range(size)]
+    for j in range(size * sub):
+        y = (j + 0.5) / sub
+        xs = sorted(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+                    for p in polys for a, b in zip(p, p[1:] + p[:1]) if (a[1] <= y) != (b[1] <= y))
+        row = out[j // sub]
+        for x0, x1 in zip(xs[::2], xs[1::2]):
+            for i in range(max(0, int(x0)), min(size, math.ceil(x1))):
+                row[i] += max(0.0, min(x1, i + 1) - max(x0, i)) / sub
+    return out
 
 
-def _round_rect(px, py, x, y, w, h, r):
-    cx, cy, hx, hy = x + w / 2, y + h / 2, w / 2 - r, h / 2 - r
-    qx, qy = abs(px - cx) - hx, abs(py - cy) - hy
-    return math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+def _tile(size):
+    r, n = TILE_R, 24
+    arc = [(cx + r * math.cos(t), cy + r * math.sin(t)) for cx, cy, a in ((92, 92, 0), (28, 92, 1), (28, 28, 2), (92, 28, 3))
+           for t in ((a + i / n) * math.pi / 2 for i in range(n + 1))]
+    return _cover([[(x * size / 120, y * size / 120) for x, y in arc]], size)
 
 
-def _shapes(px, py, v):
-    """[(distance signée, couleur)] dans l'ordre de dessin (unités du logo)."""
-    sw, rr, rw, knob, hub = v
-    d = math.hypot(px - C[0], py - C[1])
-    navy = min(min(_seg(px, py, *a, *b) for a, b in SPOKES) - sw / 2, abs(d - rr) - rw / 2)
-    if knob:
-        navy = min(navy, min(math.hypot(px - x, py - y) for x, y in TIPS) - knob)
-    return [(navy, NAVY), (d - hub, ORANGE)]
+def render(size, k, rounded):
+    """`rounded` : carré arrondi aux coins transparents ; sinon fond plein (iOS, icônes masquables)."""
+    x0, y0 = place(k)
 
-
-def render(size, mode, v=FULL):
-    """mode : 'tile' (carré arrondi, coins transparents), 'full' (fond plein, pour iOS),
-    'mask' (fond plein, dessin réduit dans la zone sûre des icônes masquables)."""
-    glyph = {"tile": 1.0, "full": 0.88, "mask": 0.72}[mode]
-    s = size / 120
-    rows = []
+    def at(polys):
+        return _cover([[((x0 + x * k) * size / 120, (y0 + y * k) * size / 120) for x, y in p] for p in polys], size)
+    ink, dot, tile = at(B_POINTS), at(DOT_POINTS), _tile(size) if rounded else None
+    bg, fg, pt = _rgb(TILE), _rgb(INK), _rgb(DOT)
+    raw = bytearray()
     for j in range(size):
-        row = bytearray([0])
+        raw.append(0)
         for i in range(size):
-            u, w = (i + 0.5) / s, (j + 0.5) / s
-            a = max(0.0, min(1.0, 0.5 - _round_rect(u, w, 0, 0, 120, 120, TILE_R) * s)) if mode == "tile" else 1.0
-            col = list(_rgb(TILE))
-            if a > 0:
-                gu, gv = 60 + (u - 60) / glyph, 60 + (w - 60) / glyph  # dessin centré, mis à l'échelle
-                for dist, c in _shapes(gu, gv, v):
-                    k = max(0.0, min(1.0, 0.5 - dist * s * glyph))
-                    if k:
-                        cc = _rgb(c)
-                        col = [round(col[n] * (1 - k) + cc[n] * k) for n in range(3)]
-            row += bytes(col) + bytes([round(255 * a)])
-        rows.append(bytes(row))
-    raw = b"".join(rows)
+            a, b = min(1.0, ink[j][i]), min(1.0, dot[j][i])
+            raw += bytes(round(bg[n] * (1 - a - b) + fg[n] * a + pt[n] * b) for n in range(3))
+            raw.append(round(255 * min(1.0, tile[j][i])) if tile else 255)
 
     def chunk(t, data):
         return struct.pack(">I", len(data)) + t + data + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
 
 
 if __name__ == "__main__":
     (STATIC / "logo.svg").write_text(svg(FULL))
     (STATIC / "favicon.svg").write_text(svg(BOLD))
-    for name, size, mode in (("icone-192.png", 192, "tile"), ("icone-512.png", 512, "tile"),
-                             ("icone-masquable-512.png", 512, "mask"), ("apple-touch-icon.png", 180, "full"),
-                             ("icone-32.png", 32, "tile")):
-        (STATIC / name).write_bytes(render(size, mode, BOLD if size <= 48 else FULL))
+    for name, size, k, rounded in (("icone-192.png", 192, FULL, True), ("icone-512.png", 512, FULL, True),
+                                   ("icone-masquable-512.png", 512, MASK, False), ("apple-touch-icon.png", 180, FULL, False),
+                                   ("icone-32.png", 32, BOLD, True)):
+        (STATIC / name).write_bytes(render(size, k, rounded))
         print("ok", name)

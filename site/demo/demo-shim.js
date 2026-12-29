@@ -1,4 +1,4 @@
-/* Helmshell demo shim: makes the real, unmodified interface (static/) run without a server.
+/* BlinkerCode demo shim: makes the real, unmodified interface (static/) run without a server.
    Loaded as a classic script before theme-init.js and app.js (see tools/build_site.py). It:
    - answers every /api/… call from an in-memory state built from demo-data.js (same JSON shapes as server.py);
    - replaces EventSource for /api/events (live state) and /api/term/<id>/stream (fake terminals);
@@ -9,8 +9,8 @@
 (function () {
   'use strict';
 
-  const VERSION = '__HELMSHELL_VERSION__';
-  const REPO = 'https://github.com/MrDDream/Helmshell';
+  const VERSION = '__BLINKERCODE_VERSION__';
+  const REPO = 'https://github.com/MrDDream/BlinkerCode';
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* storage unavailable */ } },
@@ -20,16 +20,16 @@
   const params = new URLSearchParams(location.search);
   const qLang = params.get('lang'), qTheme = params.get('theme');
   const SHOT = params.has('shot');  // captures d'écran du site : pas de badge « Démo »
-  if (/^[a-z]+$/.test(params.get('stab') || '')) store.set('helmshell.stab', params.get('stab'));  // onglet des paramètres
-  if (qLang === 'en' || qLang === 'fr') store.set('helmshell.lang', qLang);
-  if (qTheme === 'light' || qTheme === 'dark' || qTheme === 'auto') store.set('helmshell.theme', qTheme);
-  if (!store.get('helmshell.lang')) store.set('helmshell.lang', /^fr\b/i.test(navigator.language || '') ? 'fr' : 'en');
+  if (/^[a-z]+$/.test(params.get('stab') || '')) store.set('blinkercode.stab', params.get('stab'));  // onglet des paramètres
+  if (qLang === 'en' || qLang === 'fr') store.set('blinkercode.lang', qLang);
+  if (qTheme === 'light' || qTheme === 'dark' || qTheme === 'auto') store.set('blinkercode.theme', qTheme);
+  if (!store.get('blinkercode.lang')) store.set('blinkercode.lang', /^fr\b/i.test(navigator.language || '') ? 'fr' : 'en');
   if (params.has('lang') || params.has('theme') || SHOT || params.has('stab')) {
     params.delete('lang'); params.delete('theme'); params.delete('shot'); params.delete('stab');
     const q = params.toString();
     history.replaceState(null, '', location.pathname + (q ? `?${q}` : '') + location.hash);
   }
-  const LANG = store.get('helmshell.lang') === 'fr' ? 'fr' : 'en';
+  const LANG = store.get('blinkercode.lang') === 'fr' ? 'fr' : 'en';
   const L = (fr, en) => (LANG === 'fr' ? fr : en);
   const UNAVAILABLE = L('Indisponible dans la démo', 'Not available in the demo');
 
@@ -79,11 +79,11 @@
 
   function init() {
     if (S) return;
-    if (typeof window.HelmshellDemoData !== 'function') throw new Error('demo-data.js missing');
-    D = window.HelmshellDemoData(LANG);
+    if (typeof window.BlinkerCodeDemoData !== 'function') throw new Error('demo-data.js missing');
+    D = window.BlinkerCodeDemoData(LANG);
     const t0 = D.now;
     S = { v: 1, projects: new Map(), tasks: [], activity: D.activity.slice(), apps: [], trash: [], terms: new Map(), termSeq: 1,
-      shells: [], icons: new Map(), forges: [], settings: null, totp: { enabled: true, recovery_left: 8 }, deployRuns: [], started: t0 };
+      shells: [], icons: new Map(), forges: [], settings: null, totp: { enabled: true, recovery_left: 8 }, devices: { enabled: true, url: 'https://blinkercode-mobile.example.com', pairing: 0, devices: [{ id: 'd1', name: L('Téléphone d’Alex', 'Alex’s phone'), model: 'Pixel 9', status: 'active', created: t0 - 86400 * 12, seen: t0 - 240, ip: '203.0.113.24', code: null }] }, deployRuns: [], started: t0 };
     for (const p of D.projects) S.projects.set(p.slug, makeProject(p));
     S.tasks = D.tasks.map((x) => ({ ...x, events: x.events.slice(), later: (x.later || []).slice() }));
     S.apps = D.apps.map((a) => ({ ...a, deployments: (D.deps[a.key] || []).map(([m, status, msg, commit], i) => ({
@@ -99,8 +99,8 @@
       { id: `${t0 - 6 * 86400}-77b0e2`, slug: 'old-blog', path: '', name: 'old-blog', deleted: t0 - 6 * 86400, project: true, meta: { name: 'Old blog' }, dir: true, size: 48 * 1024 * 1024 },
     ];
     S.shells = [
-      { name: 'helmshell-serveur', created: t0 - 3 * 86400, attached: 0, path: D.home, command: 'zsh', slug: null, kind: 'shell', agent: null, claude: false },
-      { name: 'helmshell-homelab-stack', created: t0 - 26 * 3600, attached: 0, path: `${D.root}/homelab-stack`, command: 'zsh', slug: 'homelab-stack', kind: 'shell', agent: null, claude: false },
+      { name: 'blinkercode-serveur', created: t0 - 3 * 86400, attached: 0, path: D.home, command: 'zsh', slug: null, kind: 'shell', agent: null, claude: false },
+      { name: 'blinkercode-homelab-stack', created: t0 - 26 * 3600, attached: 0, path: `${D.root}/homelab-stack`, command: 'zsh', slug: 'homelab-stack', kind: 'shell', agent: null, claude: false },
     ];
     S.forges = [
       { id: '3fa1c0de', kind: 'forgejo', url: 'https://git.example.com', user: 'alex', name: 'Alex Martin', avatar: '', access: 'write', token_set: true },
@@ -110,11 +110,11 @@
       projects_root: D.root, coolify_url: 'http://localhost:8000', coolify_public_url: 'https://coolify.example.com', coolify_project_uuid: '',
       coolify_server_uuid: '', coolify_environment: 'production', domain_suffix: 'example.com', default_mode: 'acceptEdits',
       claude_bin: `${D.home}/.local/bin/claude`, dokploy_url: '', dokploy_public_url: '', dokploy_project_id: '', dokploy_environment_id: '',
-      dokploy_server_id: '', ntfy_url: 'https://ntfy.example.com/helmshell-7f3k9q2m', public_url: 'https://helmshell.example.com',
+      dokploy_server_id: '', ntfy_url: 'https://ntfy.example.com/blinkercode-7f3k9q2m', public_url: 'https://blinkercode.example.com',
       notify_service: 'ntfy', gotify_url: '', default_agent: '', codex_bin: '/usr/local/bin/codex', codex_default_mode: 'auto', codex_usage_every: 5,
       antigravity_bin: `${D.home}/.local/bin/agy`, antigravity_default_mode: 'auto', antigravity_usage_every: 5, language: LANG,
       deploy_provider: 'coolify', notify_done: true, usage_every: 5, update_check: true,
-      access: { lan: true, vpn: true, vpn_cidrs: [], domain: true, domains: ['helmshell.example.com'], trusted_proxies: ['10.0.1.0/24'], ips: [] },
+      access: { lan: true, vpn: true, vpn_cidrs: [], domain: true, domains: ['blinkercode.example.com'], trusted_proxies: ['10.0.1.0/24'], ips: [] },
       oidc_issuer: '', oidc_client_id: '', oidc_allowed_emails: '', oidc_group: '', oidc_label: '', oidc_enabled: false, oidc_tested: false,
     };
     startLoops();
@@ -365,12 +365,13 @@
   /* ------------------------------------------------------- agents & sessions */
   // Lien Remote Control d'Antigravity (fictif) : antigravity.google.com/r/<instance>
   const agyRcUrl = (p) => `https://antigravity.google.com/r/${D.hex(`agy-rc-${p.slug}`, 8)}-demo-v2`;
+  const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
   function agentsInfo() {
     return { default_agent: S.settings.default_agent || 'claude', setting: S.settings.default_agent || '',
       agents: [
-        { id: 'claude', label: 'Claude Code', available: true, bin: S.settings.claude_bin, modes: modeList(MODES_CLAUDE), default_mode: S.settings.default_mode, remote_control: true, rc_home: 'https://claude.ai/code', rc_site: 'claude.ai' },
-        { id: 'codex', label: 'Codex', short: 'Codex', available: true, bin: S.settings.codex_bin, modes: modeList(MODES_CODEX), default_mode: S.settings.codex_default_mode, logo_invert: true, remote_control: false, report_mode: 'read-only', usage: true },
-        { id: 'antigravity', label: 'Antigravity', short: 'Antigravity', available: true, bin: S.settings.antigravity_bin, modes: modeList(MODES_AGY), default_mode: S.settings.antigravity_default_mode, logo_invert: false, remote_control: true, rc_home: 'https://antigravity.google.com', rc_site: 'antigravity.google.com', report_mode: 'plan', usage: true },
+        { id: 'claude', label: 'Claude Code', available: true, efforts: EFFORTS, models: [['Fable', ['5.2', '5.1']], ['Opus', ['5.6', '5.5', '5']], ['Sonnet', ['5.6', '5.5']], ['Haiku', ['5.5']]].flatMap(([g, vs]) => [{ id: g.toLowerCase(), label: g, group: g, latest: true, efforts: EFFORTS }, ...vs.map((v) => ({ id: `claude-${g.toLowerCase()}-${v.replace('.', '-')}`, label: `${g} ${v}`, group: g, efforts: EFFORTS }))]), bin: S.settings.claude_bin, modes: modeList(MODES_CLAUDE), default_mode: S.settings.default_mode, remote_control: true, rc_home: 'https://claude.ai/code', rc_site: 'claude.ai' },
+        { id: 'codex', label: 'Codex', short: 'Codex', available: true, efforts: EFFORTS, models: [['gpt-6-luna', 'GPT-6 Luna'], ['gpt-5.6-luna', 'GPT-5.6 Luna']].map(([id, label]) => ({ id, label, efforts: EFFORTS, default_effort: 'medium' })), bin: S.settings.codex_bin, modes: modeList(MODES_CODEX), default_mode: S.settings.codex_default_mode, logo_invert: true, remote_control: false, report_mode: 'read-only', usage: true },
+        { id: 'antigravity', label: 'Antigravity', short: 'Antigravity', available: true, efforts: [], models: [['gemini-pro', 'Gemini Pro'], ['gemini-flash', 'Gemini Flash']].map(([id, label]) => ({ id, label, efforts: EFFORTS.slice(0, 3), default_effort: 'medium' })), bin: S.settings.antigravity_bin, modes: modeList(MODES_AGY), default_mode: S.settings.antigravity_default_mode, logo_invert: false, remote_control: true, rc_home: 'https://antigravity.google.com', rc_site: 'antigravity.google.com', report_mode: 'plan', usage: true },
       ] };
   }
   const repoName = (slug, agent, branch) => `${OTHER[agent] ? OTHER[agent].prefix : ''}${slug}${branch ? `@${branch.replace(/[^A-Za-z0-9_-]/g, '_')}` : ''}`;
@@ -409,6 +410,8 @@
           const item = { slug: p.slug, branch, key: repoKey(p.slug, agent, branch), agent, name: p.name + (branch ? ` · ${branch}` : ''),
             path: branch ? `${D.root}/.branches/${p.slug}/${branch.replace(/[^A-Za-z0-9_-]/g, '_')}` : projPath(p), tmux: st.name,
             started: st.created, claude: st.claude, alive: st.alive, rc: st.rc, url: st.url, status: st.status || '', since: st.since || 0 };
+          const rs = repoSession(p, agent, branch);
+          if (rs && rs.ask && rs.status === 'waiting') item.question = rs.ask.question.split('\n')[1] || rs.ask.question;
           if (withPreview) item.preview = previewOf(p, agent, branch);
           items.push(item);
         }
@@ -477,7 +480,7 @@
   function depView(d) {
     const st = STATUS_LABEL[d.status];
     const label = d.message || (d.rollback ? L('Retour en arrière', 'Rollback') : d.restart ? L('Redémarrage', 'Restart') : d.force ? L('Reconstruction sans cache', 'Rebuild without cache')
-      : d.commit ? L(`Commit ${d.commit}`, `Commit ${d.commit}`) : d.api ? L('Déploiement lancé depuis Helmshell', 'Deployment started from Helmshell') : L('Déploiement manuel', 'Manual deployment'));
+      : d.commit ? L(`Commit ${d.commit}`, `Commit ${d.commit}`) : d.api ? L('Déploiement lancé depuis BlinkerCode', 'Deployment started from BlinkerCode') : L('Déploiement manuel', 'Manual deployment'));
     return { uuid: d.uuid, status: d.status, status_label: st ? L(st[0], st[1]) : d.status, commit: d.commit || '', message: d.message || '', label, created: d.created, finished: d.finished };
   }
   const appByUuid = (uuid) => S.apps.find((a) => a.uuid === uuid) || err(L('Application introuvable', 'Application not found'), 404);
@@ -557,7 +560,7 @@
     for (const r of listRepoSessions(false, 'claude')) {
       const p = S.projects.get(r.slug), rs = repoSession(p, 'claude', r.branch);
       if (!r.alive || !rs || !rs.context) continue;
-      sessions.push({ id: D.uuid(`live-${r.key}`), slug: r.slug, project: p.name, session: '', where: 'Helmshell', status: r.status, model: 'claude-opus',
+      sessions.push({ id: D.uuid(`live-${r.key}`), slug: r.slug, project: p.name, session: '', where: 'BlinkerCode', status: r.status, model: 'claude-opus',
         used: rs.context.used, size: rs.context.size, tokens: rs.context.tokens, t: t - 40 });
     }
     return { limits: [
@@ -583,6 +586,8 @@
     ] : [
       { id: 'agy_gemini_5h', label: L('Session (5 h) · Gemini', 'Session (5 h) · Gemini'), used: 22, resets_at: t + 2 * 3600 + 10 * 60, window: 5 * 3600 },
       { id: 'agy_gemini_weekly', label: L('Semaine · Gemini', 'Week · Gemini'), used: 38, resets_at: t + 3 * 86400, window: 7 * 86400 },
+      { id: 'agy_other_5h', label: L('Session (5 h) · Claude et GPT', 'Session (5 h) · Claude and GPT'), used: 4, resets_at: t + 4 * 3600, window: 5 * 3600 },
+      { id: 'agy_other_weekly', label: L('Semaine · Claude et GPT', 'Week · Claude and GPT'), used: 12, resets_at: t + 5 * 86400, window: 7 * 86400 },
       { id: 'agy_claude_weekly', label: L('Semaine · Claude', 'Week · Claude'), used: 12, resets_at: t + 3 * 86400, window: 7 * 86400 },
     ];
     return { limits, plan: agent === 'codex' ? 'plus' : 'pro', updated: t - 300, sessions, refreshing: false,
@@ -625,12 +630,19 @@
   const PP = `/api/projects/${SL}`;
 
   route('GET', '/api/me', () => ({ ok: true, language: LANG }));
+  route('PUT', '/api/me/avatar', async (q, b, m, raw) => {
+    if (!(raw instanceof Blob)) err(L('Image vide', 'Empty image'));
+    S.avatar = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(raw); });
+    S.avatarV = Date.now();
+    return { avatar: S.avatarV };
+  });
+  route('DELETE', '/api/me/avatar', () => { S.avatar = null; return { avatar: 0 }; });
   route('GET', '/api/auth-info', () => ({ password: true, oidc: null, language: LANG }));
   route('POST', '/api/login', () => ({ ok: true }));
   route('POST', '/api/logout', () => ({ ok: true }));
   route('POST', '/api/logout-all', () => ({ ok: true }));
   route('GET', '/api/version', () => ({ current: VERSION, latest: VERSION, url: `${REPO}/releases`, notes: '', available: false, kind: 'docker', checked: now() - 7200, version: VERSION, repo: REPO }));
-  route('GET', '/api/overview', () => ({ root: D.root, user: D.user, stats: { ...stats(), projects_size: [...S.projects.values()].reduce((a, p) => a + (p.size || 0), 0) },
+  route('GET', '/api/overview', () => ({ root: D.root, user: S.settings?.display_name || D.user, avatar: S.avatar ? S.avatarV : 0, stats: { ...stats(), projects_size: [...S.projects.values()].reduce((a, p) => a + (p.size || 0), 0) },
     sessions: listSessions(), repos: listRepoSessions(false), activity: S.activity.slice(0, 12), deploy: deployInfo() }));
   function deployInfo() {
     const pid = S.settings.deploy_provider;
@@ -774,7 +786,7 @@
   route('POST', `${PP}/run`, (q, b, m) => {
     const p = proj(m.slug), cmd = String(b.cmd || '').trim();
     if (!cmd) err(L('Commande vide', 'Empty command'));
-    const name = `helmshell-${p.slug}`;
+    const name = `blinkercode-${p.slug}`;
     if (!S.shells.some((x) => x.name === name)) S.shells.push({ name, created: now(), attached: 0, path: projPath(p), command: 'zsh', slug: p.slug, kind: 'shell', agent: null, claude: false });
     const live = [...S.terms.values()].find((t) => t.name === name && t.alive);
     if (live) live.typeCommand(cmd); else (S.pending[name] = S.pending[name] || []).push(cmd);
@@ -1075,6 +1087,154 @@
     bump();
     return repoState(p, branch, agent);
   });
+  /* Conversation view: messages of the open session, one pending question, simulated replies */
+  function chatOf(p, r, agent) {
+    if (!r.chat) {
+      const h = p.history[agent][0];
+      r.chat = r.fresh || !h ? [] : transcriptOf(p, h, agent).messages;
+      if (r.ask?.plan) r.chat.push({ role: 'user', text: L('Prépare un plan pour pouvoir annuler le dernier rangement.', 'Plan a way to undo the last run.'), when: '' },
+        { role: 'tool', text: L('Proposition d’un plan', 'Proposed a plan'), detail: '', kind: 'other', when: '' });
+      else if (r.ask) r.chat.push({ role: 'user', text: L('Ajoute la colonne paid_at et applique la migration.', 'Add the paid_at column and apply the migration.'), when: '' },
+        { role: 'tool', text: 'Edit', detail: 'alembic/versions/0007_paid_at.py', when: '' });
+      else if (r.status === 'busy') r.chat.push({ role: 'user', text: L('Parfait. Affiche aussi le nombre total de projets.', 'Great. Also show the total number of projects.'), when: '' },
+        { role: 'tool', text: 'Edit', kind: 'edit', detail: 'components/ProjectList.tsx', add: 14, del: 3, done: true, when: '' },
+        { role: 'tool', text: 'Edit', kind: 'edit', detail: 'components/Pagination.tsx', add: 9, del: 2, done: true, when: '' },
+        { role: 'tool', text: 'Bash', kind: 'run', detail: 'npm test', desc: L('Lance les tests', 'Run the tests'), when: '' });
+    }
+    return r.chat;
+  }
+  const askId = (r) => D.hex(`ask-${r.ask.question}`, 16);
+  route('GET', `${PP}/chat`, (q, b, m) => {
+    const p = proj(m.slug), agent = agentQ(q), branch = q.get('branch') || null, r = repoSession(p, agent, branch), st = repoState(p, branch, agent);
+    const out = { slug: p.slug, branch, agent, name: p.name, exists: st.exists, alive: st.alive, status: st.alive ? st.status || 'idle' : '', context: st.context || null, url: st.url, rc: st.rc,
+      menu: null, screen: '', id: '', title: '', messages: [], total: 0, sig: '', now: now(), model: r?.model || '', model_name: '', doing: null };
+    if (!r || !r.alive) return out;
+    if (r.ask && r.status === 'waiting') out.menu = { id: askId(r), question: r.ask.question, options: r.ask.options, selected: 0, numbered: true, ...(r.ask.plan ? { plan: r.ask.plan } : {}) };
+    const msgs = chatOf(p, r, agent);
+    const lastMsg = msgs[msgs.length - 1];
+    if (r.status === 'busy') out.doing = { kind: lastMsg?.role === 'tool' ? '' : 'think', ...(lastMsg?.role === 'tool' ? { kind: lastMsg.kind || '', desc: lastMsg.desc || '', text: lastMsg.text, detail: lastMsg.detail } : {}), turn: r.since || now() };
+    out.sig = `${agent}:${msgs.length}`; out.total = msgs.length;
+    out.messages = q.get('known') === out.sig ? null : msgs.slice();
+    return out;
+  });
+  function chatReply(p, r, agent, text) {
+    r.status = 'busy'; r.since = now(); bump();
+    setTimeout(() => { chatOf(p, r, agent).push({ role: 'tool', text: OTHER[agent] ? OTHER[agent].shell : 'Read', detail: [...p.files.keys()][1] || 'README.md', when: '' }); bump(); }, 1500);
+    setTimeout(() => { chatOf(p, r, agent).push({ role: 'assistant', text, when: '' }); r.status = 'idle'; r.since = now(); bump(); }, 5000);
+  }
+  route('POST', `${PP}/chat/answer`, (q, b, m) => {
+    const p = proj(m.slug), agent = agentQ(q), r = repoSession(p, agent, q.get('branch') || null);
+    if (!r || !r.ask || r.status !== 'waiting' || askId(r) !== b.menu) err(L('La question a changé : vérifie la nouvelle avant de répondre', 'The question has changed: check the new one before answering'), 409);
+    const yes = b.option < r.ask.options.length - 1, plan = r.ask.plan;
+    r.ask = null;
+    if (plan) {
+      if (b.text) chatOf(p, r, agent).push({ role: 'user', text: b.text, when: '' });
+      chatReply(p, r, agent, yes ? L('Plan approuvé : `tidy undo` est en place et les tests passent.', 'Plan approved: `tidy undo` is in place and the tests pass.') : L('D’accord, je revois le plan avec ta remarque.', 'OK, I’ll revise the plan with your remark.'));
+      return { ok: true, status: 'busy' };
+    }
+    chatReply(p, r, agent, yes ? L('Migration appliquée : la colonne `paid_at` existe sur la base de dev.', 'Migration applied: the `paid_at` column now exists on the dev database.') : L('D’accord, je n’applique rien. Que veux-tu changer ?', 'OK, nothing was applied. What would you like to change?'));
+    return { ok: true, status: 'busy' };
+  });
+  route('POST', `${PP}/chat/model`, (q, b, m) => {
+    const p = proj(m.slug), agent = agentQ(q), r = repoSession(p, agent, q.get('branch') || null) || err(L('Aucune session ouverte pour ce projet', 'No session open for this project'), 404);
+    r.model = String(b.model || '');
+    return repoState(p, q.get('branch') || null, agent);
+  });
+  route('GET', `${PP}/chat/files`, () => ({ sent: [], edited: [] }));
+
+  /* --- skills and scheduled tasks --- */
+  const SK = [
+    { name: L('revue-de-code', 'code-review'), description: L('Quand on demande de relire du code ou une branche', 'When asked to review code or a branch'), body: L('Lis le diff en entier, puis classe les problèmes par gravité.', 'Read the whole diff, then rank the issues by severity.'), all: true, projects: [], updated: 0 },
+    { name: L('notes-de-version', 'release-notes'), description: L('Quand on prépare une version à publier', 'When preparing a release'), body: L('Regroupe les changements par thème, en phrases courtes.', 'Group the changes by theme, in short sentences.'), all: false, projects: ['atlas-web'], updated: 0 }];
+  const saveSkill = (b, old) => {
+    const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || err(L('Donne un nom au skill', 'Give the skill a name'));
+    if (SK.some((x) => x.name === name && x !== old)) err(L('Un skill porte déjà ce nom', 'A skill already has this name'), 409);
+    const x = Object.assign(old || {}, { name, description: b.description, body: b.body, all: !!b.all, projects: b.projects || [], updated: now() });
+    if (!old) SK.push(x);
+    return { ...x };
+  };
+  const skillOf = (n) => SK.find((x) => x.name === n) || err(L('Skill introuvable', 'Skill not found'), 404);
+  route('GET', '/api/skills', () => SK.map((x) => ({ ...x })));
+  route('POST', '/api/skills', (q, b) => saveSkill(b));
+  route('PUT', '/api/skills/(?<name>[a-z0-9-]+)', (q, b, m) => saveSkill(b, skillOf(m.name)));
+  route('DELETE', '/api/skills/(?<name>[a-z0-9-]+)', (q, b, m) => { SK.splice(SK.indexOf(skillOf(m.name)), 1); return { ok: true }; });
+  route('GET', `${PP}/skills`, (q, b, m) => ({ skills: SK.map((x) => ({ ...x, body: '', attached: x.all || x.projects.includes(m.slug) })), repo: [] }));
+  route('PUT', `${PP}/skills`, (q, b, m) => { for (const x of SK) x.projects = [...x.projects.filter((s) => s !== m.slug), ...((b.names || []).includes(x.name) ? [m.slug] : [])]; return { attached: b.names || [], conflicts: [] }; });
+  const nextAt = (w) => {
+    const d = new Date();
+    if (w.type === 'once') return Date.parse(w.at) / 1000;
+    if (w.type === 'interval') return now() + w.minutes * 60;
+    const [h, mi] = w.time.split(':').map(Number);
+    d.setHours(h, mi, 0, 0);
+    for (let i = 0; i < 64; i++, d.setDate(d.getDate() + 1)) if (d > new Date() && (w.type === 'daily' || (w.type === 'weekly' ? w.days.includes((d.getDay() + 6) % 7) : d.getDate() === w.day))) return d / 1000;
+    return null;
+  };
+  const SC = [
+    { id: 'a1b2c3d4e5f6', title: L('Bilan de la semaine', 'Weekly summary'), kind: 'prompt', slug: 'atlas-web', text: L('Résume les changements de la semaine et liste ce qui reste à faire.', 'Summarize this week’s changes and list what is left to do.'), agent: 'claude', mode: 'plan', model: 'sonnet', when: { type: 'weekly', time: '09:00', days: [0] }, runs: [{ at: now() - 86400 * 2, task: null, status: 'ok', last: '' }] },
+    { id: 'b1b2c3d4e5f6', title: L('Nettoyage des images Docker', 'Docker image cleanup'), kind: 'command', slug: '', text: 'docker image prune -f', agent: '', mode: '', model: '', when: { type: 'daily', time: '03:30' }, runs: [{ at: now() - 30000, task: null, status: 'ok', last: '' }] }].map((x) => ({ ...x, tz: 'UTC', enabled: true, next: nextAt(x.when) }));
+  const scView = (x) => ({ ...x, name_project: x.slug ? (S.projects.get(x.slug)?.name || x.slug) : '', missing: false });
+  const scOf = (id) => SC.find((x) => x.id === id) || err(L('Tâche planifiée introuvable', 'Scheduled task not found'), 404);
+  route('GET', '/api/schedules', () => SC.map(scView));
+  route('POST', '/api/schedules', (q, b) => {
+    const x = { runs: [], agent: '', mode: '', model: '', ...b, id: D.hex(`sc-${SC.length}-${b.text}`, 12), title: b.title || b.text.split('\n')[0].slice(0, 80), enabled: true, next: nextAt(b.when) };
+    SC.push(x);
+    return scView(x);
+  });
+  route('PATCH', '/api/schedules/(?<id>[0-9a-f]{12})', (q, b, m) => { const x = Object.assign(scOf(m.id), b); x.next = x.enabled ? nextAt(x.when) : null; return scView(x); });
+  route('DELETE', '/api/schedules/(?<id>[0-9a-f]{12})', (q, b, m) => { SC.splice(SC.indexOf(scOf(m.id)), 1); return { ok: true }; });
+  route('POST', '/api/schedules/(?<id>[0-9a-f]{12})/run', (q, b, m) => { const x = scOf(m.id); x.runs.unshift({ at: now(), task: null, status: 'ok', last: '' }); return scView(x); });
+  route('POST', `${PP}/chat/send`, (q, b, m) => {
+    const p = proj(m.slug), agent = agentQ(q), r = repoSession(p, agent, q.get('branch') || null) || err(L('Aucune session ouverte pour ce projet', 'No session open for this project'), 404);
+    const files = (b.files || []).map((id) => S.uploads && S.uploads.get(id)).filter(Boolean);
+    chatOf(p, r, agent).push({ role: 'user', text: String(b.text || ''), files: files.length ? files : undefined, when: '' });
+    chatReply(p, r, agent, L('Ceci est une démo : aucun agent ne travaille vraiment. Sur ton serveur, la réponse arriverait ici.', 'This is a demo: no agent is really working. On your server, the reply would show up here.'));
+    return repoState(p, q.get('branch') || null, agent);
+  });
+  route('POST', `${PP}/attachments`, (q, b) => {
+    S.uploads = S.uploads || new Map();
+    const f = { id: D.hex(`up-${S.uploads.size}-${b.name}`, 16), name: String(b.name || 'file'), type: 'application/octet-stream' };
+    S.uploads.set(f.id, f);
+    return { ...f, size: b.size, received: 0 };
+  });
+  route('PUT', '/api/attachments/(?<id>[0-9a-f]{16})', () => ({ ok: true }));
+  route('DELETE', '/api/attachments/(?<id>[0-9a-f]{16})', () => ({ ok: true }));
+  route('GET', '/api/delegations', () => []);
+  /* Comparing AIs and going back: one ready comparison, sample restore points */
+  const versus = () => { S.versus ||= [{ id: 'c0a1b2c3d4', slug: 'atlas-web', name: 'Atlas', prompt: L('Ajoute un bouton pour exporter la liste des projets en CSV.', 'Add a button to export the project list as CSV.'), created: now() - 1500, kept: null, closed: false,
+    runs: [['claude', 'ok', 3, 64, 5, L('Le bouton **Exporter** est en place, avec les filtres actifs pris en compte. Deux tests ajoutés.', 'The **Export** button is in place and respects the active filters. Two tests added.')], ['codex', 'ok', 2, 41, 2, L('Export CSV ajouté côté serveur, avec un lien dans la liste.', 'CSV export added on the server, with a link in the list.')], ['antigravity', 'running', 1, 18, 0, '']]
+      .map(([agent, status, n, added, deleted, text], i) => ({ agent, model: '', mode: '', branch: `essai/c0a1b2c3d4-${i + 1}-${agent}`, task: S.tasks[0]?.id, status, text, last: L('Lecture de components/ProjectList.tsx', 'Reading components/ProjectList.tsx'), started: now() - 1500, finished: null, copy: true,
+        files: Array.from({ length: n }, (_, k) => ({ path: ['components/ProjectList.tsx', 'app/api/export/route.ts', 'tests/export.test.ts'][k], status: k ? 'A' : 'M', added: k ? 0 : added, deleted: k ? 0 : deleted })) })) }]; return S.versus; };
+  const oneVersus = (id) => versus().find((x) => x.id === id) || err(L('Comparaison introuvable', 'Comparison not found'), 404);
+  route('GET', '/api/versus', () => versus().map((c) => ({ ...c, runs: undefined, agents: c.runs.map((r) => r.agent), running: c.closed ? 0 : c.runs.filter((r) => r.status === 'running').length })));
+  route('POST', `${PP}/versus`, (q, b, m) => {
+    const id = Math.random().toString(16).slice(2, 12).padEnd(10, '0');
+    versus().unshift({ id, slug: m.slug, name: proj(m.slug).name, prompt: String(b.prompt || ''), files: (b.files || []).map(() => 'capture.png'), created: now(), kept: null, closed: false, runs: (b.runs || []).map((r, i) => ({ ...r, branch: `essai/${id}-${i + 1}-${r.agent}`, task: newTask(proj(m.slug), String(b.prompt || ''), '', '', agentOf(r.agent)).id, status: 'running', text: '', last: '', files: [], copy: true })) });
+    return oneVersus(id);
+  });
+  /* Failed deployment: a finished analysis on Atlas, and the fix the AI makes in a copy */
+  const failText = () => L('Cause : le Dockerfile copie `.next/standalone`, que la compilation ne produit pas.\n\nAjoute `output: \'standalone\'` dans `next.config.ts`.', 'Cause: the Dockerfile copies `.next/standalone`, which the build does not produce.\n\nAdd `output: \'standalone\'` to `next.config.ts`.');
+  const failTask = () => { const id = `${now() - 17900}-fa11ed`; S.tasks.push({ id, slug: 'atlas-web', agent: 'claude', mode: 'plan', kind: '', started: now() - 17900, finished: now() - 17860, status: 'ok', prompt: L('Déploiement en échec : Atlas', 'Failed deployment: Atlas'), events: [{ k: 'tool', name: 'Read', detail: 'Dockerfile' }], later: [], result: { error: false, turns: 3, duration: 40, text: failText() } }); return id; };
+  const onFail = (slug) => { S.onFail ||= { 'atlas-web': { on: true, agent: 'claude', model: '', last: { task: failTask(), at: now() - 17900, status: 'ok', fix: '' } } }; return S.onFail[slug] ||= { on: false, agent: 'claude', model: '', last: null }; };
+  route('GET', `${PP}/on-fail`, (q, b, m) => onFail(m.slug));
+  route('PUT', `${PP}/on-fail`, (q, b, m) => { const { trust, ...d } = b; return Object.assign(onFail(m.slug), d); });
+  route('POST', `${PP}/on-fail/fix`, (q, b, m) => {
+    const f = onFail(m.slug), id = 'f1a2b3c4d5';
+    if (!f.last) err(L('Aucune analyse terminée à appliquer', 'No finished analysis to apply'), 409);
+    if (!f.last.fix) versus().unshift({ id, kind: 'fix', slug: m.slug, name: proj(m.slug).name, prompt: `${L('Correction du déploiement de Atlas', 'Fix the deployment of Atlas')}\n\n${failText()}`, created: now(), kept: null, closed: false, runs: [{ agent: 'claude', model: '', mode: 'acceptEdits', branch: `essai/${id}-1-claude`, task: f.last.task, status: 'ok', text: L('`next.config.ts` produit maintenant la version autonome attendue par le Dockerfile.', '`next.config.ts` now produces the standalone build the Dockerfile expects.'), last: '', started: now() - 40, finished: now(), copy: true, files: [{ path: 'next.config.ts', status: 'M', added: 1, deleted: 0 }] }] });
+    f.last.fix = id;
+    return oneVersus(id);
+  });
+  route('GET', '/api/versus/(?<id>[0-9a-f]{10})', (q, b, m) => oneVersus(m.id));
+  route('GET', '/api/versus/(?<id>[0-9a-f]{10})/diff', (q, b, m) => (oneVersus(m.id).kind === 'fix' ? { truncated: false, diff: 'diff --git a/next.config.ts b/next.config.ts\n--- a/next.config.ts\n+++ b/next.config.ts\n@@ -3,3 +3,4 @@\n const nextConfig: NextConfig = {\n+  output: \'standalone\',\n   reactStrictMode: true,\n };\n' } : /codex/.test(q.get('branch')) ? { truncated: false, diff: 'diff --git a/components/ProjectList.tsx b/components/ProjectList.tsx\n--- a/components/ProjectList.tsx\n+++ b/components/ProjectList.tsx\n@@ -12,3 +12,4 @@ export function ProjectList() {\n   <header>\n     <h1>Projects</h1>\n+    <ExportLink filters={filters} />\n   </header>\ndiff --git a/app/api/export/route.ts b/app/api/export/route.ts\nnew file mode 100644\n--- /dev/null\n+++ b/app/api/export/route.ts\n@@ -0,0 +1,3 @@\n+export async function GET() {\n+  return csv(await listProjects());\n+}\n' } : { truncated: false, diff: 'diff --git a/components/ProjectList.tsx b/components/ProjectList.tsx\n--- a/components/ProjectList.tsx\n+++ b/components/ProjectList.tsx\n@@ -12,3 +12,4 @@ export function ProjectList() {\n   <header>\n     <h1>Projects</h1>\n+    <a href="/api/export" download>Export</a>\n   </header>\n' }));
+  route('POST', '/api/versus/(?<id>[0-9a-f]{10})/keep', (q, b, m) => { const c = oneVersus(m.id); c.kept = c.runs.find((r) => r.branch === b.branch).agent; c.closed = true; return { into: 'main' }; });
+  route('DELETE', '/api/versus/(?<id>[0-9a-f]{10})', (q, b, m) => { const c = oneVersus(m.id); if (c.closed) S.versus = S.versus.filter((x) => x !== c); else c.closed = true; return { ok: true }; });
+  route('GET', `${PP}/site`, () => ({ here: [], others: [], folders: [], error: '', server: null, commands: ['npm run dev', 'npm run start'] }));
+  route('GET', `${PP}/site/version`, () => ({ version: '1' }));
+  route('POST', `${PP}/site/server`, () => err(L('Indisponible dans la démo : aucun site n’est lancé.', 'Not available in the demo: no site is started.')));
+  route('GET', `${PP}/points`, () => ({ git: true, points: [[600, 'claude', L('Ajoute un mode sombre qui suit le réglage du système', 'Add a dark mode that follows the system setting')], [7200, 'codex', L('Corrige la pagination de la liste', 'Fix the pagination of the list')]].map(([d, agent, text]) => ({ id: String(Date.now() - d * 1000), text, agent, at: now() - d })) }));
+  route('GET', `${PP}/points/(?<id>\\d{13})`, () => ({ commits: false, files: [{ path: 'components/ThemeToggle.tsx', status: 'D', added: 0, deleted: 48 }, { path: 'app/layout.tsx', status: 'M', added: 2, deleted: 6 }] }));
+  route('POST', `${PP}/points/(?<id>\\d{13})`, () => ({ undo: String(Date.now()), files: 2 }));
+  route('POST', `${PP}/delegations`, (q, b, m) => { newTask(proj(m.slug), String(b.prompt || ''), b.mode || '', '', agentOf(b.agent)); return { ok: true }; });
   route('GET', `${PP}/claude`, (q, b, m) => {
     const p = proj(m.slug);
     if (!p.headless) return { running: false };
@@ -1214,7 +1374,8 @@
     return { ok: true };
   });
   route('GET', '/api/deploy/apps/(?<uuid>[\\w-]+)/logs', (q, b, m) => { needDeploy(); return { logs: appLogs(appByUuid(m.uuid), Number(q.get('lines') || 200)) }; });
-  route('GET', '/api/deploy/apps/(?<uuid>[\\w-]+)/envs', (q, b, m) => { needDeploy(); return appByUuid(m.uuid).envs.slice().sort((x, y) => x.key.localeCompare(y.key)); });
+  route('GET', '/api/deploy/apps/(?<uuid>[\\w-]+)/envs', (q, b, m) => { needDeploy(); return appByUuid(m.uuid).envs.map((e) => ({ ...e, value: '', filled: !!e.value })).sort((x, y) => x.key.localeCompare(y.key)); });
+  route('GET', '/api/deploy/apps/(?<uuid>[\\w-]+)/envs/(?<env>[\\w-]+)', (q, b, m) => ({ value: appByUuid(m.uuid).envs.find((x) => x.uuid === m.env)?.value || '' }));
   route('POST', '/api/deploy/apps/(?<uuid>[\\w-]+)/envs', (q, b, m) => {
     needDeploy();
     const a = appByUuid(m.uuid), key = String(b.key || '').trim();
@@ -1284,10 +1445,62 @@
         ssh_url: `git@${f.url.replace(/^https?:\/\//, '')}:alex/${name}.git`, web_url: `${f.url}/alex/${name}`, updated: D.iso(m2), fork: false, archived, language }));
     return f.kind === 'gitlab' ? extra.slice(1).map(({ language, ...x }) => x) : [...mine, ...extra].sort((a, b2) => b2.updated.localeCompare(a.updated));
   });
+  // Appareils mobiles : liste d'exemple, l'ajout montre un QR code fictif
+  route('GET', '/api/gateway', () => ({ installed: S.gateway || null, tools: ['coolify'] }));
+  route('POST', '/api/gateway', (q, b) => { const local = b.kind === 'local'; S.gateway = { kind: local ? 'direct' : b.kind, host: b.host, port: b.port, local }; if (local) b.url = `http://${b.host}:${b.port}`; if (b.url) Object.assign(S.devices, { enabled: true, url: b.url }); return { installed: S.gateway, tools: ['coolify'] }; });
+  route('DELETE', '/api/gateway', () => { S.gateway = null; return { installed: null, tools: ['coolify'] }; });
+  route('GET', '/api/gateway/networks', () => ({ addresses: [{ ip: '100.100.20.7', iface: 'tailscale0', kind: 'vpn', name: 'Tailscale' }, { ip: '192.168.1.20', iface: 'eth0', kind: 'lan', name: '' }], firewall: 'ufw' }));
+  route('GET', '/api/gateway/check', () => ({ state: 'ok' }));
+  route('GET', '/api/devices', () => ({ ...S.devices }));
+  route('PUT', '/api/devices/files', (q, b) => Object.assign(S.devices, { files: !!b.on }));
+  route('PUT', '/api/devices/preview', (q, b) => Object.assign(S.devices, { preview: !!b.on }));
+  route('PUT', '/api/devices', (q, b) => Object.assign(S.devices, { enabled: !!b.enabled, url: b.url || S.devices.url }));
+  route('POST', '/api/devices/pair', () => { S.devices.pairing = 300; return { link: 'blinkercode://pair?url=https%3A%2F%2Fblinkercode-mobile.example.com&s=DEMO' }; });
+  route('DELETE', '/api/devices/pair', () => { S.devices.pairing = 0; return { ok: true }; });
+  route('PATCH', '/api/devices/(?<id>[a-z0-9]+)', (q, b, m) => { const d = S.devices.devices.find((x) => x.id === m.id); if (d) d.name = b.name; return { ...S.devices }; });
+  route('DELETE', '/api/devices/(?<id>[a-z0-9]+)', (q, b, m) => { S.devices.devices = S.devices.devices.filter((x) => x.id !== m.id); return { ...S.devices }; });
+  route('GET', '/api/usage/history', (q) => {
+    const get = (k) => (q.get ? q.get(k) : q[k]), week = get('per') === 'week', n = week ? Math.ceil((+get('days') || 30) / 7) : +get('days') || 30, day = new Date();
+    if (week) day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    const series = [], total = { claude: [0, 0, 0, 0], codex: [0, 0, 0, 0] };
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(day); d.setDate(d.getDate() - i * (week ? 7 : 1));
+      const r = (k) => Math.abs(Math.sin((d.getDate() + 3 * d.getMonth()) * k)), off = !week && d.getDay() === 0 ? 0.1 : 1, x = off * (week ? 6 : 1);
+      const agents = { claude: [r(3) * 9e4, r(5) * 9e5, r(7) * 2e7, r(2) * 2.4e5].map((v) => Math.round(v * x)), codex: [r(4) * 1.6e5, 0, r(6) * 3e6, r(9) * 9e4].map((v) => Math.round(v * x)) };
+      for (const a in total) agents[a].forEach((v, k) => { total[a][k] += v; });
+      series.push({ day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, agents });
+    }
+    const part = (a, k) => total[a].map((v) => Math.round(v * k)), P = D.projects.slice(0, 5);
+    return { scanning: false, days: n, per: week ? 'week' : 'day', total, series,
+      projects: P.flatMap((p, i) => ['claude', 'codex'].map((agent) => ({ slug: p.slug, name: p.name, agent, tokens: part(agent, [0.42, 0.25, 0.17, 0.1, 0.06][i]) }))),
+      models: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: part('claude', 0.8) }, { agent: 'claude', model: 'claude-haiku-5-5', tokens: part('claude', 0.2) }, { agent: 'codex', model: 'gpt-6-luna', tokens: part('codex', 1) }] };
+  });
+  const PERSO = { pins: [], snippets: [L('Relis le code modifié et liste les problèmes, sans rien changer.', 'Review the changed code and list the problems, without changing anything.')], home: ['agents', 'digest', 'todo', 'tasks', 'pins', 'recent'].map((id) => ({ id, on: id !== 'pins', wide: id === 'agents' || id === 'recent' })),
+    side: ['home', 'projets', 'skills', 'planifiees', 'agents', 'deploiements', 'serveur', 'terminal', 's-agents', 's-pins', 's-quota'].map((id) => ({ id, on: id !== 'agents' })) };
+  route('GET', '/api/personal', () => structuredClone(PERSO));
+  route('PUT', '/api/personal', (q, b) => { Object.assign(PERSO, b); return structuredClone(PERSO); });
+  route('GET', '/api/passkeys', () => ({ keys: [], site: '' }));
+  route('POST', '/api/passkeys/options', () => err(L('Indisponible dans la démo', 'Not available in the demo')));
+  const DG = { settings: { on: true, time: '18:00', days: [0, 1, 2, 3, 4], tz: 'UTC', parts: ['done', 'waiting', 'failed', 'quota'], notify: true, empty: false } };
+  const digests = () => [{ id: '1700000000', from: now() - 90000, to: now() - 3600, auto: true, empty: false,
+    done: [{ slug: 'atlas-web', name: proj('atlas-web').name, commits: 3, conversations: [{ agent: 'claude', id: 'demo', title: L('Pagination de la liste des projets', 'Project list pagination'), last: L('La liste affiche maintenant 20 projets par page, les tests passent.', 'The list now shows 20 projects per page, tests pass.') }], tasks: [{ id: 'demo', agent: 'codex', title: L('Ajoute des tests au module de paiement', 'Add tests to the payment module'), last: L('12 tests ajoutés.', '12 tests added.') }] }],
+    waiting: [{ slug: 'atlas-web', name: proj('atlas-web').name, agent: 'claude', branch: null, kind: 'question', text: L('Quel format pour l’export ?', 'Which export format?') }],
+    failed: [{ slug: '', name: L('Serveur', 'Server'), kind: 'server', text: L('Déploiement en échec : docs', 'Deployment failed: docs') }],
+    quota: [{ agent: 'claude', label: L('Session (5 h)', 'Session (5 h)'), used: 92, resets: now() + 5400 }] }];
+  const dgView = () => ({ settings: DG.settings, next: DG.settings.on ? now() + 80000 : null, items: digests() });
+  route('GET', '/api/digest', dgView);
+  route('PUT', '/api/digest', (q, b) => { Object.assign(DG.settings, b); return dgView(); });
+  route('POST', '/api/digest', dgView);
+  route('GET', '/api/backup/auto', () => ({ on: true, keep: 8, keeps: [4, 8, 12, 26], phrase_set: true, error: '', next: now() + 400000, files: [{ name: 'blinkercode-2026-01-05-020000.sauvegarde', size: 48213, created: now() - 200000 }, { name: 'blinkercode-2025-12-29-020000.sauvegarde', size: 47102, created: now() - 804800 }] }));
+  for (const m of ['PUT', 'POST']) route(m, '/api/backup/auto', () => err(UNAVAILABLE));
+  for (const m of ['GET', 'DELETE']) route(m, '/api/backup/auto/(?<n>[\\w.-]+)', () => err(UNAVAILABLE));
+  route('POST', `${PP}/chat/handover`, () => ({ text: L('Tu reprends un travail commencé avec Claude dans ce même dossier.\n\nMa demande de départ :\n> Ajoute la pagination à la liste des projets', 'You are taking over work started with Claude in this same folder.\n\nMy first request:\n> Add pagination to the project list'), file: { id: '0123456789abcdef', name: 'conversation-claude.md' } }));
+  route('POST', '/api/backup', () => err(L('Indisponible dans la démo', 'Not available in the demo')));
+  route('POST', '/api/backup/open', () => err(L('Indisponible dans la démo', 'Not available in the demo')));
   route('GET', '/api/2fa', () => ({ ...S.totp }));
   route('POST', '/api/2fa/setup', () => {
     if (S.totp.enabled) err(L('La double authentification est déjà active', 'Two-factor authentication is already enabled'));
-    return { secret: 'JBSWY3DPEHPK3PXPDEMO2FAK', uri: 'otpauth://totp/Helmshell:alex?secret=JBSWY3DPEHPK3PXPDEMO2FAK&issuer=Helmshell%20demo' };
+    return { secret: 'JBSWY3DPEHPK3PXPDEMO2FAK', uri: 'otpauth://totp/BlinkerCode:alex?secret=JBSWY3DPEHPK3PXPDEMO2FAK&issuer=BlinkerCode%20demo' };
   });
   const codes = () => Array.from({ length: 8 }, () => `${Math.random().toString(36).slice(2, 6)}-${Math.random().toString(36).slice(2, 6)}`);
   route('POST', '/api/2fa/enable', (q, b) => {
@@ -1311,24 +1524,58 @@
     rule: L('Réseau local', 'Local network'), via_proxy: false, source: 'settings' }));
   const SETTING_KEYS = ['projects_root', 'coolify_url', 'coolify_public_url', 'coolify_project_uuid', 'coolify_server_uuid', 'coolify_environment', 'domain_suffix', 'default_mode', 'claude_bin',
     'dokploy_url', 'dokploy_public_url', 'dokploy_project_id', 'dokploy_environment_id', 'dokploy_server_id', 'ntfy_url', 'public_url', 'notify_service', 'gotify_url',
-    'default_agent', 'codex_bin', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language'];
+    'default_agent', 'codex_bin', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language', 'display_name'];
   function oidcStatus() {
     const s = S.settings, configured = !!(s.oidc_issuer && s.oidc_client_id);
     return { configured, enabled: !!s.oidc_enabled, tested: !!s.oidc_tested, only: !!s.oidc_enabled, env_disabled: false, label: s.oidc_label || 'OIDC' };
   }
+  /* --- installations et connexion des IA (rien n'est vraiment installé) --- */
+  const SU = { job: null, admin: true, logins: {}, out: {} };
+  const suJob = () => {
+    const j = SU.job;
+    if (!j) return null;
+    const age = Date.now() / 1000 - j.started, steps = j.tool ? ['check', 'download', 'install', 'start', 'account'] : ['download', 'install'];
+    const n = Math.min(steps.length - 1, Math.floor(age / 2)), over = age > steps.length * 2;
+    return { kind: j.kind, name: j.name, started: j.started, ended: over ? j.started + steps.length * 2 : 0, step: steps[n], link: over && j.tool ? 'done' : '', state: over ? 'done' : 'running',
+      log: steps.slice(0, n + 1).map((x) => `${x}: ok`).join('\n'), ...(j.tool ? { tool: j.tool, open: `https://${j.tool}.example.com`, link_detail: '' } : {}) };
+  };
+  const suName = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'codex-sandbox': 'Codex', coolify: 'Coolify', dokploy: 'Dokploy' };
+  route('GET', '/api/setup', () => ({ first: false, job: suJob(), admin: { on: SU.admin, tools: S.settings.deploy_provider ? [S.settings.deploy_provider] : [], own: [], swarm: false, memory: 16000, disk: 200 },
+    agents: ['claude', 'codex', 'antigravity'].map((id) => ({ id, label: suName[id], installed: true, account: { on: !SU.out[id], who: SU.out[id] || id !== 'claude' ? '' : 'alex@example.com' } })),
+    deploy: { provider: S.settings.deploy_provider || '', coolify: S.settings.deploy_provider === 'coolify', dokploy: S.settings.deploy_provider === 'dokploy' }, initial_password: true }));
+  route('PUT', '/api/setup', () => ({ ok: true }));
+  route('GET', '/api/setup/job', () => ({ job: suJob() }));
+  route('POST', '/api/setup/job', (q, b) => { SU.job = { kind: b.kind, name: suName[b.kind], started: Date.now() / 1000, tool: ['coolify', 'dokploy'].includes(b.kind) ? b.kind : '' }; return { job: suJob() }; });
+  route('DELETE', '/api/setup/job', () => { SU.job = null; return { job: null }; });
+  route('POST', '/api/setup/(?:key|link)', () => ({ ok: true, job: suJob() }));
+  route('POST', '/api/setup/terminal', () => err(UNAVAILABLE, 403));
+  route('DELETE', '/api/setup/admin', () => { SU.admin = false; return { admin: { on: false } }; });
+  route('POST', '/api/setup/logout/(?<a>[a-z]+)', (q, b, { a }) => { SU.out[a] = true; return { account: { on: false, who: '' } }; });
+  const suLogin = (a) => {
+    const l = SU.logins[a];
+    if (!l) return { state: 'off', kind: 'code', url: '', code: '', error: '' };
+    const device = a === 'codex', age = Date.now() - l.t;
+    if (l.sent ? Date.now() - l.sent > 1500 : device && age > 9000) { SU.out[a] = false; return { state: 'done', kind: device ? 'device' : 'code', url: '', code: '', error: '', account: { on: true, who: a === 'claude' ? 'alex@example.com' : '' } }; }
+    return { state: l.sent ? 'checking' : age < 1000 ? 'starting' : 'open', kind: device ? 'device' : 'code', url: 'https://example.com/', code: device ? 'ABCD-12345' : '', error: '' };
+  };
+  route('GET', '/api/setup/login/(?<a>[a-z]+)', (q, b, { a }) => suLogin(a));
+  route('POST', '/api/setup/login/(?<a>[a-z]+)', (q, b, { a }) => { SU.logins[a] = { t: Date.now() }; return suLogin(a); });
+  route('PUT', '/api/setup/login/(?<a>[a-z]+)', (q, b, { a }) => { SU.logins[a].sent = Date.now(); return suLogin(a); });
+  route('DELETE', '/api/setup/login/(?<a>[a-z]+)', (q, b, { a }) => { delete SU.logins[a]; return { ok: true }; });
+
   route('GET', '/api/settings', () => {
     const s = S.settings;
     const out = {};
     for (const k of SETTING_KEYS) out[k] = s[k];
     Object.assign(out, { coolify_token_set: true, dokploy_token_set: false, deploy_provider: s.deploy_provider, ntfy_token_set: false, gotify_token_set: !!s.gotify_token,
-      discord_webhook_set: !!s.discord_webhook, notify_service: s.notify_service || 'off', password_from_env: false, totp: { ...S.totp }, notify_done: s.notify_done !== false,
+      discord_webhook_set: !!s.discord_webhook, notify_service: s.notify_service || 'off', password_from_env: false, totp: { ...S.totp }, notify_done: s.notify_done !== false, notify_quota: s.notify_quota !== false, notify_server: s.notify_server !== false,
       usage_every: s.usage_every, modes: ['acceptEdits', 'auto', 'default', 'dontAsk', 'plan'], codex_default_mode: s.codex_default_mode, codex_modes: ['read-only', 'auto', 'full-access'],
       codex_usage_every: s.codex_usage_every, antigravity_usage_every: s.antigravity_usage_every, antigravity_modes: MODES_AGY.map((x) => x[0]),
       language: LANG, update_check: s.update_check !== false, agents: agentsInfo(), access: clone(s.access) });
     for (const k of ['oidc_issuer', 'oidc_client_id', 'oidc_allowed_emails', 'oidc_group', 'oidc_label']) out[k] = s[k] || '';
     out.oidc_client_secret_set = !!s.oidc_client_secret;
     out.oidc = oidcStatus();
-    out.oidc_redirect = `${(s.public_url || 'https://helmshell.example.com').replace(/\/+$/, '')}/auth/oidc/callback`;
+    out.oidc_redirect = `${(s.public_url || 'https://blinkercode.example.com').replace(/\/+$/, '')}/auth/oidc/callback`;
     out.access_info = { env: [], reset: false, lan: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'], vpn_default: ['100.64.0.0/10'] };
     return out;
   });
@@ -1340,13 +1587,13 @@
     for (const k of ['coolify_url', 'dokploy_url', 'coolify_public_url', 'dokploy_public_url']) if (b[k] && !/^https?:\/\/\S+$/.test(b[k])) err(L('Adresse attendue sous la forme http(s)://…', 'Address expected as http(s)://…'));
     if (b.oidc_enabled && !s.oidc_tested) err(L('Teste d\'abord la connexion OIDC : tant qu\'elle n\'a pas réussi, le mot de passe reste actif', 'Test the OIDC sign-in first: until it succeeds, the password stays active'));
     for (const k of SETTING_KEYS) if (k in b) s[k] = String(b[k]).trim();
-    for (const k of ['notify_done', 'update_check', 'oidc_enabled']) if (k in b) s[k] = !!b[k];
+    for (const k of ['notify_done', 'notify_server', 'notify_quota', 'update_check', 'oidc_enabled']) if (k in b) s[k] = !!b[k];
     if ('usage_every' in b) s.usage_every = Number(b.usage_every);
     if ('deploy_provider' in b) s.deploy_provider = ['', 'coolify', 'dokploy'].includes(b.deploy_provider) ? b.deploy_provider : s.deploy_provider;
     for (const k of ['oidc_issuer', 'oidc_client_id', 'oidc_allowed_emails', 'oidc_group', 'oidc_label', 'oidc_client_secret', 'gotify_token', 'discord_webhook']) if (b[k]) s[k] = String(b[k]).trim();
     if (b.access) s.access = { lan: !!b.access.lan, vpn: !!b.access.vpn, vpn_cidrs: b.access.vpn_cidrs || [], domain: !!b.access.domain, domains: b.access.domains || [],
       trusted_proxies: b.access.trusted_proxies || [], ips: b.access.ips || [] };
-    if (b.language) store.set('helmshell.lang', b.language);
+    if (b.language) store.set('blinkercode.lang', b.language);
     bump();
     return { ok: true };
   });
@@ -1544,12 +1791,12 @@
   function openTerm(b) {
     const target = b.target || 'server';
     let slug = b.slug || null, name = b.name || null, kind = 'shell', agent = null, branch = b.branch || null;
-    if (target === 'server') name = 'helmshell-serveur';
+    if (target === 'server') name = 'blinkercode-serveur';
     else if (target === 'new') {
-      const base = slug ? `helmshell-${slug}` : 'helmshell-serveur';
+      const base = slug ? `blinkercode-${slug}` : 'blinkercode-serveur';
       name = base; let n = 2;
       while (S.shells.some((x) => x.name === name)) name = `${base}-${n++}`;
-    } else if (target === 'project') name = `helmshell-${slug}`;
+    } else if (target === 'project') name = `blinkercode-${slug}`;
     else if (target === 'repo') { kind = 'repo'; agent = agentOf(b.agent); const p = proj(slug); name = repoName(slug, agent, branch);
       if (!repoSession(p, agent, branch)) setRepoSession(p, agent, branch, { alive: true, status: 'idle', rc: false, created: now(), since: now(), fresh: true, context: agent === 'claude' ? { used: 2.4, size: 200000, tokens: 4800 } : null }); }
     else if (target === 'claude') { kind = 'remote'; name = `claude-${slug}`; if (!proj(slug).headless) err(L('Aucune session en arrière-plan', 'No background session'), 404); }
@@ -1633,9 +1880,9 @@
     }
     shellIntro() {
       const t = new Date(Date.now() - 3 * 3600 * 1000);
-      const intro = this.name === 'helmshell-serveur'
-        ? `Linux homelab 6.1.0-28-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.119-1 x86_64\r\n\r\n${C.dim}${L('Démo Helmshell : shell simulé. Tape « help » pour la liste des commandes.', 'Helmshell demo: simulated shell. Type "help" for the list of commands.')}${C.reset}\r\nLast login: ${t.toDateString()} ${t.toTimeString().slice(0, 8)} from 192.168.1.23\r\n`
-        : `${C.dim}${L('Démo Helmshell : shell simulé. Tape « help » pour la liste des commandes.', 'Helmshell demo: simulated shell. Type "help" for the list of commands.')}${C.reset}\r\n`;
+      const intro = this.name === 'blinkercode-serveur'
+        ? `Linux homelab 6.1.0-28-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.119-1 x86_64\r\n\r\n${C.dim}${L('Démo BlinkerCode : shell simulé. Tape « help » pour la liste des commandes.', 'BlinkerCode demo: simulated shell. Type "help" for the list of commands.')}${C.reset}\r\nLast login: ${t.toDateString()} ${t.toTimeString().slice(0, 8)} from 192.168.1.23\r\n`
+        : `${C.dim}${L('Démo BlinkerCode : shell simulé. Tape « help » pour la liste des commandes.', 'BlinkerCode demo: simulated shell. Type "help" for the list of commands.')}${C.reset}\r\n`;
       return [[intro, 'raw', 30], [() => this.prompt(), 'raw', 0]];
     }
     typeCommand(cmd) { this.play([[cmd, 'type', 150], [() => { this.line = cmd; return ''; }, 'raw', 0], [() => { const out = this.run(cmd); this.line = ''; return `\r\n${out}${this.prompt()}`; }, 'raw', 0]]); }
@@ -1952,13 +2199,14 @@
     try {
       init();
       const u = new URL(url.replace(/&amp;/g, '&'), location.origin);
+      if (u.pathname === '/api/me/avatar') return S?.avatar || '';
       const m = u.pathname.match(/^\/api\/projects\/([^/]+)\/(icon|download)$/);
       if (!m) return url;
       const slug = decodeURIComponent(m[1]);
       return m[2] === 'icon' ? iconUri(slug) : fileUri(slug, u.searchParams.get('path') || '');
     } catch (_) { return url; }
   }
-  const fixHtml = (html) => (typeof html === 'string' && html.includes('/api/projects/') ? html.replace(/(src=["'])(\/api\/projects\/[^"']+)/g, (all, a, url) => a + apiImage(url).replace(/"/g, '%22')) : html);
+  const fixHtml = (html) => (typeof html === 'string' && /\/api\/(projects|me\/avatar)/.test(html) ? html.replace(/(src=["'])(\/api\/(?:projects\/|me\/avatar)[^"']*)/g, (all, a, url) => a + apiImage(url).replace(/"/g, '%22')) : html);
   for (const [proto, prop] of [[Element.prototype, 'innerHTML'], [Element.prototype, 'outerHTML']]) {
     const d = Object.getOwnPropertyDescriptor(proto, prop);
     if (d && d.set) Object.defineProperty(proto, prop, { ...d, set(v) { d.set.call(this, fixHtml(v)); } });

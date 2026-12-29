@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Assemble le site GitHub Pages de Helmshell dans _site/ (bibliothèque standard uniquement).
+"""Assemble le site GitHub Pages de BlinkerCode dans _site/ (bibliothèque standard uniquement).
 
     python3 tools/build_site.py              # construit _site/
-    python3 tools/build_site.py --serve 8791 # construit puis sert _site/ sous /Helmshell/ (comme GitHub Pages)
+    python3 tools/build_site.py --serve 8791 # construit puis sert _site/ sous /BlinkerCode/ (comme GitHub Pages)
 
 _site/        = copie de site/ (page d'accueil, captures…)
 _site/demo/   = interface réelle (static/, non modifiée) + site/demo/ (shim et données fictives) :
                 - les chemins absolus (/app.css, /logos/…) deviennent relatifs, car la démo est servie
-                  sous https://<compte>.github.io/Helmshell/demo/ ;
+                  sous https://<compte>.github.io/BlinkerCode/demo/ ;
                 - demo-data.js et demo-shim.js sont chargés avant tout le reste : ils répondent aux appels
                   /api/… à la place du serveur (aucun backend).
 Le script échoue si une référence absolue vers un fichier statique subsiste (hors /api/…, gérées par le shim).
@@ -27,7 +27,7 @@ STATIC = ROOT / "static"
 SITE = ROOT / "site"
 OUT = ROOT / "_site"
 DEMO = OUT / "demo"
-PREFIX = "/Helmshell"
+PREFIX = "/BlinkerCode"
 
 TEXT_EXT = {".html", ".css", ".js", ".json", ".webmanifest", ".svg", ".txt"}
 REWRITE_EXT = {".html", ".css", ".js"}
@@ -95,8 +95,8 @@ def copy_tree(src, dst):
 def manifest():
     """Équivalent statique du manifeste servi par server.py (chemins relatifs à la démo)."""
     return {
-        "id": "./", "name": "Helmshell demo", "short_name": "Helmshell",
-        "description": "Helmshell demo with sample data",
+        "id": "./", "name": "BlinkerCode demo", "short_name": "BlinkerCode",
+        "description": "BlinkerCode demo with sample data",
         "dir": "ltr", "start_url": "./", "scope": "./", "display": "standalone",
         "background_color": "#F4FBF8", "theme_color": "#F4FBF8",
         "icons": [
@@ -110,11 +110,11 @@ def manifest():
 
 PLACEHOLDER = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Helmshell</title>
+<title>BlinkerCode</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#F4FBF8;color:#161D1B}
 main{text-align:center;padding:16px}a{color:#006A60;font-weight:600}</style></head>
-<body><main><h1>Helmshell</h1><p>Self-hosted web console for your server, projects and coding agents.</p>
-<p><a href="demo/">Open the live demo</a> · <a href="https://github.com/MrDDream/Helmshell">GitHub</a></p></main></body></html>
+<body><main><h1>BlinkerCode</h1><p>Self-hosted web console for your server, projects and coding agents.</p>
+<p><a href="demo/">Open the live demo</a> · <a href="https://github.com/MrDDream/BlinkerCode">GitHub</a></p></main></body></html>
 """
 
 
@@ -136,8 +136,6 @@ def build():
     # 2. L'interface réelle, telle quelle, dans demo/
     DEMO.mkdir(exist_ok=True)
     copy_tree(STATIC, DEMO)
-    for part in DEMO.glob("locales/en.part*.json"):  # morceaux de travail, déjà fusionnés dans en.json
-        part.unlink()
     (DEMO / "manifest.webmanifest").write_text(json.dumps(manifest(), indent=2), encoding="utf-8")
     # 3. Chemins absolus → relatifs (fichiers venus de static/ seulement)
     names = static_names()
@@ -161,22 +159,22 @@ def build():
     html, n = re.subn(r'(<meta charset="utf-8">)', r"\1\n" + tags, html, count=1)
     if n != 1:
         fail("balise <meta charset> introuvable dans index.html : impossible d'injecter le shim")
-    html = html.replace("<title>Helmshell</title>", "<title>Helmshell · Demo</title>")
+    html = html.replace("<title>BlinkerCode</title>", "<title>BlinkerCode · Demo</title>")
     index.write_text(html, encoding="utf-8")
     if html.index("demo-shim.js") > html.index("theme-init.js") or html.index("demo-shim.js") > html.index("app.js"):
         fail("le shim doit être chargé avant theme-init.js et app.js")
-    # 5. Version de Helmshell (affichée dans le pied de page de la démo)
+    # 5. Version de BlinkerCode (affichée dans le pied de page de la démo)
     shim = DEMO / "demo-shim.js"
-    shim.write_text(shim.read_text(encoding="utf-8").replace("__HELMSHELL_VERSION__", version()), encoding="utf-8")
+    shim.write_text(shim.read_text(encoding="utf-8").replace("__BLINKERCODE_VERSION__", version()), encoding="utf-8")
     (OUT / ".nojekyll").write_text("")
     if problems:
-        fail("références absolues restantes (elles casseraient sous /Helmshell/demo/) :\n  " + "\n  ".join(problems))
+        fail("références absolues restantes (elles casseraient sous /BlinkerCode/demo/) :\n  " + "\n  ".join(problems))
     files = sum(1 for p in OUT.rglob("*") if p.is_file())
     print(f"build_site: {OUT.relative_to(ROOT)}/ prêt ({files} fichiers, {rewritten} fichiers réécrits, version {version()})")
 
 
 class PagesHandler(http.server.SimpleHTTPRequestHandler):
-    """Sert _site/ sous /Helmshell/ comme GitHub Pages (le reste : 404, pour repérer les chemins absolus)."""
+    """Sert _site/ sous /BlinkerCode/ comme GitHub Pages (le reste : 404, pour repérer les chemins absolus)."""
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
                       ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".wasm": "application/wasm"}
@@ -218,7 +216,7 @@ def serve(port):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--serve", type=int, metavar="PORT", help="sert _site/ sous /Helmshell/ après la construction")
+    ap.add_argument("--serve", type=int, metavar="PORT", help="sert _site/ sous /BlinkerCode/ après la construction")
     args = ap.parse_args()
     build()
     if args.serve:

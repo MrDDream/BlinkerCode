@@ -1,7 +1,7 @@
 name: Website
 
 # Site vitrine (site/) et démo navigable (static/ + site/demo/), publiés sur GitHub Pages :
-# https://mrddream.github.io/Helmshell/
+# https://mrddream.github.io/BlinkerCode/
 on:
   push:
     branches: [main]
@@ -10,6 +10,7 @@ on:
       - "static/**"
       - "tools/build_site.py"
       - "tools/screenshots.py"
+      - "tests/screens.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

@@ -1,10 +1,10 @@
-/* Helmshell demo: fictional sample data (homelab "homelab", user "alex").
+/* BlinkerCode demo: fictional sample data (homelab "homelab", user "alex").
    Everything here is invented. Dates are relative to "now" so the demo always looks fresh.
-   Classic script: defines window.HelmshellDemoData(lang) → the initial in-memory state used by demo-shim.js. */
+   Classic script: defines window.BlinkerCodeDemoData(lang) → the initial in-memory state used by demo-shim.js. */
 (function () {
   'use strict';
 
-  window.HelmshellDemoData = function build(lang) {
+  window.BlinkerCodeDemoData = function build(lang) {
     const FR = lang === 'fr';
     const L = (fr, en) => (FR ? fr : en);
     const NOW = Math.floor(Date.now() / 1000);
@@ -938,7 +938,7 @@ title: Getting started
 
 | Name | Role | Address |
 | --- | --- | --- |
-| homelab | Main server (Coolify, Helmshell) | 192.168.1.10 |
+| homelab | Main server (Coolify, BlinkerCode) | 192.168.1.10 |
 | nas | Storage and backups | 192.168.1.20 |
 | pi | DNS and monitoring | 192.168.1.30 |
 
@@ -971,7 +971,7 @@ title: Networking
 title: Incidents
 ---
 
-1. Open Helmshell, **Home** page: anything red is listed under *To do*.
+1. Open BlinkerCode, **Home** page: anything red is listed under *To do*.
 2. Check the app in **Deployments** (logs, last deployment).
 3. Roll back from the project's **Deploy** tab if the last deployment broke it.
 4. Write what happened at the bottom of this page.
@@ -1336,10 +1336,11 @@ void main() {
           [60 * 150, ALEX, 'Initial commit', 'tag: v0.1.0', [['pyproject.toml', 20, 0], ['app/main.py', 8, 0]]],
         ]),
       },
-      repo: { claude: { alive: true, status: 'idle', rc: false, created: min(60 * 3), since: min(14), context: { used: 61, size: 200000, tokens: 122000 } },
+      repo: { claude: { alive: true, status: 'waiting', rc: false, created: min(60 * 3), since: min(14),
+        ask: { question: L('Commande Bash\nuv run alembic upgrade head\nApplique la migration sur la base de dev\nContinuer ?', 'Bash command\nuv run alembic upgrade head\nApply the migration to the dev database\nDo you want to proceed?'),
+          options: [L('Oui', 'Yes'), L('Oui, et ne plus demander pour uv run', 'Yes, and don’t ask again for uv run'), L('Non, et dire à Claude quoi changer', 'No, and tell Claude what to do differently')] },
+        context: { used: 61, size: 200000, tokens: 122000 } },
         antigravity: { alive: true, status: 'idle', created: min(38), context: { used: 9, size: 1000000, tokens: 92000 } } },
-      // Background session (claude remote-control) waiting for a Yes / No answer
-      headless: { phase: 'question', question: L('Lancer `uv run alembic upgrade head` sur la base de dev ? [y/N]', 'Run `uv run alembic upgrade head` on the dev database? [y/N]'), started: min(23), mode: 'default', url: 'https://claude.ai/code/session_01demoLedger7Kq' },
       history: {
         claude: [
           { title: L('Rendre « payer une facture » idempotent', 'Make "pay invoice" idempotent'), m: 60 * 2 + 10, prompts: 4 },
@@ -1375,7 +1376,11 @@ void main() {
           [60 * 140, ALEX, 'Initial commit', 'tag: v0.1.0', [['main.go', 7, 0], ['cmd/root.go', 30, 0]]],
         ]),
       },
-      repo: { codex: { alive: true, created: min(52) } },
+      repo: { codex: { alive: true, created: min(52) },
+        claude: { alive: true, status: 'waiting', rc: false, created: min(20), since: min(4), context: { used: 12, size: 200000, tokens: 24000 },
+          ask: { question: L('Veux-tu continuer ?', 'Would you like to proceed?'),
+            options: [L('Approuver et passer en mode Auto', 'Yes, and use auto mode'), L('Approuver et valider chaque modification', 'Yes, manually approve edits'), L('Continuer la planification', 'Tell Claude what to change')],
+            plan: { change: 2, text: L('# Annuler le dernier rangement\n\n## Contexte\nUne règle mal écrite peut déplacer beaucoup de fichiers. `tidy undo` doit tout remettre en place.\n\n## Étapes\n1. Noter chaque déplacement dans `~/.local/state/tidy/journal.jsonl`.\n2. Ajouter la commande `undo`, qui relit le journal à l’envers.\n3. Ne rien écraser : un fichier revenu entre-temps est signalé.\n\n| Fichier | Changement |\n|---|---|\n| `internal/journal/journal.go` | nouveau |\n| `cmd/undo.go` | nouveau |\n\n## Vérification\n`go test ./...`, puis un essai sur un dossier temporaire.', '# Undo the last run\n\n## Context\nA badly written rule can move many files. `tidy undo` should put everything back.\n\n## Steps\n1. Record every move in `~/.local/state/tidy/journal.jsonl`.\n2. Add the `undo` command, which reads the journal backwards.\n3. Never overwrite: report files that came back in the meantime.\n\n| File | Change |\n|---|---|\n| `internal/journal/journal.go` | new |\n| `cmd/undo.go` | new |\n\n## Verification\n`go test ./...`, then a try on a temporary folder.') } } } },
       copies: [{ branch: 'fix/symlinks', changes: 2, ahead: 1, behind: 0, when: min(60 * 4), subject: 'Skip symlinks instead of following them', claude: false }],
       history: {
         codex: [
@@ -1621,7 +1626,7 @@ index 2b7d4e0..e01f9c3 100644
       [52, L('Session tmux « codex-tidy » ouverte (tidy)', 'tmux session "codex-tidy" opened (tidy)'), 'claude', 'tidy'],
       [60 * 2, L('Commit « Invoices: mark as paid is idempotent » sur ledger-api', 'Commit "Invoices: mark as paid is idempotent" on ledger-api'), 'git', 'ledger-api'],
       [60 * 2 - 5, L('Déploiement de ledger-api lancé sur Coolify', 'Deployment of ledger-api started on Coolify'), 'deploy', null],
-      [60 * 4, L('Connexion à Helmshell depuis 192.168.1.23', 'Signed in to Helmshell from 192.168.1.23'), 'login', null],
+      [60 * 4, L('Connexion à BlinkerCode depuis 192.168.1.23', 'Signed in to BlinkerCode from 192.168.1.23'), 'login', null],
       [60 * 6, L('Domaine mis à jour : https://docs.example.com', 'Domain updated: https://docs.example.com'), 'domain', 'handbook'],
       [60 * 9, L('handbook : tâche en échec', 'handbook: task failed'), 'error', 'handbook'],
       [60 * 11, L('Application uptime-board arrêtée sur Coolify', 'Application uptime-board stopped on Coolify'), 'stop', 'homelab-stack'],
