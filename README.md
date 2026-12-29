@@ -1,31 +1,31 @@
 <div align="center">
 
-<img src="static/logo.svg" alt="Helmshell logo" width="96" height="96">
+<img src="static/logo.svg" alt="BlinkerCode logo" width="96" height="96">
 
-# Helmshell
+# BlinkerCode
 
-**Drive your Linux server and its AI coding agents from any browser or phone.**
+**Your coding agents, on your own server.**
 
-[![Latest release](https://img.shields.io/github/v/release/MrDDream/Helmshell?label=release&color=1F4E79)](https://github.com/MrDDream/Helmshell/releases/latest)
-[![Tests](https://img.shields.io/github/actions/workflow/status/MrDDream/Helmshell/tests.yml?branch=main&label=tests)](https://github.com/MrDDream/Helmshell/actions/workflows/tests.yml)
-[![Docker image](https://img.shields.io/badge/ghcr.io-mrddream%2Fhelmshell-1F4E79?logo=docker&logoColor=white)](https://github.com/MrDDream/Helmshell/pkgs/container/helmshell)
-[![License: MIT](https://img.shields.io/github/license/MrDDream/Helmshell?color=D97757)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/MrDDream/BlinkerCode?label=release&color=1A1A18)](https://github.com/MrDDream/BlinkerCode/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/MrDDream/BlinkerCode/tests.yml?branch=main&label=tests)](https://github.com/MrDDream/BlinkerCode/actions/workflows/tests.yml)
+[![Docker image](https://img.shields.io/badge/ghcr.io-mrddream%2Fblinkercode-1A1A18?logo=docker&logoColor=white)](https://github.com/MrDDream/BlinkerCode/pkgs/container/blinkercode)
+[![License: MIT](https://img.shields.io/github/license/MrDDream/BlinkerCode?color=F0562B)](LICENSE)
 
-[Website](https://mrddream.github.io/Helmshell/) · [Live demo](https://mrddream.github.io/Helmshell/demo/) · **English** · [Français](README.fr.md)
+[Website](https://mrddream.github.io/BlinkerCode/) · [Live demo](https://mrddream.github.io/BlinkerCode/demo/) · **English** · [Français](README.fr.md)
 
 </div>
 
-Helmshell is a **self-hosted web console** for your own server. Open it from your laptop or your phone and
-you get your projects, their files and Git history, persistent terminals, your **Claude Code**,
-**OpenAI Codex** and **Google Antigravity** sessions, and your **Coolify** or **Dokploy** deployments, in one place.
+BlinkerCode is a **self-hosted web console** for **Claude Code**, **OpenAI Codex** and **Google Antigravity**. From a
+browser or the [Android app](#android-app), you get your agents' conversations, your projects, their files and Git
+history, terminals, and your **Coolify** or **Dokploy** deployments, in one place.
 
 Start an agent on a project, close the tab, and pick it up later from your phone: sessions live in tmux on
-the server, and Helmshell notifies you when an agent is done or waiting for your answer.
+the server, and BlinkerCode notifies you when an agent is done or waiting for your answer.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/home-dark.png">
-    <img src="https://mrddream.github.io/Helmshell/screens/home-light.png" alt="Helmshell home screen: items to handle, background tasks and recent projects" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/home-dark.webp">
+    <img src="https://mrddream.github.io/BlinkerCode/screens/home-light.webp" alt="BlinkerCode home screen: a box to start a task, running agents, daily summary and pending questions" width="100%">
   </picture>
 </p>
 
@@ -33,51 +33,53 @@ the server, and Helmshell notifies you when an agent is done or waiting for your
   <tr>
     <td width="33%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/project-dark.png">
-        <img src="https://mrddream.github.io/Helmshell/screens/project-light.png" alt="A project: overview, files, Git, agents, deployment and settings tabs">
+        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/chat-dark.webp">
+        <img src="https://mrddream.github.io/BlinkerCode/screens/chat-light.webp" alt="A conversation with an agent, the files it changed and background tasks" width="100%">
       </picture>
-      <br><sub><b>Project</b></sub>
+      <br><sub><b>Conversation</b></sub>
     </td>
     <td width="33%" align="center">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/agents-dark.png">
-        <img src="https://mrddream.github.io/Helmshell/screens/agents-light.png" alt="AI sessions: Claude Code, Codex and Antigravity terminals of every project">
-      </picture>
-      <br><sub><b>AI sessions</b></sub>
-    </td>
-    <td width="33%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/git-dark.png">
-        <img src="https://mrddream.github.io/Helmshell/screens/git-light.png" alt="Git tab: changes, partial commit, branches and history">
+        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/git-dark.webp">
+        <img src="https://mrddream.github.io/BlinkerCode/screens/git-light.webp" alt="Git tab: changes, partial commit, branches and history" width="100%">
       </picture>
       <br><sub><b>Git</b></sub>
+    </td>
+    <td width="33%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/deploy-dark.webp">
+        <img src="https://mrddream.github.io/BlinkerCode/screens/deploy-light.webp" alt="Deployments: status, logs and actions" width="100%">
+      </picture>
+      <br><sub><b>Deployments</b></sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/mobile-home-dark.png">
-    <img src="https://mrddream.github.io/Helmshell/screens/mobile-home-light.png" alt="Helmshell home screen on a phone" width="220">
+    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/mobile-home-dark.webp">
+    <img src="https://mrddream.github.io/BlinkerCode/screens/mobile-home-light.webp" alt="BlinkerCode home screen on a phone" width="220">
   </picture>
   &nbsp;&nbsp;
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/Helmshell/screens/mobile-agents-dark.png">
-    <img src="https://mrddream.github.io/Helmshell/screens/mobile-agents-light.png" alt="An agent session on a phone" width="220">
+    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/screens/mobile-chat-dark.webp">
+    <img src="https://mrddream.github.io/BlinkerCode/screens/mobile-chat-light.webp" alt="A conversation with an agent on a phone" width="220">
   </picture>
 </p>
 
 > [!WARNING]
-> **Helmshell gives a shell on your server.** Keep it on your local network or behind a VPN
+> **BlinkerCode gives a shell on your server.** Keep it on your local network or behind a VPN
 > (Tailscale, NetBird, WireGuard). Do not forward its port to the Internet; for access through a domain
 > name, read [Network access](#network-access) first.
 
 ## Contents
 
 - [Features](#features)
-- [Getting started](#getting-started): [requirements](#requirements) · [one-line installer](#option-a-one-line-installer) · [Docker Compose](#option-b-docker-compose) · [systemd](#option-c-systemd-service-by-hand) · [Coolify / Dokploy](#option-d-coolify-or-dokploy) · [first login](#first-login)
+- [Getting started](#getting-started): [install](#install) · [Docker Compose](#with-docker-compose) · [systemd](#systemd-service-by-hand) · [Coolify / Dokploy](#with-coolify-or-dokploy) · [first login](#first-login)
 - [Updating](#updating)
 - [AI agents](#ai-agents)
+- [Android app](#android-app)
+- [Working with several AIs](#working-with-several-ais)
 - [Configuration](#configuration)
 - [Environment variables](#environment-variables)
 - [Security](#security)
@@ -86,16 +88,18 @@ the server, and Helmshell notifies you when an agent is done or waiting for your
 
 ## Features
 
-### 🤖 Claude Code, Codex and Antigravity, side by side
+### Claude Code, Codex and Antigravity, side by side
 
 - One terminal per project and per agent, in **tmux**: close the browser, the agent keeps working.
 - **Open Claude**, **Open Codex**, **Open Antigravity**, or **Open AI** with a picker when several are installed.
 - **Background tasks**: hand off a job, read the result later, get notified at the end.
-- **Live state** (working, waiting for your approval), **usage** of each plan in the top bar, **context**
+- **Skills**: write one once, attach it to your projects; every agent finds it there.
+- **Scheduled tasks**: a prompt or a command, once or on a schedule, on a project or for the whole server.
+- **Live state** (working, waiting for your approval), **usage** of each plan in the sidebar, **context**
   used by each session, past **conversations** to read or resume.
 - **Parallel branches**: one `git worktree` and one agent session per branch.
 
-### 📁 Your projects in the browser
+### Your projects in the browser
 
 - Every sub-folder of the projects folder is a project, with its logo, platforms and technologies.
 - **Files**: CodeMirror editor, search, Markdown, images and PDF preview.
@@ -103,25 +107,27 @@ the server, and Helmshell notifies you when an agent is done or waiting for your
   Forgejo or Gitea.
 - **Terminals**: persistent tmux sessions for the server, each project and each agent.
 
-### 🚀 Deployments
+### Deployments
 
 - **Coolify** or **Dokploy** applications: status, domains, logs, variables, deploy / restart / stop.
 - New projects can be linked to an application right away.
 
-### 📱 Built for your phone
+### Built for your phone
 
 - Installable app (PWA) with a layout designed for small screens.
+- Native [Android app](#android-app) made for conversations with your agents.
 - **ntfy**, **Gotify** or **Discord** notifications, with **Yes / No** buttons that answer an agent's question.
 
-### 🔒 Made for a private network
+### Made for a private network
 
 - Access limited to your LAN, VPN, or a domain behind a trusted proxy.
-- Password with optional 2FA (TOTP), or OIDC (Authentik, Keycloak, Pocket ID…). Strict CSP.
+- Password with optional 2FA (TOTP), passkeys, or OIDC (Authentik, Keycloak, Pocket ID…). Strict CSP.
 
-### 🎨 Light and yours
+### Light and yours
 
-- Python 3 standard library, `tmux` and `git`: no database, no build step, no CDN.
-- English or French, five appearance styles, ten color palettes, light and dark themes.
+- Python 3 standard library, `tmux` and `git`: no database, no build step, no CDN; fonts are served
+  by your server too.
+- English or French, light and dark themes.
 - **Ctrl K** command palette, **?** for shortcuts, `g` then a letter to switch pages.
 
 <details>
@@ -129,65 +135,100 @@ the server, and Helmshell notifies you when an agent is done or waiting for your
 
 | Screen | What it does |
 | --- | --- |
-| Home | Items to handle (agent questions, stopped sessions, failed tasks and deployments, uncommitted files), background tasks, recent projects |
-| Projects | Cards with each project's logo, platforms and technologies, filters, search, size |
-| Project | Overview (rendered README, activity), Files, Git, Agents (terminal, context, background tasks, conversations), Deployment, Settings |
+| Home | Give an agent a task, answer pending questions, items to handle (stopped sessions, failed tasks and deployments, uncommitted files), background tasks, recent projects |
+| Projects | List or cards with each project's logo, platforms and technologies, filters, search, size |
+| Project | Overview (rendered README, activity), Files, Git, Agents (conversation or terminal, attached files, changes to review, background tasks), Deployment, Settings |
 | New project | Empty folder, Git clone or import, template (Node, Python, Android, static site), `CLAUDE.md` / `AGENTS.md`, Coolify / Dokploy application |
-| AI sessions | Agent terminals of every project, background sessions, recent conversations of both agents |
+| Agents | Open agents and past conversations of every project |
 | Terminal | Persistent tmux sessions (server, project, agent) |
 | Deployments | Coolify or Dokploy applications: status, domains, logs, history, actions |
 | Server | CPU, memory and disk over 1 h to 30 days, deployment tool resources, trash (30 days) |
-| Settings | Agents, Deployment, Git accounts, Notifications, Security, Appearance |
+| Settings | Agents, Deployment, Git accounts, Notifications, Security, Mobile access |
+| My account | Click your name, then Settings: display name, photo, theme, language, sign-in (password, 2FA, passkeys), devices |
 
 </details>
 
 ## Getting started
 
-### Requirements
+### Install
 
-- [ ] A **Linux server** with **systemd** (Ubuntu, Debian, Fedora…), reachable over SSH with your normal user.
-- [ ] **Python 3.10+**, **tmux** and **git**:
-
-  ```bash
-  sudo apt install python3 tmux git
-  ```
-
-- [ ] At least one **AI agent installed and logged in** for your user:
-
-  ```bash
-  # Claude Code
-  curl -fsSL https://claude.ai/install.sh | bash
-  claude              # then /login
-
-  # OpenAI Codex
-  curl -fsSL https://chatgpt.com/codex/install.sh | sh    # or: npm install -g @openai/codex
-  codex login --device-auth
-  sudo apt install bubblewrap                              # Ubuntu 24.04+: needed by Codex's sandbox
-
-  # Google Antigravity
-  curl -fsSL https://antigravity.google/cli/install.sh | bash
-  agy login --no-browser   # open the link on your computer, then paste the code
-  ```
-
-- [ ] A **local network or a VPN** between your devices and the server, and a **fixed IP** for the server
-  (DHCP reservation, or the VPN address).
-
-### Option A: one-line installer
+You need a **Linux server** with systemd (Ubuntu, Debian, Fedora, Arch, openSUSE…) and a local network or a VPN to reach
+it. Paste this line in its terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrDDream/Helmshell/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash
 ```
+
+Choose "Quick": the installer says what it is going to do, asks for one agreement, then installs what is missing, starts
+BlinkerCode and prints an address and a password. **Open that address: the rest happens in the browser.**
+
+1. Choose your password.
+2. Install your AI (Claude Code, Codex, Antigravity) and connect it to your account, without a terminal.
+3. To put projects online, install Coolify or Dokploy: the account and the connection are made for you.
+4. Connect your phone, if you have a domain name.
+
+You can skip everything and find it later in Settings. Run the same line again to **update**.
+
+- **New server, connected as root**: the installer offers to create a normal user and continues with it.
+- **Server on the Internet (VPS)**: it never opens BlinkerCode to everyone. You choose between your VPN, an SSH tunnel
+  (the command is given) or only your current address.
+- **Fixed IP**: reserve the server's address in your router, or use its VPN address.
 
 Prefer to read the script first:
 
 ```bash
-git clone https://github.com/MrDDream/Helmshell.git ~/helmshell
-~/helmshell/install.sh
+git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
+~/blinkercode/install.sh
 ```
 
-The installer asks, step by step: language, missing prerequisites (installed only after you answer "y"),
-AI agents, mode (**systemd** or **Docker Compose**), projects folder, port, allowed networks and password.
-It then starts Helmshell and prints its address and the initial password. Run it again later to **update**.
+<details>
+<summary><b>What the administrator permission allows, and how to remove it</b></summary>
+
+Coolify, Dokploy and the Codex sandbox need administrator rights. For that, the installer (or the "Allow" button in
+Settings) copies a small program, `deploy/blinkercode-admin`, to `/usr/local/lib/blinkercode/`, with a sudo rule that
+only allows running this program, with a fixed list of actions:
+
+| Action | What it does |
+| --- | --- |
+| `status` | Tell what is installed, the memory and the disk |
+| `codex-sandbox` | Install `bubblewrap` and, on Ubuntu, load the AppArmor profile Ubuntu provides for it alone |
+| `coolify`, `dokploy` | Run the official script, after checking the ports, memory and disk |
+| `coolify-account`, `coolify-link` | Create your account and one access key, once, for a Coolify installed from here |
+| `remove` | Remove the program and the rule |
+
+- The browser cannot give it a command, an address or a path.
+- **Anyone signed in to BlinkerCode can start these installations.** Connected phones cannot.
+- Coolify and Dokploy open their sign-in page to the server's whole network, regardless of the `ufw` firewall: on a VPS,
+  give them an HTTPS domain name soon.
+- Your user is not added to the `docker` group, which would give it full access to the server.
+- To remove it: Settings › Agents › "Remove permission", or `~/blinkercode/install.sh --remove-admin`.
+- To do without it: `--no-admin` when installing.
+
+</details>
+
+<details>
+<summary><b>Install everything by hand</b></summary>
+
+```bash
+sudo apt install python3 tmux git          # Python 3.10 or newer
+
+# Claude Code
+curl -fsSL https://claude.ai/install.sh | bash
+claude auth login
+
+# OpenAI Codex
+curl -fsSL https://chatgpt.com/codex/install.sh | sh    # or: npm install -g @openai/codex
+codex login --device-auth
+sudo apt install bubblewrap                              # needed by Codex's sandbox
+
+# Google Antigravity
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+agy login --no-browser   # open the link on your computer, then paste the code
+```
+
+Then `~/blinkercode/install.sh`, choice "Custom": folder, port, networks, password, systemd or Docker.
+
+</details>
 
 <details>
 <summary><b>Installer options</b></summary>
@@ -195,13 +236,15 @@ It then starts Helmshell and prints its address and the initial password. Run it
 | Option | Effect |
 | --- | --- |
 | `--yes` | Accept the defaults (never runs sudo) |
-| `--lang en\|fr` | Language of the installer and initial language of Helmshell |
+| `--lang en\|fr` | Language of the installer and initial language of BlinkerCode |
 | `--mode systemd\|docker` | Installation mode |
-| `--dir PATH` | Where to clone Helmshell |
+| `--dir PATH` | Where to clone BlinkerCode |
 | `--projects PATH` | Projects folder |
 | `--port N` | Port of the web interface |
 | `--networks CIDRs` | Networks allowed to connect |
-| `--no-agents-install` | Do not offer to install Claude Code, Codex or Antigravity |
+| `--quick` | Quick installation, without the first menu |
+| `--admin`, `--no-admin` | Give the administrator permission or not (only effect on an existing installation) |
+| `--remove-admin` | Take that permission back |
 | `--dry-run` | Show every action without changing anything |
 | `--help` | Show the help |
 
@@ -209,17 +252,17 @@ With the one-liner: `curl … | bash -s -- --dry-run`.
 
 </details>
 
-### Option B: Docker Compose
+### With Docker Compose
 
-The image `ghcr.io/mrddream/helmshell` (amd64 and arm64) runs as **your** user, with your home directory
+The image `ghcr.io/mrddream/blinkercode` (amd64 and arm64) runs as **your** user, with your home directory
 mounted at the same path, and drives a **tmux server on the host**: agent sessions and terminals really run
 on the server and survive container restarts.
 
 **1. Prepare the host** (tmux service on the host, prints your user's values):
 
 ```bash
-git clone https://github.com/MrDDream/Helmshell.git ~/helmshell
-cd ~/helmshell
+git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
+cd ~/blinkercode
 ./deploy/prepare-host.sh
 sudo loginctl enable-linger $USER
 ```
@@ -228,20 +271,20 @@ sudo loginctl enable-linger $USER
 
 ```dotenv
 # Required: your home directory and your user on the host
-HELMSHELL_HOME=/home/alice
+BLINKERCODE_HOME=/home/alice
 HOST_USER=alice
 HOST_UID=1000
 HOST_GID=1000
 
-# Optional: image version ("latest" or a release such as 0.2.0), language (en or fr), port
-HELMSHELL_VERSION=latest
-HELMSHELL_LANG=en
-HELMSHELL_PORT=8787
+# Optional: image version ("latest" or a release such as 0.4.0), language (en or fr), port
+BLINKERCODE_VERSION=latest
+BLINKERCODE_LANG=en
+BLINKERCODE_PORT=8787
 
 # Optional: networks allowed to connect (your LAN and VPN), projects folder, server name, Coolify API
-HELMSHELL_ALLOWED_NETWORKS=192.168.0.0/16,100.64.0.0/10
-#HELMSHELL_PROJECTS_ROOT=/home/alice/projects
-#HELMSHELL_HOSTNAME=my-server
+BLINKERCODE_ALLOWED_NETWORKS=192.168.0.0/16,100.64.0.0/10
+#BLINKERCODE_PROJECTS_ROOT=/home/alice/projects
+#BLINKERCODE_HOSTNAME=my-server
 #COOLIFY_URL=http://host.docker.internal:8000
 ```
 
@@ -256,29 +299,29 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 ```yaml
 services:
-  helmshell:
-    image: ghcr.io/mrddream/helmshell:${HELMSHELL_VERSION:-latest}
+  blinkercode:
+    image: ghcr.io/mrddream/blinkercode:${BLINKERCODE_VERSION:-latest}
     restart: unless-stopped
     ports:
-      - "0.0.0.0:${HELMSHELL_PORT:-8787}:8787"        # IPv4 only
+      - "0.0.0.0:${BLINKERCODE_PORT:-8787}:8787"        # IPv4 only
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      HELMSHELL_HOST: 0.0.0.0
-      HELMSHELL_PORT: 8787
-      HELMSHELL_LANGUAGE: ${HELMSHELL_LANG:-en}
-      HELMSHELL_ALLOWED_NETWORKS: ${HELMSHELL_ALLOWED_NETWORKS:-192.168.0.0/16,100.64.0.0/10}
-      HELMSHELL_TMUX_SOCKET: ${HELMSHELL_HOME:?HELMSHELL_HOME must be set}/.config/helmshell/tmux.sock
-      HELMSHELL_HOSTNAME: ${HELMSHELL_HOSTNAME:-}
-      PROJECTS_ROOT: ${HELMSHELL_PROJECTS_ROOT:-}
-      HELMSHELL_UPDATE_CHECK: ${HELMSHELL_UPDATE_CHECK:-1}
+      BLINKERCODE_HOST: 0.0.0.0
+      BLINKERCODE_PORT: 8787
+      BLINKERCODE_LANGUAGE: ${BLINKERCODE_LANG:-en}
+      BLINKERCODE_ALLOWED_NETWORKS: ${BLINKERCODE_ALLOWED_NETWORKS:-192.168.0.0/16,100.64.0.0/10}
+      BLINKERCODE_TMUX_SOCKET: ${BLINKERCODE_HOME:?BLINKERCODE_HOME must be set}/.config/blinkercode/tmux.sock
+      BLINKERCODE_HOSTNAME: ${BLINKERCODE_HOSTNAME:-}
+      PROJECTS_ROOT: ${BLINKERCODE_PROJECTS_ROOT:-}
+      BLINKERCODE_UPDATE_CHECK: ${BLINKERCODE_UPDATE_CHECK:-1}
       COOLIFY_URL: ${COOLIFY_URL:-http://host.docker.internal:8000}
       HOST_USER: ${HOST_USER:?HOST_USER must be set}
       HOST_UID: ${HOST_UID:-1000}
       HOST_GID: ${HOST_GID:-1000}
-      HOST_HOME: ${HELMSHELL_HOME}
+      HOST_HOME: ${BLINKERCODE_HOME}
     volumes:
-      - ${HELMSHELL_HOME}:${HELMSHELL_HOME}
+      - ${BLINKERCODE_HOME}:${BLINKERCODE_HOME}
     healthcheck:
       test: ["CMD-SHELL", "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 8787), 5)\""]
       interval: 60s
@@ -305,40 +348,40 @@ the image.
 
 `./install.sh --mode docker` does all of the above for you.
 
-### Option C: systemd service by hand
+### Systemd service by hand
 
 ```bash
-git clone https://github.com/MrDDream/Helmshell.git ~/helmshell
-cd ~/helmshell
-mkdir -p ~/.config/helmshell ~/.config/systemd/user
-cp deploy/helmshell.env.example ~/.config/helmshell/helmshell.env && chmod 600 ~/.config/helmshell/helmshell.env
-cp deploy/helmshell.service ~/.config/systemd/user/     # adjust the path if not in ~/helmshell
-systemctl --user daemon-reload && systemctl --user enable --now helmshell
+git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
+cd ~/blinkercode
+mkdir -p ~/.config/blinkercode ~/.config/systemd/user
+cp deploy/blinkercode.env.example ~/.config/blinkercode/blinkercode.env && chmod 600 ~/.config/blinkercode/blinkercode.env
+cp deploy/blinkercode.service ~/.config/systemd/user/     # adjust the path if not in ~/blinkercode
+systemctl --user daemon-reload && systemctl --user enable --now blinkercode
 sudo loginctl enable-linger $USER                        # keep it running without an open session
 ```
 
-`~/.config/helmshell/helmshell.env`:
+`~/.config/blinkercode/blinkercode.env`:
 
 ```dotenv
-HELMSHELL_HOST=0.0.0.0
-HELMSHELL_PORT=8787
-HELMSHELL_LANGUAGE=en
-HELMSHELL_ALLOWED_NETWORKS=192.168.0.0/16,100.64.0.0/10
+BLINKERCODE_HOST=0.0.0.0
+BLINKERCODE_PORT=8787
+BLINKERCODE_LANGUAGE=en
+BLINKERCODE_ALLOWED_NETWORKS=192.168.0.0/16,100.64.0.0/10
 #PROJECTS_ROOT=/home/alice/projects
-#HELMSHELL_PASSWORD=
+#BLINKERCODE_PASSWORD=
 ```
 
 Useful commands:
 
 ```bash
-systemctl --user status helmshell
-journalctl --user -u helmshell -f
-systemctl --user restart helmshell
+systemctl --user status blinkercode
+journalctl --user -u blinkercode -f
+systemctl --user restart blinkercode
 ```
 
-### Option D: Coolify or Dokploy
+### With Coolify or Dokploy
 
-1. On the host, run step 1 of [Docker Compose](#option-b-docker-compose) (clone, `prepare-host.sh`, linger).
+1. On the host, run step 1 of [Docker Compose](#with-docker-compose) (clone, `prepare-host.sh`, linger).
 2. Create a **Docker Compose** resource (Coolify: *+ New › Docker Compose Empty*; Dokploy: *Compose*) and
    paste [`deploy/docker-compose.yml`](deploy/docker-compose.yml).
 3. Add the variables of the `.env` above in the resource's environment variables, then deploy.
@@ -347,22 +390,22 @@ systemctl --user restart helmshell
 ### First login
 
 Open `http://<server-IP>:8787` from a device on your local network or VPN. The initial password is printed
-by the installer and stored in `~/.config/helmshell/mot-de-passe-initial.txt` (never in the logs). Change it
-in **Settings › Security**: the file is then deleted.
+by the installer and stored in `~/.config/blinkercode/mot-de-passe-initial.txt` (never in the logs). Change it
+in **My account › Sign-in** (click your name, then Settings): the file is then deleted.
 
-All configuration and data live in `~/.config/helmshell/` (permissions 700 / 600).
+All configuration and data live in `~/.config/blinkercode/` (permissions 700 / 600).
 
 ## Updating
 
-Helmshell checks the [releases](https://github.com/MrDDream/Helmshell/releases) at most once a day and
-shows a badge when a new version is out (`HELMSHELL_UPDATE_CHECK=0` to disable).
+BlinkerCode checks the [releases](https://github.com/MrDDream/BlinkerCode/releases) at most once a day and
+shows a badge when a new version is out (`BLINKERCODE_UPDATE_CHECK=0` to disable).
 
 ```bash
 # Installer (keeps your settings)
-~/helmshell/install.sh
+~/blinkercode/install.sh
 
 # systemd
-cd ~/helmshell && git pull --ff-only && systemctl --user restart helmshell
+cd ~/blinkercode && git pull --ff-only && systemctl --user restart blinkercode
 
 # Docker Compose
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull
@@ -371,9 +414,24 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 With Coolify or Dokploy, redeploy the resource.
 
+### Coming from Helmshell
+
+The project was called Helmshell up to version 0.3. An existing installation keeps working after the update: its
+settings, passwords, open sessions and backups are all kept. **Version 0.3 does not announce this update**, because the
+repository has a new name: update by hand, once. It goes on using `~/.config/helmshell`
+and its `helmshell` services, and the old `HELMSHELL_…` variables are still read.
+
+- **Installer or systemd**: run `install.sh` from your existing folder, or `git pull` and restart `helmshell`.
+- **Docker Compose**: run `install.sh` from your existing folder and accept the update. It renames the variables in
+  `deploy/.env` (a copy is kept) and removes the old container.
+- **Coolify or Dokploy**: your current Compose file goes on working with a cloned folder. To switch to the new file,
+  rename the variables and set `BLINKERCODE_CONFIG=.config/helmshell`.
+- **Android**: the new app has a new identifier, so Android treats it as another app. Uninstall Helmshell, install
+  BlinkerCode, then pair the phone again (**Settings › Mobile access**).
+
 ## AI agents
 
-Claude Code, OpenAI Codex and Google Antigravity are independent: install one or more. Helmshell finds them
+Claude Code, OpenAI Codex and Google Antigravity are independent: install one or more. BlinkerCode finds them
 in the `PATH` or `~/.local/bin` (override with `CLAUDE_BIN` / `CODEX_BIN` / `ANTIGRAVITY_BIN`). Log each one
 in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or `agy login --no-browser`.
 
@@ -382,7 +440,7 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
 | Terminal per project and per branch (tmux) | ✅ | ✅ | ✅ |
 | Background tasks with notification | ✅ | ✅ | ✅ |
 | Live state: working, waiting for an answer | ✅ | ✅ | ✅ |
-| Plan usage in the top bar, without using tokens | ✅ (`/usage`) | ✅ (`account/rateLimits/read`) | ✅ (`agy usage`) |
+| Plan usage always in view, without using tokens | ✅ (`/usage`) | ✅ (`account/rateLimits/read`) | ✅ (`agy usage`) |
 | Context used by each session | ✅ | ✅ | ✅ |
 | Past conversations: read, resume | ✅ | ✅ | ✅ |
 | Permission modes | 5 modes, from "ask" to "auto" | Read only, Automatic, Full access | Plan first, Accept edits, Automatic, Full access |
@@ -390,14 +448,14 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
 
 - **Agents tab of a project**: a terminal on the tmux session of the project, created when needed with the
   agent inside. When the agent exits, you get the project's shell back. Over SSH:
-  `tmux -S ~/.config/helmshell/tmux.sock attach -t <Project>` (container) or `tmux attach -t <Project>` (systemd).
+  `tmux -S ~/.config/blinkercode/tmux.sock attach -t <Project>` (container) or `tmux attach -t <Project>` (systemd).
 - **Background tasks** run the agent non-interactively. If a repository has its own agent configuration
   (`.claude/settings.json`, `.mcp.json`, `.codex/config.toml`, `.agents/hooks.json`, `.agents/mcp_config.json`),
-  Helmshell asks first whether you trust it.
+  BlinkerCode asks first whether you trust it.
 - **Parallel branches** (Git tab): one working copy per branch in `<projects>/.branches/`, with its own sessions.
-- **Codex sandbox**: Settings › Agents checks that it starts. On Ubuntu 24.04+, install `bubblewrap`,
-  otherwise the Read only and Automatic modes refuse every command.
-- **Antigravity**: Helmshell runs the official `agy` binary as is, in its terminal interface or with
+- **Codex sandbox**: Settings › Agents checks that it starts. The "Fix" button installs `bubblewrap`;
+  without it, the Read only and Automatic modes refuse every command.
+- **Antigravity**: BlinkerCode runs the official `agy` binary as is, in its terminal interface or with
   `agy --output-format stream-json` for background tasks, and never touches your Google tokens. It adds a
   status line to the sessions it opens (context, quota, state), only for those sessions. In background tasks,
   an action that would need your approval is refused without a question: pick Automatic or Full access for
@@ -407,7 +465,7 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
   the project's `AGENTS.md`: the new project form can create one. The first time you open it, `agy` asks
   for a color scheme and whether to share usage data with Google: answer once in its terminal.
 - **Antigravity Remote Control**: the Remote Control button types `/remote-control` in the session (or the
-  launch option starts `agy --remote-control`); Helmshell shows the antigravity.google.com link and its QR
+  launch option starts `agy --remote-control`); BlinkerCode shows the antigravity.google.com link and its QR
   code, to follow the session from the web or your phone with the same Google account. `/remote-control off`
   in the terminal turns it off. Your Google account must have the feature enabled. Codex has no equivalent
   for the CLI on Linux: OpenAI's remote access goes through the ChatGPT desktop app (macOS, Windows).
@@ -416,30 +474,133 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
   have their commands refused. Settings › Agents warns you; the fix is
   `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (system-wide) or an AppArmor profile for `agy`.
 
+## Android app
+
+[`android/`](android) is a native app (Kotlin, Jetpack Compose, Android 8+) made for conversations with your agents:
+- **Conversations**: live sessions, readable messages, dictation, photos and files (50 MB each, also shared from other apps),
+  saved messages, pinned conversations, past ones to resume, and a search through the text of messages.
+- **An agent's questions**: forms from Claude, Codex and Antigravity are shown one question at a time, with single or
+  multiple choices and a free answer.
+- **Claude's plans**: read the proposed plan in full, formatted, then approve it or write what should change.
+- **Offline**: your latest conversations stay readable, and messages you write leave when the network is back.
+- **Code and deployments**: review what changed, commit it, follow and redeploy your Coolify or Dokploy apps.
+  Environment variables, domains and deletions stay in the web interface.
+- **Versions**: go back to your files as they were before a message, or give several AIs the same request (attached files, permissions of your choice) and keep the best.
+- **Handover and summary**: pass a conversation to another AI when the quota runs low, read the daily summary and set it up.
+- **Project files**: browse and read them, with coloured code, search and adjustable text size. **Off by default**: turn it on in **Settings › Mobile access**.
+  Read only; `.env`, keys and other secret files recognised by name stay closed, including in Git
+  changes and comparisons.
+- **Site preview**: see a project's site, start it and stop it. **Off by default**: turn it on in **Settings › Mobile
+  access**. Read only (a form sends nothing there), and only sites started from the project.
+- **Home screen**: a widget shows current sessions and the ones waiting for you; the app icon has shortcuts.
+- **Shared with the web**: pinned conversations and saved messages.
+
+**How it connects.** The app never talks to BlinkerCode directly: it goes through a small gateway. You choose how
+the phone reaches it:
+
+```
+Local network or VPN      phone ── Wi-Fi or VPN ─────> mobile gateway ──> BlinkerCode    nothing is open to the Internet
+Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gateway ──> BlinkerCode    only the gateway is exposed
+```
+
+| Choice | What you need | Good to know |
+| --- | --- | --- |
+| **VPN** (Tailscale, NetBird, WireGuard…) | The VPN on both the server and the phone | Encrypted, at home and away. **Recommended.** |
+| **Local network** | The phone on the same network, a fixed address for the server | At home only, over unencrypted HTTP: use it on a network you trust |
+| **Internet** | A domain name and an HTTPS proxy | Works without a VPN |
+
+- The gateway relays a short list of routes and answers 404 to everything else. It holds no secret.
+- Each phone creates its own key, which cannot leave it. **You approve every device in BlinkerCode**, by comparing a
+  6-digit code, and can revoke it at any time. Every request is signed: a proxy on the way cannot act in your name or
+  replay a request. A proxy that terminates TLS can still read what goes through it.
+
+**Set it up**
+
+1. Download `BlinkerCode-Android-v<version>.apk` from the [latest release](https://github.com/MrDDream/BlinkerCode/releases/latest)
+   on your phone and open it. Android asks once whether your browser may install apps.
+2. In **Settings › Mobile access**, choose **Local network or VPN** or **From anywhere, without a VPN**, then **Install the
+   gateway**. For local or VPN use, BlinkerCode offers the server's own addresses: there is no domain or proxy to set up. The
+   gateway only listens on the address you pick and refuses any public address. If a firewall is active, the command to
+   open it is shown. For Internet use, also choose where it goes:
+   - **Coolify** or **Dokploy**, when connected to BlinkerCode on the same machine: the service, the domain and the HTTPS
+     certificate are created for you. The domain must already point to your server.
+   - **On this server**: a systemd service of your user, without Docker. BlinkerCode shows the target for your reverse proxy,
+     with an example for Caddy and one for Nginx. Never expose port 8787.
+3. The status under the address tells whether it really leads to BlinkerCode. Turn access on if it is not on yet.
+4. In **My account › Devices**, **Add a device** and scan the QR code. On Android 17 and later, allow access to **nearby
+   devices**: without it, Android blocks servers on the local network.
+
+The QR code holds the gateway's address: if you change it, link your phones again.
+
+The gateway follows BlinkerCode's updates. With Docker Compose you can also start it by hand:
+`docker compose --profile mobile -f deploy/docker-compose.yml --env-file deploy/.env up -d`.
+
+**Build it** (only to change the app: the ready-made APK is in the [latest release](https://github.com/MrDDream/BlinkerCode/releases/latest))
+
+```bash
+cd android                        # JDK 21 and the Android SDK (ANDROID_HOME) required
+./gradlew :app:assembleDebug      # → app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest :app:lintDebug
+```
+
+**Notifications.** The app tells you when an agent is done, asks a question, or gets close to its usage limit. You can answer
+from the notification, once the phone is unlocked. They come straight from your gateway, over a connection kept open, with no
+third-party service. Allow background use when Android offers it: alerts come on time, without a permanent notification. ntfy,
+Gotify and Discord still work alongside.
+
+**Updates.** Download the new APK from the releases, or put `BlinkerCode-Android-v<version>.apk` in the `app/` folder of BlinkerCode's data (`~/.config/blinkercode/app/` by
+default): the app then offers to install it. Android rejects a file signed with another key, such as one you built yourself:
+uninstall the app first, then pair the phone again.
+
+## Working with several AIs
+
+- **Compare several AIs**: the same request to Claude, Codex and Antigravity, each in its own copy of the project; keep the
+  version you prefer. Your work in progress is committed first, or set aside then put back, as you choose.
+  You can attach files, choose each AI's mode and read two versions side by side.
+- **Continue with another AI**: when a quota is almost used up, BlinkerCode prepares a summary of the conversation, which you check
+  before sending it to the other AI. The first one is not called.
+- **Go back**: files return to what they were before a message, and going back can itself be undone.
+- **Failed deployment analysis** (off by default, set per project): an AI reads the end of the log and the project, then suggests a
+  fix without changing anything. Secrets recognised in the log are masked before it is sent, but not every secret can be recognised.
+  Five analyses a day at most. With Coolify, the token must be allowed to read sensitive data, otherwise the AI works without the log.
+  “Apply the fix” then asks the same AI to correct a copy of the project: you review the changes, then keep or discard them. Nothing
+  is pushed or deployed.
+- **Site preview**: a project's development server shown inside BlinkerCode, with no open port. The page is isolated: it can't
+  reach your session or BlinkerCode. Some sites that depend on their own address may not display properly.
+- **Usage history**: Claude and Codex tokens per day or week, project and model.
+- **Your way**: pinned conversations, saved messages, message search (Ctrl K), customizable home.
+
+### Delegating to another AI
+
+From the app you can hand a sub-task to another agent, in the project folder or in a separate copy, and send the result back to
+the conversation. Claude Code and Codex can also ask for it themselves, through a small local MCP tool: **nothing starts
+until you approve** the full prompt and its permissions, in the web interface or the app. Antigravity has to be given the
+tool once, in **Settings › Agents**. The feature can be turned off there too.
+
 ## Configuration
 
 Everything below is set from the **Settings** page.
 
 ### Network access
 
-**Settings › Security › Network access** chooses where Helmshell answers from. Other addresses get a 403
-before even reaching the login page. Until something is checked there, `HELMSHELL_ALLOWED_NETWORKS` applies.
+**Settings › Security › Network access** chooses where BlinkerCode answers from. Other addresses get a 403
+before even reaching the login page. Until something is checked there, `BLINKERCODE_ALLOWED_NETWORKS` applies.
 
 | Choice | Allows |
 | --- | --- |
 | Local network | 192.168.x and the machine itself (10.x and 172.16-31.x are used by Docker: add them as specific IPs) |
 | VPN | 100.64.0.0/10 by default (Tailscale, NetBird), or your subnets (WireGuard…) |
-| Domain name | Helmshell behind a proxy (Traefik, Caddy, nginx…): enter the domain and the **trusted proxy** |
+| Domain name | BlinkerCode behind a proxy (Traefik, Caddy, nginx…): enter the domain and the **trusted proxy** |
 | Specific IPs | Always allowed; with a domain, they also restrict access through it |
 
 <details>
 <summary><b>Host names, firewall and recovery</b></summary>
 
-- Helmshell refuses to save a setting that would cut your own connection. Locked out anyway: set
-  `HELMSHELL_ACCESS_RESET=1`, restart, fix the setting, then remove the variable.
-- **Host names**: Helmshell answers to its IP, local or VPN names (`my-server`, `*.local`, `*.ts.net`,
+- BlinkerCode refuses to save a setting that would cut your own connection. Locked out anyway: set
+  `BLINKERCODE_ACCESS_RESET=1`, restart, fix the setting, then remove the variable.
+- **Host names**: BlinkerCode answers to its IP, local or VPN names (`my-server`, `*.local`, `*.ts.net`,
   `*.netbird.cloud`…) and the configured domains; any other name gets a 421 (DNS rebinding protection).
-  Add names with `HELMSHELL_ALLOWED_HOSTS=name1,name2`.
+  Add names with `BLINKERCODE_ALLOWED_HOSTS=name1,name2`.
 - **Firewall**: with Docker, the published port bypasses UFW, so the filter above is what protects you. With
   systemd, open the port on the VPN interface only, e.g. `sudo ufw allow in on wt0 to any port 8787 proto tcp`.
   If your router lets IPv6 in, enable its IPv6 firewall.
@@ -448,12 +609,27 @@ before even reaching the login page. Until something is checked there, `HELMSHEL
 
 ### Login
 
-- **Password** (PBKDF2) with optional **two-factor authentication** (TOTP) and 8 recovery codes.
+- **Password** (PBKDF2) with optional **two-factor authentication** (TOTP) and 8 recovery codes. The password is
+  asked again to turn it on, and to add or remove a passkey.
+- **Passkeys** (fingerprint, face or device PIN), added in My account › Sign-in. They need an HTTPS address with a domain
+  name: browsers don't offer them on `http://192.168.…`.
 - **OIDC** (Authentik, Keycloak, Pocket ID, Authelia, Zitadel, Google…): redirect URI
-  `<Helmshell address>/auth/oidc/callback`, access limited to verified e-mails or a group, optional
-  "OIDC only". Provider down: `HELMSHELL_OIDC_DISABLE=1` and restart.
-- 7-day sessions renewed on use; **Sign out all devices** in Settings › Security.
-- Lost 2FA phone and no recovery code: empty `totp_secret` in `~/.config/helmshell/config.json`, then restart.
+  `<BlinkerCode address>/auth/oidc/callback`, access limited to verified e-mails or a group, optional
+  "OIDC only". Provider down: `BLINKERCODE_OIDC_DISABLE=1` and restart.
+- 7-day sessions renewed on use; **Sign out all devices** in My account.
+- Lost 2FA phone and no recovery code: empty `totp_secret` in `~/.config/blinkercode/config.json`, then restart.
+
+### Alerts, summary and backups
+
+- **Server alerts**: disk or memory almost full and failed deployments, sent to the notification service and linked phones
+  (Settings › Notifications).
+- **Daily summary** (off by default): what the AIs did, what is waiting for you and what failed, at the time and with the content
+  chosen in Settings › Notifications. No quota used.
+- **Backup** (Settings › Backup): one file encrypted with your passphrase, holding settings, tokens, skills, scheduled
+  tasks, icons and devices. Projects, conversations and sign-in data are not in it. Restoring deletes nothing; the
+  previous state is kept in `~/.config/blinkercode/avant-restauration`.
+- **Automatic backup** (off by default): one a week, encrypted, in `sauvegardes/` in BlinkerCode's folder. The passphrase is kept there
+  in a file only your account can read. Download a backup from time to time: they are on the same disk.
 
 ### Notifications
 
@@ -476,12 +652,12 @@ Pick *None*, *Coolify* or *Dokploy*. Without a tool, everything related to deplo
 
 ### Appearance and app
 
-Language, style, colors and the installable app (PWA) are in **Settings › Appearance**. Browsers only
+Theme and language are in **My account › Profile** (click your name, then Settings); the installable app (PWA) is in **My account › Devices**. Browsers only
 install apps over **HTTPS**: use a domain name or your VPN's HTTPS.
 
 ## Environment variables
 
-All optional. systemd: `~/.config/helmshell/helmshell.env`; container: `deploy/.env` (see
+All optional. systemd: `~/.config/blinkercode/blinkercode.env`; container: `deploy/.env` (see
 [`deploy/.env.example`](deploy/.env.example)).
 
 <details>
@@ -489,20 +665,20 @@ All optional. systemd: `~/.config/helmshell/helmshell.env`; container: `deploy/.
 
 | Variable | Purpose |
 | --- | --- |
-| `HELMSHELL_HOST`, `HELMSHELL_PORT` | Listening address and port (`0.0.0.0`, `8787`) |
-| `HELMSHELL_LANGUAGE` | Initial interface language: `en` or `fr` |
-| `HELMSHELL_PASSWORD` | Fixed password (otherwise generated, changeable in Settings) |
-| `HELMSHELL_ALLOWED_NETWORKS` | Allowed networks until network access is configured in Settings |
-| `HELMSHELL_ALLOWED_HOSTS` | Extra accepted host names |
-| `HELMSHELL_ACCESS_RESET=1` | Ignore the network access setting (recovery) |
-| `HELMSHELL_OIDC_DISABLE=1` | Disable OIDC and restore the password (recovery) |
-| `HELMSHELL_PUBLIC_URL` | Helmshell's address as seen from your devices (notification links, OIDC) |
-| `HELMSHELL_DATA` | Data folder (`~/.config/helmshell`) |
-| `HELMSHELL_TMUX_SOCKET` | Socket of the host tmux server (container mode) |
-| `HELMSHELL_HOSTNAME` | Displayed server name |
+| `BLINKERCODE_HOST`, `BLINKERCODE_PORT` | Listening address and port (`0.0.0.0`, `8787`) |
+| `BLINKERCODE_LANGUAGE` | Initial interface language: `en` or `fr` |
+| `BLINKERCODE_PASSWORD` | Fixed password (otherwise generated, changeable in Settings) |
+| `BLINKERCODE_ALLOWED_NETWORKS` | Allowed networks until network access is configured in Settings |
+| `BLINKERCODE_ALLOWED_HOSTS` | Extra accepted host names |
+| `BLINKERCODE_ACCESS_RESET=1` | Ignore the network access setting (recovery) |
+| `BLINKERCODE_OIDC_DISABLE=1` | Disable OIDC and restore the password (recovery) |
+| `BLINKERCODE_PUBLIC_URL` | BlinkerCode's address as seen from your devices (notification links, OIDC) |
+| `BLINKERCODE_DATA` | Data folder (`~/.config/blinkercode`) |
+| `BLINKERCODE_TMUX_SOCKET` | Socket of the host tmux server (container mode) |
+| `BLINKERCODE_HOSTNAME` | Displayed server name |
 | `PROJECTS_ROOT` | Projects folder |
 | `CLAUDE_BIN`, `CODEX_BIN`, `ANTIGRAVITY_BIN` | Paths of the `claude`, `codex` and `agy` executables |
-| `HELMSHELL_UPDATE_CHECK=0` | Do not check GitHub for new releases |
+| `BLINKERCODE_UPDATE_CHECK=0` | Do not check GitHub for new releases |
 | `COOLIFY_URL`, `COOLIFY_TOKEN`, `DOKPLOY_URL`, `DOKPLOY_TOKEN` | Deployment tool (also in Settings) |
 
 </details>
@@ -517,17 +693,26 @@ All optional. systemd: `~/.config/helmshell/helmshell.env`; container: `deploy/.
 - Container: pinned base image, IPv4 only, no privilege escalation, reduced capabilities, memory and process
   limits. Images are built by GitHub Actions with actions pinned by commit SHA.
 
-Found a vulnerability? Report it privately in the [Security tab](https://github.com/MrDDream/Helmshell/security)
+Found a vulnerability? Report it privately in the [Security tab](https://github.com/MrDDream/BlinkerCode/security)
 rather than in a public issue.
 
 ## Development
 
 ```bash
-HELMSHELL_PORT=8787 python3 server.py    # start
+BLINKERCODE_PORT=8787 python3 server.py    # start
 python3 tests/smoke.py                   # isolated instance, calls every route
+python3 tests/features.py                # skills, scheduled tasks, models, gateway installation
+python3 tests/access.py                  # encrypted backup and passkeys
+python3 tests/versions.py                # going back, AI comparison and site preview
+python3 tests/setup.py                   # first start wizard and installer
+python3 tests/mobile.py                  # phone gateway: pairing, signatures, allowed routes
+python3 tests/gardefous.py               # booby-trapped repositories, prompts and messages
+python3 tests/legacy.py                  # installation made under the former name (Helmshell)
+python3 tests/routine.py                 # handover between AIs, automatic backup and daily summary
 python3 tests/test_updates.py            # update check against a fake GitHub API
 python3 tests/check_i18n.py              # every string translated
-python3 tests/check_js.py static/*.js    # JavaScript syntax (without node)
+python3 tests/screens.py                 # every page in a real browser (Chrome)
+python3 tests/check_js.py static/*.js static/ui/*.js    # JavaScript syntax (without node)
 bash -n install.sh && ./install.sh --dry-run --yes
 ```
 
@@ -535,36 +720,38 @@ bash -n install.sh && ./install.sh --dry-run --yes
 <summary><b>Repository layout and tools</b></summary>
 
 ```
-server.py      HTTP server, API routes, authentication
-helmshell/     config, projects, Git, agents (tmux), terminals, tasks, access, OIDC, TOTP,
+server.py      HTTP server
+gateway.py     gateway for the Android app
+blinkercode/   API routes, authentication, projects, Git, agents (tmux), terminals, tasks, access, OIDC, TOTP,
                notifications, Git forges, Coolify / Dokploy, server stats, update check
-static/        interface (vanilla JS, no build step), vendor/, icons, palettes, locales
+android/       Android app (Kotlin, Jetpack Compose)
+static/        interface (vanilla JS, no build step), vendor/, icons, locales
 deploy/        docker-compose.yml, .env.example, container script, systemd services
 site/          website (GitHub Pages): landing page, live demo
 tests/         smoke test, update check, translations, JavaScript check
-tools/         libraries, icons, palettes, logos, site build and screenshots
-Dockerfile     image published to ghcr.io/mrddream/helmshell
+tools/         libraries, icons, logos, site build and screenshots
+Dockerfile     image published to ghcr.io/mrddream/blinkercode
 ```
 
 ```bash
 python3 tools/vendor.py                 # browser libraries → static/vendor (checksums verified)
-python3 tools/fetch_icons.py            # style icons → static/icons.js
-python3 tools/make_palettes.py          # colors → static/palettes.css
+python3 tools/fetch_icons.py            # icons → static/icons.js
 python3 tools/make_icons.py             # logo and app icons
 python3 tools/fetch_platform_logos.py   # platform logos
-python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.1:8799/Helmshell/
+python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.1:8799/BlinkerCode/
 ```
 
 Releases: bump [`VERSION`](VERSION), tag `vX.Y.Z` and push the tag; the
-[Docker workflow](.github/workflows/docker.yml) publishes the image.
+[Docker workflow](.github/workflows/docker.yml) publishes the image. The APK is attached to the release by hand, after
+`./gradlew :app:assembleRelease` with your own key in `android/keystore.properties`.
 
 </details>
 
 ## License and credits
 
-Helmshell is released under the [MIT](LICENSE) license. Bundled libraries, icons and fonts keep their own
+BlinkerCode is released under the [MIT](LICENSE) license. Bundled libraries, icons and fonts keep their own
 licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Helmshell is an independent project, **not affiliated with Anthropic, OpenAI or Google**. Claude and Claude
+BlinkerCode is an independent project, **not affiliated with Anthropic, OpenAI or Google**. Claude and Claude
 Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI; Google and Antigravity are
 trademarks of Google LLC.
