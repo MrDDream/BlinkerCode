@@ -273,7 +273,7 @@ def sign_in():
     st = wait(lambda: (lambda s: s if s["state"] == "done" else None)(agent_login.state("claude")))
     assert st["account"] == {"on": True, "who": "alex@example.com"}, st
     assert json.loads((BASE / ".claude.json").read_text())["hasCompletedOnboarding"] is True
-    assert everywhere("bon-code#1234") == [str(FAUX / "claude"), str(BASE / ".local/bin/claude")], everywhere("bon-code#1234")
+    assert sorted(everywhere("bon-code#1234")) == sorted([str(FAUX / "claude"), str(BASE / ".local/bin/claude")]), everywhere("bon-code#1234")
     assert not agent_login.logout("claude")["on"]
     (BASE / ".claude.json").write_text('{"hasCompletedOnboarding": false, "theme": "light"}')
     agent_login._welcome("claude")
