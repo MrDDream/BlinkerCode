@@ -1,0 +1,6 @@
+<resources>
+    <color name="surface">#0E1513</color>
+    <style name="Theme.BlinkerCode" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>

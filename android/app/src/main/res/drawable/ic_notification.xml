@@ -1,0 +1,7 @@
+<!-- Logo de BlinkerCode, une seule couleur : Android n'utilise que la forme et la teinte lui-même -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="96" android:viewportHeight="96">
+    <group android:translateX="-4" android:translateY="-2">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,14h20v22h20l14,12v26L52,86H12zM32,53v16h10l4,-4v-8l-4,-4z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M74,68h18v18H74z" />
+    </group>
+</vector>

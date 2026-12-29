@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Photos prises depuis l'application, le temps de l'envoi -->
+    <cache-path name="photos" path="photos/" />
+    <!-- Téléchargements, avant Android 10 -->
+    <cache-path name="downloads" path="downloads/" />
+    <!-- Nouvelle version de l'application, lue par l'installateur du système -->
+    <cache-path name="updates" path="updates/" />
+</paths>

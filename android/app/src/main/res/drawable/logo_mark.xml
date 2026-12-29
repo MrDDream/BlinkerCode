@@ -1,0 +1,7 @@
+<!-- Le b du logo, sans fond ni point : teinté de la couleur du texte (voir ui/Drawer.kt) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="29dp" android:height="26dp" android:viewportWidth="80" android:viewportHeight="72">
+    <group android:translateX="-12" android:translateY="-14">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,14h20v22h20l14,12v26L52,86H12zM32,53v16h10l4,-4v-8l-4,-4z" />
+    </group>
+</vector>
