@@ -1,6 +1,6 @@
 # Third-party components
 
-BlinkerCode is released under the MIT license (see `LICENSE`). It bundles the following components, each under
+BlinkerCode is released under the Apache 2.0 license with the Commons Clause (see `LICENSE`). It bundles the following components, each under
 its own license; the license texts of the libraries are in `static/vendor/<package>@<version>/`
 (CodeMirror: `static/vendor/codemirror6-*/licenses/`).
 

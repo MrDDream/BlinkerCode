@@ -9,7 +9,7 @@
 [![Latest release](https://img.shields.io/github/v/release/MrDDream/BlinkerCode?label=release&color=1A1A18)](https://github.com/MrDDream/BlinkerCode/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/MrDDream/BlinkerCode/tests.yml?branch=main&label=tests)](https://github.com/MrDDream/BlinkerCode/actions/workflows/tests.yml)
 [![Docker image](https://img.shields.io/badge/ghcr.io-mrddream%2Fblinkercode-1A1A18?logo=docker&logoColor=white)](https://github.com/MrDDream/BlinkerCode/pkgs/container/blinkercode)
-[![License: MIT](https://img.shields.io/github/license/MrDDream/BlinkerCode?color=F0562B)](LICENSE)
+[![License: Apache 2.0 with Commons Clause](https://img.shields.io/badge/license-Apache_2.0_%2B_Commons_Clause-F0562B)](LICENSE)
 
 [Website](https://mrddream.github.io/BlinkerCode/) · [Live demo](https://mrddream.github.io/BlinkerCode/demo/) · **English** · [Français](README.fr.md)
 
@@ -749,7 +749,12 @@ Releases: bump [`VERSION`](VERSION), tag `vX.Y.Z` and push the tag; the
 
 ## License and credits
 
-BlinkerCode is released under the [MIT](LICENSE) license. Bundled libraries, icons and fonts keep their own
+BlinkerCode is free to use, and its source code is public, under the [Apache 2.0 license with the Commons Clause](LICENSE):
+
+- **Allowed**: use it for yourself or at work, change it, share it for free, with its license.
+- **Not allowed**: sell it, or sell a service based on it, such as paid hosting or paid support.
+
+This summary does not replace the license. Versions up to 0.4.0 were released under the MIT license. Bundled libraries, icons and fonts keep their own
 licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 BlinkerCode is an independent project, **not affiliated with Anthropic, OpenAI or Google**. Claude and Claude
