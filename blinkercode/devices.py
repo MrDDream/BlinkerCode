@@ -6,8 +6,9 @@ Rien de ce qu'ils voient ne permet donc d'agir à la place de l'appareil :
 - l'appareil a sa propre clé ECDSA, non exportable, qui signe chaque ouverture de session ;
 - chaque requête est signée avec une clé de session dérivée du secret, et ne peut servir qu'une fois.
 
-Un PC peut en plus recevoir l'administration, par une entrée à part (desk.py). Ce droit n'est donné qu'à un appareil ajouté
-par cette entrée, et ses sessions n'y servent que là : ce qui passe par la passerelle ne vaut jamais plus qu'un téléphone."""
+Un PC peut en plus recevoir l'administration, par une entrée à part (desk.py) : ajouté par elle, ou relié comme un téléphone
+puis promu avec le mot de passe. Ses sessions d'administration ne servent que là : ce qui passe par la passerelle ne vaut
+jamais plus qu'un téléphone."""
 import base64
 import hashlib
 import hmac
@@ -96,7 +97,8 @@ def _label_of(desk):
 # --- Côté BlinkerCode (interface web) ------------------------------------------------
 
 def kind(d):
-    """« pc » ou « phone », pour les ranger. Seulement un affichage : les droits dépendent de `desk`, jamais du modèle annoncé."""
+    """« pc » ou « phone ». Le modèle est annoncé par l'appareil : il dit ce qu'on peut proposer, jamais ce qui est accordé
+    (les droits d'un PC demandent le mot de passe, appareil par appareil)."""
     return "pc" if d.get("desk") or re.match(r"(?i)windows|linux|mac", d.get("model") or "") else "phone"
 
 
@@ -192,7 +194,7 @@ def gains(device_id, rights):
     """Droits de PC que ce changement ajouterait : ceux-là demandent le mot de passe."""
     with _lock:
         have = rights_of(device_id)
-        return [r for r in clean_rights(rights, bool(_get(device_id).get("desk"))) if r in DESK_RIGHTS and r not in have]
+        return [r for r in clean_rights(rights, kind(_get(device_id)) == "pc") if r in DESK_RIGHTS and r not in have]
 
 
 def rights_of(device_id):
@@ -208,11 +210,24 @@ def set_rights(device_id, rights):
     with _lock:
         rights_of(device_id)
         d = _get(device_id)
-        d["rights"] = clean_rights(rights, bool(d.get("desk")))
+        d["rights"] = clean_rights(rights, kind(d) == "pc")
+        d["desk"] = bool(d.get("desk")) or is_admin({**d, "desk": True})
         _save()
         names = ", ".join(d["rights"]) or "-"
     log_login(_("Droits de l'appareil {name} : {rights}", name=d["name"], rights=names))
     close_sessions(True, device_id)  # le PC en rouvre une, avec ses nouveaux droits
+    if d["desk"]:
+        close_sessions(False, device_id)  # par la passerelle : il y apprend où se trouve l'administration (offer)
+
+
+def offer(device_id, nonce, print_, urls):
+    """Où trouver l'administration, pour un PC relié par la passerelle. Signé avec la clé de l'appareil, que la passerelle et
+    le proxy ne connaissent pas : ils ne peuvent pas l'envoyer vers un autre serveur."""
+    with _lock:
+        d = _get(device_id)
+        if not d or not is_admin(d):
+            return None
+        return {"desk": urls, "fp": print_, "mac": _mac(bytes.fromhex(d["key"]), "desk-offer", nonce, print_, *urls).hexdigest()}
 
 
 def admins():

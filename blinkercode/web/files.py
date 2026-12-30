@@ -126,6 +126,11 @@ def r_icon_candidates(req, m):
     return projects.icon_candidates(m["slug"])
 
 
+def _reduced(req):
+    """Vrai si une application reçoit la liste ou le texte réduits. Un PC qui a le droit de modifier peut demander ceux de l'interface web (« full »)."""
+    return req.app and not (req.desk and req.q("full") and req.may("edit"))
+
+
 def _phone_files(req):
     if not req.may("files"):
         raise ApiError(_("La lecture des fichiers n'est pas autorisée pour cet appareil : autorise-la dans Mon compte › Appareils, sur le web"), 403)
@@ -133,7 +138,7 @@ def _phone_files(req):
 
 @route("GET", r"/api/projects/" + S + r"/tree")
 def r_tree(req, m):
-    if req.app:
+    if _reduced(req):
         _phone_files(req)
         return projects.phone_tree(m["slug"], req.q("path"))
     return projects.tree(m["slug"], req.q("path"))
@@ -141,7 +146,7 @@ def r_tree(req, m):
 
 @route("GET", r"/api/projects/" + S + r"/file")
 def r_file(req, m):
-    if req.app:
+    if _reduced(req):
         _phone_files(req)
         f = projects.phone_file(m["slug"], req.q("path"))
         if req.q("raw"):

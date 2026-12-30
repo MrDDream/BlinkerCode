@@ -79,7 +79,7 @@ export async function viewAccount(main, tab = 'profil') {
     if (!f.new_password?.value) { f.new_password?.focus(); return; }
     try { await api('PUT', '/api/settings', { new_password: f.new_password.value, current_password: f.current_password.value }); f.reset(); toast(t('Mot de passe changé')); } catch (err) { fail(err); }
   };
-  const devices = tab === 'appareils' ? mountDevices($('#devices'), () => tfa.enabled) : null;
+  const devices = tab === 'appareils' ? mountDevices($('#devices'), () => tfa.enabled, () => { setSettingsTab('mobile'); try { localStorage.setItem('blinkercode.stab', 'mobile'); } catch (_) { /* rien */ } location.hash = '#/parametres'; }) : null;
   if (devices) { devices.load(); every(3000, devices.load); }
   /* --- double authentification --- */
   let tfa = s.totp || { enabled: false, recovery_left: 0 };
@@ -176,6 +176,5 @@ export async function viewAccount(main, tab = 'profil') {
       try { await api('PUT', '/api/settings', { language: el.dataset.v }); } catch (_) { /* ignoré : le choix reste dans ce navigateur */ }
       setLang(el.dataset.v);
     },
-    'to-mobile': () => { setSettingsTab('mobile'); try { localStorage.setItem('blinkercode.stab', 'mobile'); } catch (_) { /* rien */ } },
   });
 }

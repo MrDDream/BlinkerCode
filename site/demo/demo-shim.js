@@ -1457,6 +1457,7 @@
   route('GET', '/api/gateway/networks', () => ({ addresses: [{ ip: '100.100.20.7', iface: 'tailscale0', kind: 'vpn', name: 'Tailscale' }, { ip: '192.168.1.20', iface: 'eth0', kind: 'lan', name: '' }], firewall: 'ufw' }));
   route('GET', '/api/gateway/check', () => ({ state: 'ok' }));
   route('GET', '/api/devices', () => ({ ...S.devices }));
+  route('GET', '/api/device', () => ({ id: '', name: '', rights: [] }));
   route('GET', '/api/desk', () => ({ ...S.devices.desk }));
   route('PUT', '/api/desk', (q, b) => Object.assign(S.devices.desk, { enabled: !!b.enabled, running: !!b.enabled, hosts: b.hosts || S.devices.desk.hosts }));
   route('POST', '/api/desk/pair', () => { S.devices.pairing = 300; return { link: 'blinkercode://desk?url=https%3A%2F%2F192.0.2.10%3A8787&s=DEMO&fp=DEMO' }; });

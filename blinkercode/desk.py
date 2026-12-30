@@ -240,16 +240,18 @@ def set_web(on, force=False):
     return info()
 
 
-def pair(rights=()):
-    """Lien d'ajout d'un PC, valable 5 minutes et une seule fois. Sans interface web, le premier PC reçoit tous les droits :
+def pair(rights=(), start=False):
+    """Lien d'ajout d'un PC, valable 5 minutes et une seule fois ; `start` ouvre d'abord l'administration. Sans interface web, le premier PC reçoit tous les droits :
     rien d'autre ne permettrait de régler le serveur."""
-    if not info()["running"]:
-        raise ApiError(desk.error or _("Active d'abord l'administration depuis un PC"), 409)
     if not web.on() and not devices.admins():
         rights = devices.RIGHTS
     rights = devices.clean_rights(rights, True)
     if not any(r in devices.DESK_RIGHTS for r in rights):
         raise ApiError(_("Choisis au moins un droit pour ce PC"))
+    if start and not info()["running"]:
+        configure(True)
+    if not info()["running"]:
+        raise ApiError(desk.error or _("Active d'abord l'administration depuis un PC"), 409)
     return {**_link("desk", devices.open_pairing(True, rights)), "rights": rights}
 
 
@@ -296,7 +298,19 @@ def needed(method, path):
 def set_rights(device_id, rights):
     if not web.on() and devices.admins() == [device_id] and "settings" not in (rights or ()):
         raise ApiError(_("C'est le seul PC qui peut régler ce serveur : donne d'abord ce droit à un autre"), 409)
+    if devices.gains(device_id, rights) and not devices.enabled(True):
+        configure(True)
     devices.set_rights(device_id, rights)
+
+
+def gate_session(data, ip):
+    """Session ouverte par la passerelle : un PC qui a l'administration apprend par où elle passe, sans nouveau lien."""
+    out = devices.open_session(data, ip)
+    if out.get("session") and devices.enabled(True) and desk.on():
+        found = devices.offer(str(data.get("id")), str(data.get("nonce")), fingerprint(), addresses_seen())
+        if found:
+            out["admin"] = found
+    return out
 
 
 def session(data, ip, pc=True):

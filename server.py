@@ -550,7 +550,7 @@ class MobileHandler(Handler):
         return MAX_BODY
 
     def open_session(self, data, ip):
-        return devices.open_session(data, ip)
+        return desk.gate_session(data, ip)
 
     def _dispatch(self, method, path):
         self.access = self.caller()

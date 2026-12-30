@@ -20,7 +20,7 @@ def r_desk_put(req, m):
 def r_desk_pair(req, m):
     d = req.json()
     confirm(req, d)  # ce lien donne la main sur le serveur : une session laissée ouverte ne suffit pas
-    return desk.pair(d.get("rights"))
+    return desk.pair(d.get("rights"), d.get("start") is True)
 
 
 @route("PUT", r"/api/desk/web")

@@ -401,8 +401,8 @@ que les deux côtés montrent le même code. Le premier PC reçoit tous les droi
   Sur un serveur loué sans VPN, il n'écoute que le serveur lui-même : l'installeur donne la commande SSH à lancer sur ton PC.
 - La commande `blinkercode`, sur le serveur, marche sans ton PC : `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. C'est aussi la sortie de secours si tu perds le PC.
-- Une installation avec interface web peut faire les deux, sur le même port : **Mon compte › Appareils › Ordinateurs**, désactivé par
-  défaut.
+- Une installation avec interface web peut faire les deux, sur le même port : **Mon compte › Appareils › Ajouter ›
+  Un PC**. Un PC déjà relié reçoit ces droits par son icône de bouclier, sans nouveau lien.
 
 ### Première connexion
 
@@ -562,7 +562,7 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
    - **Sur ce serveur** : un service systemd de ton utilisateur, sans Docker. BlinkerCode affiche la cible à donner à ton
      reverse proxy, avec un exemple pour Caddy et pour Nginx. N'expose jamais le port 8787.
 3. L'état sous l'adresse dit si elle mène bien à BlinkerCode. Active l'accès si ce n'est pas déjà fait.
-4. Dans **Mon compte › Appareils**, **Ajouter un téléphone** et scanne le QR code. Sur Android 17 et suivants, accepte l'accès
+4. Dans **Mon compte › Appareils**, **Ajouter › Un téléphone** et scanne le QR code. Sur Android 17 et suivants, accepte l'accès
    aux **appareils à proximité** : sans lui, Android bloque les serveurs du réseau local.
 
 Le QR code contient l'adresse du serveur : si tu changes celle de la passerelle, relie de nouveau tes téléphones. La connexion

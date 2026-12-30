@@ -218,6 +218,10 @@ def main():
                 for bad in ({"hosts": ["8.8.8.8"]}, {"hosts": ["a b;c"]}):
                     c.call("PUT", "/api/desk", {**me, "enabled": True, **bad}, expect=400)
                 assert not direct(w.dport)
+                c.call("POST", "/api/desk/pair", {**me, "rights": ["files"], "start": True}, expect=400)
+                assert not direct(w.dport), "ouverte par une demande refusée"
+                assert c.call("POST", "/api/desk/pair", {**me, "rights": ALL, "start": True})["link"] and direct(w.dport)
+                c.call("DELETE", "/api/devices/pair")
                 assert c.call("PUT", "/api/desk", {**me, "enabled": True, "hosts": ["127.0.0.1"]})["running"] and direct(w.dport)
                 for f in ("desk", "desk/cle.pem", "desk/certificat.pem", "ctl.sock"):
                     assert (w.tmp / "data" / f).stat().st_mode & 0o077 == 0, f
@@ -248,6 +252,7 @@ def main():
                 assert pc.call("GET", "/api/me")["user"] is not None and pc.call("GET", "/api/projects")[0]["slug"] == slug
                 pc.call("PUT", P + "/file?path=a.txt", {"content": "depuis le PC"})
                 assert pc.call("GET", P + "/file?path=a.txt")["text"] == "depuis le PC"
+                assert pc.call("GET", P + "/file?full=1&path=a.txt")["version"] and any(x["path"] == "a.txt" for x in pc.call("GET", P + "/tree?full=1&path="))  # de quoi modifier, comme sur le web
                 for m, p in (("POST", "/api/term"), ("GET", "/api/terminals"), ("POST", P + "/run"), ("GET", "/api/settings"), ("PUT", "/api/settings"),
                              ("GET", "/api/devices"), ("PUT", f"/api/devices/{pc.id}/rights"), ("POST", "/api/desk/pair"), ("PUT", "/api/desk/web"), ("POST", "/api/backup"),
                              ("POST", "/api/2fa/setup"), ("GET", "/api/deploy/apps/x/envs"), ("GET", "/api/setup"), ("GET", "/api/route-inconnue"), ("GET", P + "/site")):
@@ -362,6 +367,46 @@ def main():
                 out.call("GET", "/api/projects", expect=401)
                 assert pc.login()["gateway"] == base
             check("téléphone et passerelle : aucun passage vers l'administration", two_doors)
+
+            def promoted():
+                """PC relié comme un téléphone, puis promu : la passerelle lui dit où se trouve l'administration, preuve à l'appui."""
+                base = f"http://127.0.0.1:{w.gport}"
+                x = Pc(t, "Portable")
+                x.http = lambda *a, **k: Phone.http(x, *a, **k)                                   # par la passerelle, en clair
+                x.open = lambda: None
+                x.base = base
+                link = c.call("POST", "/api/devices/pair", {})["link"]
+                s = base64.b32decode(urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)["s"][0])
+                x.root = x.mac(s, "helmshell-key", x.pub).digest()
+                x.post("/m/pair", {"pub": x.pub, "name": x.name, "model": "Windows 11", "mac": x.mac(s, "helmshell-pair", x.pub, x.name, "Windows 11").hexdigest()})
+                c.call("POST", f"/api/devices/{x.id}/approve", {"rights": ALL})
+                mine = lambda: next(d for d in c.call("GET", "/api/devices")["devices"] if d["id"] == x.id)
+                assert mine()["kind"] == "pc" and not mine()["desk"] and mine()["rights"] == ["files", "preview"], mine()
+                assert "admin" not in Phone.login(x)
+                R = f"/api/devices/{x.id}/rights"
+                c.call("PUT", R, {"rights": ALL}, expect=403)                                    # sans mot de passe : rien
+                assert not mine()["desk"]
+                old = dict(sid=x.sid, key=x.key)
+                c.call("PUT", R, {**me, "rights": ALL})
+                assert mine()["desk"] and mine()["rights"] == ALL
+                x.call("GET", "/api/projects", expect=401)                                       # session rouverte : il l'apprend aussitôt
+                nonce = x.post("/m/challenge", {})["nonce"]
+                sig = base64.b64encode(x.sign(f"helmshell-session\n{x.id}\n{nonce}")).decode()
+                r = x.post("/m/session", {"id": x.id, "nonce": nonce, "sig": sig})
+                a = r["admin"]
+                assert a["fp"] == pc.fp and a["desk"] == [f"https://127.0.0.1:{w.dport}"], a
+                assert a["mac"] == x.mac(x.root, "desk-offer", nonce, a["fp"], *a["desk"]).hexdigest(), "preuve fausse"
+                x.sid, x.key = r["session"], x.mac(x.root, "session", nonce).digest()
+                x.call("GET", "/api/settings", expect=404)                                       # par la passerelle : toujours un téléphone
+                y = Pc(t, "Portable")
+                y.port, y.fp, y.pem, y.id, y.root = pc.port, a["fp"], x.pem, x.id, x.root
+                y.login()
+                assert y.call("GET", "/api/settings") and old["sid"] != x.sid
+                c.call("PUT", R, {"rights": ["files"]})
+                assert "admin" not in Phone.login(x)
+                y.login(expect=403)
+                c.call("DELETE", f"/api/devices/{x.id}")
+            check("PC déjà relié : administration donnée avec le mot de passe, sans nouveau lien", promoted)
 
             def direct_phone():
                 """Sans passerelle : le téléphone entre par le même port, avec ses droits de téléphone et rien d'autre."""

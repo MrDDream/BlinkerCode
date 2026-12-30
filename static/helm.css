@@ -653,7 +653,14 @@ dialog.zoom { width: fit-content; min-width: min(420px, calc(100vw - 32px)); max
 .tktab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; & :is(th, td) { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); } & :is(th, td):first-child { text-align: left; } }
 
 /* Appareils reliés */
-.dev-row { flex-wrap: wrap; padding-inline: 0; } .dev-r { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dev-list { list-style: none; margin: 0; padding: 0; }
+.dev-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 16px; min-height: 64px; padding: 8px 0; & + & { border-top: 1px solid var(--line); } & .dev-n { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; } }
+.dev-ic, .dev-r { color: var(--m-on-surface-variant); display: flex; }
+.dev-r { gap: 10px; & > span { display: flex; } }
+.dev-do { display: flex; & [data-act="dev-revoke"]:hover { color: var(--err); } }
+.dev-code { font-size: 28px; letter-spacing: 4px; }
+@media (max-width: 700px) { .dev-row { grid-template-columns: auto minmax(0, 1fr) auto; & .dev-r { grid-column: 2; grid-row: 2; } & .dev-do { grid-column: 3; grid-row: 1 / 3; } } }
+.rights .check > svg { flex: none; color: var(--m-on-surface-variant); }
 .rights .check { padding-inline: 0; }
 
 /* Accueil sur mesure, conversations épinglées, messages enregistrés */

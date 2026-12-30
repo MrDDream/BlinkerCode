@@ -1,11 +1,12 @@
-// Appareils reliés : ordinateurs et téléphones à part, chacun avec ses droits. Page « Mon compte › Appareils ».
+// Appareils reliés : une seule liste, chacun avec l'icône de sa sorte et ses droits. Page « Mon compte › Appareils ».
 import { t } from '../i18n.js';
 import { esc } from '../load.js';
 import { $, $$, ago, api, ask, confirmBox, enc, fail, ic, toast } from './core.js';
-import { copyText, drawQr } from './menus.js';
+import { copyText, drawQr, menu } from './menus.js';
 import { confirmFields, formDialog } from './dialogs.js';
 
 const PHONE = ['files', 'preview'];
+export const RIGHT_ICON = { files: 'file', preview: 'eye', edit: 'code', deploy: 'upload', terminal: 'term', settings: 'sliders' };
 // Fonction : textes traduits à l'affichage
 export const RIGHTS = () => ({
   files: [t('Lire les fichiers'), t('Parcourir et lire les fichiers des projets. Les fichiers de secrets (.env, clés) restent fermés.')],
@@ -15,22 +16,24 @@ export const RIGHTS = () => ({
   terminal: [t('Terminal'), t('Lancer n’importe quelle commande sur le serveur.')],
   settings: [t('Réglages du serveur'), t('Tout régler : mot de passe, double authentification, comptes, mises à jour et droits des appareils.')],
 });
-const boxes = (keys, on) => `<div class="stack rights" style="gap:0">${keys.map((k) => { const [l, h] = RIGHTS()[k]; return `<label class="check"><span><b>${l}</b><small>${h}</small></span><input type="checkbox" role="switch" class="switch" name="r-${k}" ${on.includes(k) ? 'checked' : ''}></label>`; }).join('')}</div>`;
+const boxes = (keys, on) => `<div class="stack rights" style="gap:0">${keys.map((k) => { const [l, h] = RIGHTS()[k]; return `<label class="check">${ic(RIGHT_ICON[k], 20, 2)}<span><b>${l}</b><small>${h}</small></span><input type="checkbox" role="switch" class="switch" name="r-${k}" ${on.includes(k) ? 'checked' : ''}></label>`; }).join('')}</div>`;
 const chosen = (box) => $$('[name^="r-"]', box).filter((x) => x.checked).map((x) => x.name.slice(2));
 
-/* Dessine les deux cartes dans `box` ; `totp` : la double authentification est-elle active ? Renvoie { acts, load } */
-export function mountDevices(box, totp) {
-  let dev = null, desk = null, pairing = null; // pairing : { link, desk }
+/* Dessine la liste dans `box` ; `totp` : la double authentification est-elle active ? `toMobile` ouvre les réglages de l'accès mobile. Renvoie { acts, load } */
+export function mountDevices(box, totp, toMobile) {
+  let dev = null, desk = null, me = '', pairing = null; // pairing : { link, desk } ; me : l'appareil où l'on est, si c'en est un
   const pass = (f) => ({ password: f.password.value, code: f.code?.value });
-  const code = (d) => `<span class="mono" style="font-size:28px;letter-spacing:4px">${esc(d.code.slice(0, 3))} ${esc(d.code.slice(3))}</span>`;
-  const waiting = (d) => `<div class="notice warn stack" style="gap:10px" data-wait="${esc(d.id)}"><b>${t('{name} demande l’accès', { name: esc(d.name) })}</b>
+  const code = (d) => `<span class="mono dev-code">${esc(d.code.slice(0, 3))} ${esc(d.code.slice(3))}</span>`;
+  const kindIcon = (kind) => ic(kind === 'pc' ? 'monitor' : 'phone', 24, 1.8);
+  const waiting = (d) => `<div class="notice warn stack" style="gap:10px" data-wait="${esc(d.id)}"><b class="row" style="gap:8px">${kindIcon(d.kind)}${t('{name} demande l’accès', { name: esc(d.name) })}</b>
     <span>${d.kind === 'pc' ? t('{model}, depuis {ip}. Compare ce code avec celui affiché sur le PC :', { model: esc(d.model || 'PC'), ip: esc(d.ip) }) : t('{model}, depuis {ip}. Compare ce code avec celui affiché sur le téléphone :', { model: esc(d.model || 'Android'), ip: esc(d.ip) })}</span>
     ${code(d)}${d.desk ? `<span class="small">${t('Droits demandés : {rights}', { rights: d.rights.map((r) => RIGHTS()[r][0]).join(', ') })}</span>` : boxes(PHONE, [])}
     <div class="row" style="gap:8px"><button type="button" class="btn" data-act="dev-refuse" data-id="${esc(d.id)}">${t('Refuser')}</button><button type="button" class="btn primary" data-act="dev-ok" data-id="${esc(d.id)}">${t('Le code est identique : valider')}</button></div></div>`;
-  const row = (d) => `<div class="list-row dev-row"><span class="lead" aria-hidden="true">${ic(d.kind === 'pc' ? 'monitor' : 'phone', 20, 2)}</span><div class="two" style="flex:1 1 220px"><span>${esc(d.name)}</span><span class="sub">${esc(d.model || (d.kind === 'pc' ? 'PC' : 'Android'))} · ${d.seen ? t('vu {when} depuis {ip}', { when: ago(d.seen), ip: esc(d.ip) }) : t('jamais connecté')}</span>
-      <span class="dev-r">${d.rights.length ? d.rights.map((r) => `<span class="pill sm">${RIGHTS()[r][0]}</span>`).join('') : `<span class="small muted">${t('Aucun droit en plus')}</span>`}</span></div>
-    <div class="row nowrap" style="gap:8px"><button type="button" class="btn sm" data-act="dev-rights" data-id="${esc(d.id)}">${t('Droits')}</button><button type="button" class="btn sm ghost" data-act="dev-name" data-id="${esc(d.id)}" data-name="${esc(d.name)}">${t('Renommer')}</button><button type="button" class="btn sm danger" data-act="dev-revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">${t('Révoquer')}</button></div></div>`;
-  const list = (kind, empty) => { const mine = dev.devices.filter((d) => d.kind === kind && d.status === 'active'); return mine.map(row).join('') || (dev.devices.some((d) => d.kind === kind) || pairing?.desk === (kind === 'pc') ? '' : `<div class="empty">${empty}</div>`); };
+  const tool = (d, act, icon, label) => `<button type="button" class="btn icon" data-act="${act}" data-id="${esc(d.id)}" data-name="${esc(d.name)}" aria-label="${esc(`${label} · ${d.name}`)}" title="${label}">${ic(icon, 20, 2)}</button>`;
+  const row = (d) => `<li class="dev-row" data-kind="${d.kind}"><span class="dev-ic" role="img" aria-label="${d.kind === 'pc' ? t('Ordinateur') : t('Téléphone')}">${kindIcon(d.kind)}</span>
+    <span class="two"><span class="dev-n"><span class="ellipsis">${esc(d.name)}</span>${d.id === me ? `<span class="pill sm">${t('Ce PC')}</span>` : ''}</span><span class="sub">${esc(d.model || (d.kind === 'pc' ? 'PC' : 'Android'))} · ${d.seen ? t('vu {when} depuis {ip}', { when: ago(d.seen), ip: esc(d.ip) }) : t('jamais connecté')}</span></span>
+    <span class="dev-r" role="img" aria-label="${d.rights.length ? t('Droits : {rights}', { rights: d.rights.map((r) => RIGHTS()[r][0]).join(', ') }) : t('Aucun droit en plus')}">${d.rights.map((r) => `<span title="${RIGHTS()[r][0]}">${ic(RIGHT_ICON[r], 16, 2)}</span>`).join('')}</span>
+    <span class="dev-do">${tool(d, 'dev-rights', 'shield', t('Droits'))}${tool(d, 'dev-name', 'edit', t('Renommer'))}${tool(d, 'dev-revoke', 'trash', t('Retirer'))}</span></li>`;
   const cancel = `<button type="button" class="btn ghost" data-act="dev-cancel">${t('Annuler')}</button>`;
   const pcLink = () => `<div class="notice stack" style="gap:10px"><b>${t('Colle ce lien dans BlinkerCode, sur ton PC')}</b><span class="small">${t('Il est valable 5 minutes et ne sert qu’une fois. Ne l’envoie à personne : il donne la main sur ton serveur.')}</span>
     <div class="pathbox">${esc(`${pairing.link.slice(0, 60)}…`)}</div><div class="row" style="gap:8px"><button type="button" class="btn primary" data-act="dev-copy">${ic('copy', 18, 2)}${t('Copier le lien')}</button>${cancel}</div></div>`;
@@ -41,55 +44,59 @@ export function mountDevices(box, totp) {
   const draw = () => {
     if (!box.isConnected || !dev || !desk) return;
     if (pairing && !dev.pairing) pairing = null;
-    const ask2 = (kind) => dev.devices.filter((d) => d.kind === kind && d.status === 'pending').map(waiting).join('');
-    box.innerHTML = `<section class="card form-section" data-kind="pc"><div class="card-head"><h2>${t('Ordinateurs')}</h2>${desk.enabled && !pairing ? `<button type="button" class="btn primary" data-act="desk-pair">${ic('plus', 18, 2)}${t('Ajouter un PC')}</button>` : ''}</div>
-        <p class="hint">${t('L’application pour Windows. Un PC ajouté ici peut faire plus qu’un téléphone, selon les droits que tu lui donnes, par ton réseau local ou ton VPN. Rien n’est ouvert sur Internet.')}</p>
+    const list = dev.devices.filter((d) => d.status === 'active').sort((a, b) => (b.kind === 'pc') - (a.kind === 'pc') || a.name.localeCompare(b.name));
+    box.innerHTML = `<section class="card form-section"><div class="card-head"><h2>${t('Appareils')}</h2><span class="row nowrap" style="gap:4px">${desk.enabled ? `<button type="button" class="btn icon" data-act="desk-more" aria-haspopup="menu" aria-label="${t('Administration depuis un PC')}" title="${t('Administration depuis un PC')}">${ic('sliders', 20, 2)}</button>` : ''}${pairing ? '' : `<button type="button" class="btn primary" data-act="dev-add" aria-haspopup="menu">${ic('plus', 18, 2)}${t('Ajouter')}</button>`}</span></div>
         ${desk.error ? `<div class="notice warn">${esc(desk.error)}</div>` : ''}
-        ${ask2('pc')}${pairing?.desk ? pcLink() : ''}${list('pc', t('Aucun PC relié.'))}
-        <div class="row">${desk.enabled ? `<span class="small muted grow">${t('Administration ouverte, chiffrée.')}</span><button type="button" class="btn sm" data-act="desk-set">${t('Régler')}</button><button type="button" class="btn sm danger" data-act="desk-off">${t('Désactiver')}</button>`
-    : `<span class="small muted grow">${t('Administration depuis un PC désactivée.')}</span><button type="button" class="btn primary" data-act="desk-set">${t('Activer')}</button>`}</div></section>
-      <section class="card form-section" data-kind="phone"><div class="card-head"><h2>${t('Téléphones')}</h2>${dev.enabled && !pairing ? `<button type="button" class="btn primary" data-act="dev-pair">${ic('plus', 18, 2)}${t('Ajouter un téléphone')}</button>` : ''}</div>
-        ${dev.enabled ? '' : `<div class="notice row" style="justify-content:space-between"><span>${t('L’accès mobile est désactivé sur ce serveur.')}</span><a class="btn" href="#/parametres" data-act="to-mobile">${t('Ouvrir les paramètres')}</a></div>`}
-        ${ask2('phone')}${pairing && !pairing.desk ? phoneLink() : ''}${list('phone', t('Aucun téléphone. Ajoute le tien avec un QR code.'))}</section>`;
+        ${dev.devices.filter((d) => d.status === 'pending').map(waiting).join('')}${pairing ? (pairing.desk ? pcLink() : phoneLink()) : ''}
+        ${list.length ? `<ul class="dev-list">${list.map(row).join('')}</ul>` : pairing || dev.devices.length ? '' : `<div class="empty">${t('Aucun appareil relié. Ajoute ton PC ou ton téléphone.')}</div>`}</section>`;
     if (pairing && !pairing.desk) drawQr($('#dev-qr', box), pairing.link);
   };
   const same = (a, b) => a && JSON.stringify({ ...a, pairing: !!a.pairing }) === JSON.stringify({ ...b, pairing: !!b.pairing });
   const load = async () => {
     try {
-      const [n, k] = await Promise.all([api('GET', '/api/devices'), api('GET', '/api/desk')]);
+      const [n, k, here] = await Promise.all([api('GET', '/api/devices'), api('GET', '/api/desk'), me ? { id: me } : api('GET', '/api/device').catch(() => ({ id: '' }))]);
       if (same(dev, n) && JSON.stringify(k) === JSON.stringify(desk)) return;
-      dev = n; desk = k; draw();
+      dev = n; desk = k; me = here.id; draw();
     } catch (_) { /* prochain passage */ }
   };
   const act = async (method, path, body) => { try { dev = await api(method, path, body); draw(); } catch (e) { fail(e); } };
   const one = (id) => dev.devices.find((d) => d.id === id);
-  return { load, acts: {
-    'dev-pair': async () => { try { pairing = { ...await api('POST', '/api/devices/pair', {}), desk: false }; dev = await api('GET', '/api/devices'); draw(); } catch (e) { fail(e); } },
-    'desk-pair': () => formDialog(`<h2>${t('Ajouter un PC')}</h2><p class="hint">${t('Choisis ce que ce PC pourra faire. Tu pourras le changer ensuite.')}</p>${boxes(Object.keys(RIGHTS()), Object.keys(RIGHTS()))}${confirmFields(totp())}`, async (f) => {
-      const r = await api('POST', '/api/desk/pair', { rights: chosen(f), ...pass(f) });
-      pairing = { link: r.link, desk: true }; dev = await api('GET', '/api/devices'); draw();
-    }, t('Créer le lien')),
-    'desk-set': () => formDialog(`<h2>${t('Administration depuis un PC')}</h2><p class="hint">${t('Une entrée chiffrée, sur le même port que cette page : rien de plus à ouvrir. Elle répond seulement à ton réseau local et à ton VPN.')}</p>
+  const addPc = () => formDialog(`<h2 class="row" style="gap:10px">${kindIcon('pc')}${t('Ajouter un PC')}</h2><p class="hint">${t('L’application pour Windows, par ton réseau local ou ton VPN. Choisis ce que ce PC pourra faire ; tu pourras le changer ensuite.')}</p>${boxes(Object.keys(RIGHTS()), Object.keys(RIGHTS()))}${confirmFields(totp())}`, async (f) => {
+    const r = await api('POST', '/api/desk/pair', { rights: chosen(f), start: true, ...pass(f) });
+    pairing = { link: r.link, desk: true };
+    [dev, desk] = await Promise.all([api('GET', '/api/devices'), api('GET', '/api/desk')]);
+    draw();
+  }, t('Créer le lien'));
+  const addPhone = async () => {
+    if (!dev.enabled) { if (await confirmBox(t('Activer d’abord l’accès mobile'), t('L’accès mobile est désactivé sur ce serveur.'), t('Ouvrir les paramètres'))) toMobile(); return; }
+    try { pairing = { ...await api('POST', '/api/devices/pair', {}), desk: false }; dev = await api('GET', '/api/devices'); draw(); } catch (e) { fail(e); }
+  };
+  const deskSet = () => formDialog(`<h2>${t('Administration depuis un PC')}</h2><p class="hint">${t('Une entrée chiffrée, sur le même port que cette page : rien de plus à ouvrir. Elle répond seulement à ton réseau local et à ton VPN.')}</p>
       <label class="field"><span>${t('Adresses du serveur (facultatif)')}</span><input name="hosts" class="mono" value="${esc(desk.hosts.join(', '))}" placeholder="192.168.1.10"><span class="hint">${t('Vide : trouvées toutes seules.')}</span></label>${confirmFields(totp())}`, async (f) => {
-      desk = await api('PUT', '/api/desk', { enabled: true, hosts: f.hosts.value.split(/[\s,]+/).filter(Boolean), ...pass(f) }); draw(); toast(t('Enregistré'));
-    }, desk.enabled ? t('Enregistrer') : t('Activer')),
-    'desk-off': () => formDialog(`<h2>${t('Désactiver l’administration depuis un PC ?')}</h2><p class="hint">${t('Les PC reliés gardent leur place dans la liste, mais n’administrent plus le serveur.')}</p>${confirmFields(totp())}`, async (f) => {
-      desk = await api('PUT', '/api/desk', { enabled: false, ...pass(f) }); draw();
-    }, t('Désactiver')),
+    desk = await api('PUT', '/api/desk', { enabled: true, hosts: f.hosts.value.split(/[\s,]+/).filter(Boolean), ...pass(f) }); draw(); toast(t('Enregistré'));
+  });
+  const deskOff = () => formDialog(`<h2>${t('Désactiver l’administration depuis un PC ?')}</h2><p class="hint">${t('Les PC reliés gardent leur place dans la liste, mais n’administrent plus le serveur.')}</p>${confirmFields(totp())}`, async (f) => {
+    desk = await api('PUT', '/api/desk', { enabled: false, ...pass(f) }); draw();
+  }, t('Désactiver'));
+  return { load, acts: {
+    'dev-add': (el) => menu(el, [{ label: t('Un PC'), icon: 'monitor', run: addPc }, { label: t('Un téléphone'), icon: 'phone', run: addPhone }]),
+    'desk-more': (el) => menu(el, [{ label: t('Adresses du serveur…'), icon: 'globe', run: deskSet }, { label: t('Désactiver l’administration depuis un PC…'), icon: 'x', danger: true, run: deskOff }]),
     'dev-cancel': async () => { pairing = null; try { await api('DELETE', '/api/devices/pair'); } catch (_) { /* expiré */ } draw(); },
     'dev-copy': () => copyText(pairing.link),
     'dev-ok': (el) => act('POST', `/api/devices/${enc(el.dataset.id)}/approve`, { rights: chosen(el.closest('[data-wait]')) }),
     'dev-refuse': (el) => act('POST', `/api/devices/${enc(el.dataset.id)}/refuse`, {}),
     'dev-rights': (el) => {
-      const d = one(el.dataset.id), keys = d.desk ? Object.keys(RIGHTS()) : PHONE;
-      const f = formDialog(`<h2>${t('Droits de {name}', { name: esc(d.name) })}</h2>${boxes(keys, d.rights)}
-        ${d.kind === 'pc' && !d.desk ? `<p class="hint">${t('Ce PC est relié comme un téléphone. Pour lui donner plus de droits, ajoute-le de nouveau avec « Ajouter un PC ».')}</p>` : ''}<div class="stack" data-pass>${confirmFields(totp())}</div>`, async (x) => {
-        dev = await api('PUT', `/api/devices/${enc(d.id)}/rights`, { rights: chosen(x), ...pass(x) }); draw(); toast(t('Enregistré'));
+      const d = one(el.dataset.id), pc = d.kind === 'pc';
+      const f = formDialog(`<h2 class="row" style="gap:10px">${kindIcon(d.kind)}${t('Droits de {name}', { name: esc(d.name) })}</h2>${pc ? `<p class="hint">${t('Les quatre derniers servent par ton réseau local ou ton VPN. Ailleurs, ce PC garde les droits d’un téléphone.')}</p>` : ''}${boxes(pc ? Object.keys(RIGHTS()) : PHONE, d.rights)}<div class="stack" data-pass>${confirmFields(totp())}</div>`, async (x) => {
+        const rights = chosen(x), more = pc && rights.some((r) => !PHONE.includes(r) && !d.rights.includes(r));
+        dev = await api('PUT', `/api/devices/${enc(d.id)}/rights`, { rights, ...pass(x) });
+        desk = await api('GET', '/api/desk');
+        draw(); toast(more ? t('Enregistré. {name} reçoit ses droits tout seul, en moins d’une minute.', { name: d.name }) : t('Enregistré'));
       }, t('Enregistrer'));
       const need = () => { const more = chosen(f).some((r) => !PHONE.includes(r) && !d.rights.includes(r)), p = $('[data-pass]', f); p.hidden = !more; $$('input', p).forEach((i) => { i.disabled = !more; }); };
       f.addEventListener('change', need); need();
     },
     'dev-name': async (el) => { const name = await ask({ title: t('Renommer l’appareil'), label: t('Nom'), value: el.dataset.name }); if (name) act('PATCH', `/api/devices/${enc(el.dataset.id)}`, { name }); },
-    'dev-revoke': async (el) => { if (await confirmBox(t('Révoquer {name} ?', { name: el.dataset.name }), t('L’appareil perd l’accès tout de suite. Il faudra l’ajouter à nouveau pour s’en servir.'), t('Révoquer'))) act('DELETE', `/api/devices/${enc(el.dataset.id)}`); },
+    'dev-revoke': async (el) => { if (await confirmBox(t('Retirer {name} ?', { name: el.dataset.name }), t('L’appareil perd l’accès tout de suite. Il faudra l’ajouter à nouveau pour s’en servir.'), t('Retirer'))) act('DELETE', `/api/devices/${enc(el.dataset.id)}`); },
   } };
 }

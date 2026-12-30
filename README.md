@@ -399,7 +399,8 @@ sides show the same code. The first PC gets every right, since nothing else coul
   server without a VPN, it listens to the server alone: the installer shows the SSH command to run on your PC.
 - The `blinkercode` command on the server works without your PC: `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. It is also the way back in if you lose the PC.
-- An installation with a web interface can do both, on the same port: **My account › Devices › Computers**, off by default.
+- An installation with a web interface can do both, on the same port: **My account › Devices › Add › A PC**. A PC that is
+  already connected gets these rights from its shield icon, without a new link.
 
 ### First login
 
@@ -553,7 +554,7 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
    - **On this server**: a systemd service of your user, without Docker. BlinkerCode shows the target for your reverse proxy,
      with an example for Caddy and one for Nginx. Never expose port 8787.
 3. The status under the address tells whether it really leads to BlinkerCode. Turn access on if it is not on yet.
-4. In **My account › Devices**, **Add a phone** and scan the QR code. On Android 17 and later, allow access to **nearby
+4. In **My account › Devices**, **Add › A phone** and scan the QR code. On Android 17 and later, allow access to **nearby
    devices**: without it, Android blocks servers on the local network.
 
 The QR code holds the server's address: if you change the gateway's, link your phones again. The direct connection needs version
