@@ -7,7 +7,9 @@ _S = r"/api/projects/[A-Za-z0-9][A-Za-z0-9._-]*"
 PUBLIC = {("POST", "/m/pair"), ("POST", "/m/challenge"), ("POST", "/m/session")}  # avant toute session
 _API = [
     ("GET", r"/api/(?:projects|agents|events|alerts|delegations|search|app)"),
-    ("GET", r"/api/me(?:/avatar)?"),  # nom et photo, en lecture
+    # Pseudo et photo seulement : mot de passe, double authentification et appareils restent fermés
+    ("(?:GET|PUT)", r"/api/me(?:/avatar)?"),
+    ("DELETE", r"/api/me/avatar"),
     ("POST", r"/api/projects"),  # ce qu'un téléphone peut y demander est limité par projects.from_phone
     ("GET", r"/api/claude/history"),
     ("GET", r"/api/app/apk"),

@@ -225,10 +225,15 @@ def main():
                 for m, p in (("GET", "icon/candidates"), ("PUT", "icon"), ("POST", "icon"), ("DELETE", "icon")):  # logo : en lecture seulement
                     ph.call(m, f"/api/projects/{slug}/{p}", expect=404)
                 assert ph.http("GET", f"/m/api/projects/{slug}/icon", expect=401)
-                assert set(ph.call("GET", "/api/me")) == {"user", "avatar"}        # nom et photo : rien d'autre du compte, et en lecture
+                assert set(ph.call("GET", "/api/me")) == {"user", "avatar"}        # pseudo et photo : rien d'autre du compte
                 ph.call("GET", "/api/me/avatar", expect=404)
-                for m in ("PUT", "DELETE"):
-                    ph.call(m, "/api/me/avatar", expect=404)
+                before = c.call("GET", "/api/settings")
+                assert ph.call("PUT", "/api/me", {"display_name": "  Alex\n Martin ", "projects_root": "/", "new_password": "pirate-pirate"})["user"] == "Alex Martin"
+                assert c.call("GET", "/api/settings") == {**before, "display_name": "Alex Martin"}
+                ph.http("PUT", "/m/api/me", b'{"display_name": "x"}', expect=401)
+                ph.call("PUT", "/api/me", {"display_name": before["display_name"]})
+                assert ph.call("DELETE", "/api/me/avatar") == {"avatar": 0}
+                ph.call("DELETE", "/api/me", expect=404)
             check("requêtes signées : rejeu, chemin, corps et date falsifiés", signed)
 
             def files():

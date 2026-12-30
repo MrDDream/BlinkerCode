@@ -8,11 +8,25 @@ from .auth import COOKIE, OLD_COOKIE, begin_attempt, confirm, end_attempt, end_s
 from .routing import route
 
 
+def clean_name(name):
+    """Pseudo affiché : une ligne, 40 caractères."""
+    return " ".join("".join(c if c.isprintable() else " " for c in name).split())[:40]
+
+
 @route("GET", r"/api/me")
 def r_me(req, m):
     if from_phone():  # l'application a sa propre langue ; elle montre seulement qui l'utilise
         return {"user": config.get("display_name") or system_user(), "avatar": _avatar_version()}
     return {"ok": True, "language": config.get("language") or "en", "setup": config.get("setup") == "todo"}
+
+
+@route("PUT", r"/api/me")
+def r_me_put(req, m):
+    """Pseudo seul : ce qu'un appareil associé peut changer du compte, avec la photo."""
+    d = req.json()
+    if "display_name" in d:
+        config.update(display_name=clean_name(str(d["display_name"])))
+    return {"user": config.get("display_name") or system_user(), "avatar": _avatar_version()}
 
 
 # Profil : pseudo (réglage display_name) et photo, une seule image dans le dossier de configuration

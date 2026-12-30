@@ -6,7 +6,7 @@ from pathlib import Path
 from .. import access, agents, claude, config, delegate, deployer, forges, notify, oidc, totp, usage
 from ..i18n import _
 from ..util import ApiError, log_activity
-from .account import _avatar_version, system_user
+from .account import _avatar_version, clean_name, system_user
 from .auth import begin_attempt, end_attempt, make_token, revoke_sessions
 from .routing import route
 
@@ -129,7 +129,7 @@ def r_settings_put(req, m):
     if "language" in vals and vals["language"] not in config.LANGUAGES:
         raise ApiError(_("Langue inconnue"))
     if "display_name" in vals:
-        vals["display_name"] = " ".join("".join(c if c.isprintable() else " " for c in vals["display_name"]).split())[:40]
+        vals["display_name"] = clean_name(vals["display_name"])
     if "agents_delegate" in d:
         vals["agents_delegate"] = bool(d["agents_delegate"])
     if "update_check" in d:
