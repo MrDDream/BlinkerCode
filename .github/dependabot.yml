@@ -19,6 +19,15 @@ updates:
     groups:
       android:
         patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      desktop:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
     schedule:

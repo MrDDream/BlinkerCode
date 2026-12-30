@@ -18,6 +18,10 @@ its own license; the license texts of the libraries are in `static/vendor/<packa
 
 [OkHttp](https://square.github.io/okhttp/) and [Okio](https://square.github.io/okio/) (Square), [AndroidX, Jetpack Compose and Material 3](https://developer.android.com/jetpack) (Google), the [Kotlin](https://kotlinlang.org) standard library, coroutines and serialization (JetBrains), [AndroidSVG](https://bigbadaboom.github.io/androidsvg/) (Paul LeBeau): all Apache 2.0. Versions: `android/gradle/libs.versions.toml`.
 
+## Windows app (in the installer)
+
+[Tauri](https://tauri.app) and [Tokio](https://tokio.rs) (MIT or Apache 2.0), [rustls](https://github.com/rustls/rustls) and the other Rust libraries listed, with their full license texts, in [`desktop/ui/licences.txt`](desktop/ui/licences.txt) (also in the app: **Settings › About**). Versions: `desktop/Cargo.lock`.
+
 ## Appearance style icons (`static/icons.js`, via `tools/fetch_icons.py`)
 
 | Family | Version | License |

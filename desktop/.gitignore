@@ -1,0 +1,7 @@
+/target/
+/dist/
+/out/
+*.exe
+node_modules/
+app/gen/
+__pycache__/

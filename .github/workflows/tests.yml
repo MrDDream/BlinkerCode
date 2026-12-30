@@ -102,3 +102,22 @@ jobs:
       - name: Build, tests and lint
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --console=plain :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Interface, licenses and version
+        working-directory: desktop
+        run: |
+          python3 tools/assemble.py
+          python3 tools/licences.py --verifie
+          grep -qx "version = \"$(cat ../VERSION)\"" Cargo.toml
+
+      - name: Core tests
+        working-directory: desktop
+        run: cargo test --locked -p blinkercode-core

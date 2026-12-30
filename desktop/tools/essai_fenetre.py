@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""La vraie fenêtre (version Linux) sur un écran virtuel, dans le conteneur : association au clavier, liste, instance unique.
+
+    python3 tools/essai_fenetre.py <dossier des captures>      # après : tools/dk cargo build -p blinkercode-desktop --features custom-protocol"""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from isole import DESKTOP, TALKS, isolated, wait_port  # noqa: E402
+from smoke import free_port  # noqa: E402
+
+GLOBE = (325, 133)  # onglet « Aperçu du site » du panneau, depuis le coin haut droit
+
+out = Path(sys.argv[1]).resolve()
+out.mkdir(parents=True, exist_ok=True)
+bad = 0
+
+
+def expect(ok, what):
+    global bad
+    bad += not ok
+    print(("  ok   " if ok else "  ÉCHEC ") + what, flush=True)
+
+
+with isolated(fake=TALKS) as s:
+    s.web.call("POST", "/api/projects", {"name": "Atlas", "git": True})
+    (s.tmp / "passwd").write_text("root:x:0:0::/root:/bin/sh\nessai:x:1000:1000::/tmp/h:/bin/sh\n")  # dbus veut connaître l'utilisateur
+    name = f"bc-fenetre-{s.gport}"
+    subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--network", "host", "--memory", "2g", "-v", f"{DESKTOP}:/work:ro", "-v", f"{out}:/out", "-v", f"{s.tmp / 'passwd'}:/etc/passwd:ro", "-u", "1000:1000",
+                    "-e", "HOME=/tmp/h", "-e", "DISPLAY=:77", "-e", "LIBGL_ALWAYS_SOFTWARE=1", "-e", "WEBKIT_DISABLE_COMPOSITING_MODE=1", "blinkercode-desktop-build", "sh", "-c",
+                    "mkdir -p /tmp/h; Xvfb :77 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; openbox & dbus-run-session /work/target/debug/BlinkerCode >/out/fenetre.log 2>&1; exec sleep 120"],
+                   check=True, stdout=subprocess.DEVNULL)
+
+    def x(cmd):
+        return subprocess.run(["docker", "exec", name, "sh", "-c", cmd], capture_output=True, text=True).stdout.strip()
+    try:
+        for _ in range(40):
+            if x("xdotool search --onlyvisible --name '^BlinkerCode$'"):
+                break
+            time.sleep(0.5)
+        else:
+            sys.exit("la fenêtre ne s'ouvre pas : " + (out / "fenetre.log").read_text()[-1500:])
+        time.sleep(2)
+        x("import -window root /out/f1.png")
+        win = x("xdotool search --onlyvisible --name '^BlinkerCode$' | tail -1")
+        x(f"xdotool windowactivate --sync {win}; xdotool type --delay 8 '{s.link()}'; sleep 1; import -window root /out/f2.png; xdotool key Return")
+        for _ in range(40):
+            if s.devices():
+                break
+            time.sleep(0.25)
+        expect(bool(s.devices()), "lien collé, demande reçue par BlinkerCode")
+        time.sleep(1)
+        x("import -window root /out/f3.png")
+        s.web.call("POST", f"/api/devices/{s.devices()[0]['id']}/approve", {})
+        time.sleep(4)
+        x("import -window root /out/f4.png")
+        expect(s.devices()[0]["status"] == "active" and s.devices()[0]["seen"] > 0, "validée, session ouverte")
+        # Première demande au clavier : la zone de saisie a déjà le curseur
+        x("xdotool type --delay 15 'Bonjour de la fenetre'; sleep 0.3; xdotool key Return")
+        logs = s.tmp / "home/.claude/projects"
+        for _ in range(60):
+            said = "".join(f.read_text() for f in logs.rglob("*.jsonl"))
+            if "Reçu : Bonjour de la fenetre" in said:
+                break
+            time.sleep(0.25)
+        expect(said.count('"content":"Bonjour de la fenetre"') == 1 and "Reçu : Bonjour de la fenetre" in said, "message tapé dans la fenêtre, reçu une fois par l'IA")
+        time.sleep(3)
+        x("import -window root /out/f4b.png")
+        # Aperçu d'un site dans le panneau : l'autre protocole de la fenêtre, sous sa propre adresse
+        s.rights("files", "preview")
+        port, folder = free_port(), s.tmp / "projets/atlas"
+        (folder / "index.html").write_text("""<!doctype html><title>Site</title><h1>Bonjour</h1><script>
+let store = 'non', up = 'non'; try { localStorage.a = 1; store = localStorage.a; } catch (e) {} try { up = parent.document.title; } catch (e) {}
+fetch('/vu-' + store + '-' + up);</script>""")
+        with open(s.tmp / "site.log", "w") as log:
+            site = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"], cwd=folder, stdout=log, stderr=log)
+        wait_port(port)
+        left, top, wide, _h = map(int, x(f"xdotool getwindowgeometry --shell {win} | grep -E '^(X|Y|WIDTH|HEIGHT)=' | cut -d= -f2").split())
+        x("xdotool key ctrl+j; sleep 1.5; import -window root /out/f4c.png")
+        x(f"xdotool mousemove {left + wide - GLOBE[0]} {top + GLOBE[1]} click 1; sleep 4; import -window root /out/f4d.png")
+        seen = (s.tmp / "site.log").read_text()
+        site.terminate()
+        site.wait()
+        expect("/vu-1-non" in seen, "aperçu dans la fenêtre : affiché, mémoire à lui, sans accès à l'application")
+        # Boutons dessinés par l'interface, déplacement à la souris
+        def geo():
+            return x(f"xdotool getwindowgeometry --shell {win} | grep -E '^(X|Y|WIDTH|HEIGHT)=' | cut -d= -f2").split()
+
+        def at(right, y=16):
+            left, top, wide, _h = map(int, geo())
+            return f"xdotool mousemove {left + wide - right} {top + y}"
+        first = geo()
+        x(at(69) + " click 1")
+        time.sleep(1)
+        grown = geo()
+        x("import -window root /out/f5.png; " + at(69) + " click 1")
+        time.sleep(1)
+        expect(int(grown[2]) == 1400 and geo()[2:] == first[2:], f"agrandir puis restaurer {first} {grown} {geo()}")
+        was = geo()
+        x(at(500) + " mousedown 1; for i in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- -8 6; sleep 0.05; done; xdotool mouseup 1")
+        time.sleep(0.5)
+        expect(geo()[:2] != was[:2] and geo()[2:] == was[2:], f"déplacée à la souris {was} {geo()}")
+        # Un second lancement se termine tout seul et ramène la première fenêtre
+        x(at(115) + " click 1")
+        time.sleep(0.8)
+        hidden = x("xdotool search --onlyvisible --name '^BlinkerCode$'") == ""
+        env = "export $(tr '\\0' '\\n' < /proc/$(pgrep -x BlinkerCode | head -1)/environ | grep DBUS_SESSION)"
+        code = x(f"{env}; timeout 10 /work/target/debug/BlinkerCode >/dev/null 2>&1; echo $?")
+        time.sleep(1)
+        expect(hidden and code == "0" and x("xdotool search --onlyvisible --name '^BlinkerCode$'") != "", f"une seule instance, fenêtre ramenée devant (code {code}, réduite {hidden})")
+        # Fermer : l'application reste, le raccourci clavier ouvre la petite fenêtre
+        log, small, pid = (out / "fenetre.log"), "xdotool search --onlyvisible --name 'nouvelle demande|new request'", x("pgrep -x BlinkerCode")
+        big = "xdotool search --onlyvisible --name '^BlinkerCode$'"
+        x(at(23) + " click 1")
+        time.sleep(1)
+        expect(x(big) == "" and x("pgrep -x BlinkerCode") == pid != "", "fermer : fenêtre cachée, application toujours là")
+        expect("still running" in log.read_text() or "reste ouvert" in log.read_text(), "la première fois, elle le dit")
+        x("xdotool key ctrl+alt+b; sleep 5; import -window root /out/f6.png")
+        expect(x(small) != "", "Ctrl Alt B : petite fenêtre")
+        x("xdotool type --delay 15 'Depuis le raccourci'; sleep 0.3; xdotool key Return")
+        for _ in range(60):
+            said = "".join(f.read_text() for f in logs.rglob("*.jsonl"))
+            if "Depuis le raccourci" in said:
+                break
+            time.sleep(0.25)
+        time.sleep(0.5)
+        left_ = x(small)
+        x("import -window root /out/f6b.png")
+        expect("Depuis le raccourci" in said and left_ == "", f"demande envoyée {'Depuis le raccourci' in said}, petite fenêtre partie {left_ == ''}")
+        time.sleep(2)
+        x("xdotool key ctrl+alt+b; sleep 1.5")
+        again = x(small)
+        x("xdotool key Escape; sleep 0.8")
+        expect(again != "" and x(small) == "", "rouverte puis fermée par Échap")
+        # Une question arrive, fenêtre cachée : notification et point sur l'icône
+        s.web.call("POST", "/api/projects/atlas/chat/send", {"text": "lance la commande", "files": [], "key": "k9"})
+        for _ in range(60):
+            text = log.read_text()
+            if ("attend ta r" in text or "waiting for your answer" in text) and "demandes en attente : 1" in text:
+                break
+            time.sleep(0.25)
+        else:
+            text = ""
+        expect(text != "", "question annoncée, icône marquée")
+        # Relancée par Windows à l'ouverture de la session : rien à l'écran, tout de même joignable
+        x(f"kill {pid}; sleep 1")
+        subprocess.run(["docker", "exec", "-d", name, "sh", "-c", "exec dbus-run-session /work/target/debug/BlinkerCode --hidden >/out/fenetre2.log 2>&1"], check=True)
+        time.sleep(6)
+        expect(x("pgrep -x BlinkerCode") != "" and x(big) == "", "démarrage discret : aucune fenêtre")
+        x("xdotool key ctrl+alt+b; sleep 5; import -window root /out/f7.png")
+        expect(x(small) != "", "et le raccourci répond")
+    finally:
+        subprocess.run(["docker", "stop", "-t", "2", name], stdout=subprocess.DEVNULL)
+print((out / "fenetre.log").read_text()[-1500:])
+sys.exit(bool(bad))
