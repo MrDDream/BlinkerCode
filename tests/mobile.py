@@ -225,6 +225,10 @@ def main():
                 for m, p in (("GET", "icon/candidates"), ("PUT", "icon"), ("POST", "icon"), ("DELETE", "icon")):  # logo : en lecture seulement
                     ph.call(m, f"/api/projects/{slug}/{p}", expect=404)
                 assert ph.http("GET", f"/m/api/projects/{slug}/icon", expect=401)
+                assert set(ph.call("GET", "/api/me")) == {"user", "avatar"}        # nom et photo : rien d'autre du compte, et en lecture
+                ph.call("GET", "/api/me/avatar", expect=404)
+                for m in ("PUT", "DELETE"):
+                    ph.call(m, "/api/me/avatar", expect=404)
             check("requêtes signées : rejeu, chemin, corps et date falsifiés", signed)
 
             def files():
