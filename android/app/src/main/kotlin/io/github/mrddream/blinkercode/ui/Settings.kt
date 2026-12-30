@@ -50,6 +50,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 
 /** Bloc arrondi qui rassemble des lignes. */
@@ -122,18 +123,40 @@ private fun AlertsGroup(vm: AppViewModel) {
     }
 }
 
+/** Pseudo et photo : les mêmes sur le web, le PC et le téléphone. */
+@Composable
+private fun AccountGroup(vm: AppViewModel, me: Me) {
+    var rename by rememberSaveable { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) vm.saveAvatar(it) }
+    Group(stringResource(R.string.profile)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Avatar(vm, me, 60.dp)
+            Column(Modifier.weight(1f)) {
+                Text(me.user, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.profile_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Divide(); Line(R.drawable.ic_edit, stringResource(R.string.change_name)) { rename = true }
+        Divide(); Line(R.drawable.ic_image, stringResource(R.string.choose_photo)) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        if (me.avatar != 0L) { Divide(); Line(R.drawable.ic_trash, stringResource(R.string.remove_photo)) { vm.dropAvatar() } }
+    }
+    if (rename) RenameDialog(me.user, { rename = false }, stringResource(R.string.display_name), stringResource(R.string.name_hint), 60) { vm.saveName(it) }
+}
+
 @Composable
 fun BackButton(onClick: () -> Unit) = Round(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), stringResource(R.string.back), onClick)
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) = Screen(vm, stringResource(R.string.settings), null, lead = { BackButton { vm.tab = Tab.Chat } }) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.loadMe() } // changés sur le web ou le PC entre-temps
     var confirm by remember { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf("") }
     val auto = stringResource(R.string.auto)
     val themes = listOf("" to auto, "light" to stringResource(R.string.theme_light), "dark" to stringResource(R.string.theme_dark))
     val languages = listOf("" to auto, "fr" to "Français", "en" to "English")
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 20.dp), Arrangement.spacedBy(22.dp)) {
+        vm.me?.let { AccountGroup(vm, it) }
         Group(stringResource(R.string.agents)) {
             Line(R.drawable.ic_skill, stringResource(R.string.skills)) { vm.tab = Tab.Skills }; Divide()
             Line(R.drawable.ic_calendar, stringResource(R.string.schedules)) { vm.tab = Tab.Schedules }; Divide()

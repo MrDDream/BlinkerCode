@@ -82,20 +82,25 @@ fun UsageScreen(vm: AppViewModel, onMenu: (() -> Unit)?) = Screen(vm, stringReso
     WhileVisible("usage") { while (true) { vm.loadUsage(); delay(60_000) } }
     Offline(vm.offline)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("limits") { Part(stringResource(R.string.limits)) }
         items(vm.agents, { it.id }) { a ->
             val u = vm.usages[a.id]
             Panel {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AgentLogo(a.id, 26.dp)
-                    Text(agentName(a.id), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    NamedLogo(a.id, 28.dp)
+                    Spacer(Modifier.weight(1f))
                     if (!u?.plan.isNullOrEmpty()) Text(u.plan.replaceFirstChar(Char::uppercase), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                 }
                 Limits(u)
                 if (u != null && u.updated > 0) Text(stringResource(R.string.updated, ago(u.updated)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item("tokens") { TokenHistory(vm) }
     }
 }
+
+@Composable
+internal fun Part(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 /** Bouton de l'en-tête : quota de l'agent en anneau. */
 @Composable

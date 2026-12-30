@@ -583,7 +583,7 @@ pair the phone again. BlinkerCode never replaces an APK signed with your own key
   is pushed or deployed.
 - **Site preview**: a project's development server shown inside BlinkerCode, with no open port. The page is isolated: it can't
   reach your session or BlinkerCode. Some sites that depend on their own address may not display properly.
-- **Usage history**: Claude and Codex tokens per day or week, project and model.
+- **Usage history**: Claude and Codex tokens per day or week, project and model, in the Android app too.
 - **Your way**: pinned conversations, saved messages, message search (Ctrl K), customizable home.
 
 ### Delegating to another AI

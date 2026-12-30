@@ -25,6 +25,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -94,6 +95,7 @@ import io.github.mrddream.blinkercode.modelEffort
 import io.github.mrddream.blinkercode.modelId
 import io.github.mrddream.blinkercode.offers
 import io.github.mrddream.blinkercode.data.FREE
+import io.github.mrddream.blinkercode.data.Me
 import io.github.mrddream.blinkercode.data.Mode
 
 fun agentName(id: String) = when (id) {
@@ -313,16 +315,16 @@ fun Field(
 
 /** Nouveau nom d'une conversation ; vide, elle reprend son nom automatique. */
 @Composable
-fun RenameDialog(name: String, onClose: () -> Unit, onRename: (String) -> Unit) {
+fun RenameDialog(name: String, onClose: () -> Unit, title: String = stringResource(R.string.rename_chat), hint: String = stringResource(R.string.rename_hint), max: Int = 120, onRename: (String) -> Unit) {
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
     val focus = remember { FocusRequester() }
     val done = { onClose(); if (text.text.trim() != name) onRename(text.text.trim()) }
     AlertDialog(onClose, confirmButton = { TextButton(done) { Text(stringResource(R.string.rename)) } },
         dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
-        title = { Text(stringResource(R.string.rename_chat)) },
+        title = { Text(title) },
         text = {
-            OutlinedTextField(text, { if (it.text.length <= 120) text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = FieldShape, colors = fieldColors(),
-                supportingText = { Text(stringResource(R.string.rename_hint)) },
+            OutlinedTextField(text, { if (it.text.length <= max) text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = FieldShape, colors = fieldColors(),
+                supportingText = { Text(hint) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { done() })
             LaunchedEffect(Unit) { focus.requestFocus() }
         })
@@ -360,6 +362,10 @@ fun AgentLogo(id: String, size: Dp) {
     Icon(painterResource(logo), null, Modifier.size(size), if (id == "claude" || id == "antigravity") Color.Unspecified else MaterialTheme.colorScheme.onSurface)
 }
 
+/** Logo seul : le nom de l'IA reste dit aux lecteurs d'écran. */
+@Composable
+fun NamedLogo(id: String, size: Dp) = Box(Modifier.semantics { contentDescription = agentName(id) }) { AgentLogo(id, size) }
+
 /** Logo du projet (dossier s'il n'en a pas), avec l'agent en pastille et, au besoin, l'état de la session. */
 @Composable
 fun ProjectLogo(vm: AppViewModel, slug: String, size: Dp, agent: String? = null) {
@@ -377,6 +383,17 @@ fun ProjectLogo(vm: AppViewModel, slug: String, size: Dp, agent: String? = null)
         if (agent != null) Box(Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(size * .5f).background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape), Alignment.Center) {
             AgentLogo(agent, size * .34f)
         }
+    }
+}
+
+/** Photo du compte, ou l'initiale du pseudo. */
+@Composable
+fun Avatar(vm: AppViewModel, me: Me, size: Dp) {
+    val bmp by produceState(vm.cachedAvatar(), me.avatar) { value = vm.avatar(me.avatar) }
+    val b = bmp
+    if (b != null && me.avatar != 0L) Image(b.asImageBitmap(), null, Modifier.size(size).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).clip(CircleShape), contentScale = ContentScale.Crop)
+    else Box(Modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape).clearAndSetSemantics {}, Alignment.Center) {
+        Text(me.user.take(me.user.offsetByCodePoints(0, minOf(1, me.user.length))).uppercase(), color = MaterialTheme.colorScheme.onPrimary, fontSize = (size.value * .42f).sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -82,8 +82,9 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
                     Text(stringResource(R.string.search), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() })
+            if (vm.me == null) Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() })
         }
+        vm.me?.let { me -> Box(Modifier.padding(bottom = 10.dp)) { Entry(me.user, stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() }, vm.tab == Tab.Settings) { Avatar(vm, me, 36.dp) } } }
     }
 }
 

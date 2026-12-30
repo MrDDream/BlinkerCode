@@ -350,6 +350,19 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
         }
     }
 
+    // --- Compte et jetons
+
+    suspend fun me(): Me = kept("me", "m/api/me")
+    fun lastMe(): Me? = last("me")
+    suspend fun saveName(name: String): Me = json.decodeFromString(String(bytes("m/api/me", "PUT", buildJsonObject { put("display_name", name) }.toString().toByteArray())))
+    suspend fun avatar(): ByteArray = bytes("m/api/me/avatar")
+    suspend fun saveAvatar(image: ByteArray) { bytes("m/api/me/avatar", "PUT", image, binary = true) }
+    suspend fun dropAvatar() { bytes("m/api/me/avatar", "DELETE") }
+    /** Un an ou un trimestre par semaine, sinon par jour : autant de barres qu'un téléphone peut en montrer. */
+    suspend fun tokens(days: Int): Tokens =
+        kept("tokens-$days", "m/api/usage/history", mapOf("days" to "$days", "per" to if (days > 30) "week" else "day", "tz" to java.util.TimeZone.getDefault().id))
+    fun lastTokens(days: Int): Tokens? = last("tokens-$days")
+
     // --- Partagé avec le web
 
     suspend fun personal(): Personal = get("m/api/personal")

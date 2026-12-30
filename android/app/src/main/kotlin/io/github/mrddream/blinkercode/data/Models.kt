@@ -169,6 +169,40 @@ data class Conversation(
 @Serializable
 data class Found(val found: List<Conversation> = emptyList(), val partial: Boolean = false)
 
+/** Pseudo et photo du compte. `avatar` : version de la photo, 0 s'il n'y en a pas. */
+@Serializable
+data class Me(val user: String = "", val avatar: Long = 0)
+
+/** Jetons d'une période : [envoyés, écrits en cache, relus du cache, écrits par l'IA] par agent. */
+@Serializable
+data class Tokens(
+    val scanning: Boolean = false, val total: Map<String, List<Long>> = emptyMap(), val series: List<TokenDay> = emptyList(),
+    val projects: List<TokenRow> = emptyList(), val models: List<TokenRow> = emptyList(),
+) {
+    /** Agents qui ont compté sur la période, toujours dans le même ordre : leur couleur ne change pas. */
+    val agents get() = listOf("claude", "codex").filter { it in total }
+}
+
+@Serializable
+data class TokenDay(val day: String = "", val agents: Map<String, List<Long>> = emptyMap())
+
+@Serializable
+data class TokenRow(val slug: String = "", val name: String = "", val agent: String = "", val model: String = "", val tokens: List<Long> = emptyList())
+
+/** Relire le cache coûte dix fois moins et gonfle les totaux : compté à part, comme sur le web. */
+fun fresh(v: List<Long>?): Long = if (v == null || v.size < 4) 0 else v[0] + v[1] + v[3]
+
+/** Lignes réunies par `key`, de la plus grosse à la plus petite ; celles sans jeton neuf ne sont pas montrées. */
+fun List<TokenRow>.grouped(key: (TokenRow) -> String): List<Pair<TokenRow, Long>> =
+    groupBy(key).values.map { l -> l.first() to l.sumOf { fresh(it.tokens) } }.filter { it.second > 0 }.sortedByDescending { it.second }
+
+/** Haut d'un graphique : le premier chiffre rond au-dessus de la plus haute barre. */
+fun roundTop(max: Long): Long {
+    var p = 1L
+    while (p * 10 <= max) p *= 10
+    return listOf(p, p * 2, p * 5 / 2, p * 5, p * 10).firstOrNull { it >= max && it > 0 } ?: 1
+}
+
 /** Version de l'application proposée par le serveur ; vide : aucune. */
 @Serializable
 data class AppInfo(val version: String = "", val size: Long = 0, val sha256: String = "")

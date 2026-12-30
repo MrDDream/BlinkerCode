@@ -16,6 +16,11 @@ import io.github.mrddream.blinkercode.data.Plan
 import io.github.mrddream.blinkercode.data.isPrivateHost
 import io.github.mrddream.blinkercode.data.parseServer
 import io.github.mrddream.blinkercode.data.Limit
+import io.github.mrddream.blinkercode.data.TokenRow
+import io.github.mrddream.blinkercode.data.Tokens
+import io.github.mrddream.blinkercode.data.fresh
+import io.github.mrddream.blinkercode.data.grouped
+import io.github.mrddream.blinkercode.data.roundTop
 import io.github.mrddream.blinkercode.data.Usage
 import io.github.mrddream.blinkercode.ui.Block
 import io.github.mrddream.blinkercode.ui.inline
@@ -253,5 +258,14 @@ class LogicTest {
         assertEquals(94.0, u.limits[0].now(999.0).used, 0.0)
         assertNull(u.limits[0].now(1001.0).resets_at)
         assertEquals(7.0, Limit(used = 7.0).now().used, 0.0)
+    }
+
+    @Test fun tokenHistory() {
+        assertEquals(6L, fresh(listOf(1, 2, 1_000, 3))) // relire le cache ne compte pas
+        assertEquals(0L, fresh(null)); assertEquals(0L, fresh(listOf(1, 2)))
+        val rows = listOf(TokenRow("a", "A", "claude", "", listOf(1, 0, 9, 0)), TokenRow("b", "B", "codex", "", listOf(5, 0, 0, 0)), TokenRow("a", "A", "codex", "", listOf(0, 0, 0, 7)), TokenRow("c", "C", "claude", "", listOf(0, 0, 50, 0)))
+        assertEquals(listOf("a" to 8L, "b" to 5L), rows.grouped { it.slug }.map { it.first.slug to it.second })
+        assertEquals(listOf(1L, 1L, 2L, 10L, 10L, 20L, 25L, 5_000L), listOf(0L, 1L, 2L, 7L, 10L, 11L, 21L, 3_001L).map(::roundTop))
+        assertEquals(listOf("claude", "codex"), Tokens(total = mapOf("codex" to listOf(1L), "claude" to listOf(1L))).agents)
     }
 }

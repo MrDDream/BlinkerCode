@@ -592,7 +592,7 @@ remplace jamais un APK signé avec ta propre clé.
   changements, puis tu les gardes ou les abandonnes. Rien n'est envoyé ni déployé.
 - **Aperçu du site** : le serveur de développement d'un projet affiché dans BlinkerCode, sans ouvrir de port. La page est isolée :
   elle n'a accès ni à ta session ni à BlinkerCode. Certains sites qui dépendent de leur propre adresse peuvent mal s'afficher.
-- **Historique d'utilisation** : jetons de Claude et Codex par jour ou par semaine, projet et modèle.
+- **Historique d'utilisation** : jetons de Claude et Codex par jour ou par semaine, projet et modèle, aussi dans l'application Android.
 - **À ta main** : conversations épinglées, messages enregistrés, recherche dans les messages (Ctrl K), accueil sur mesure.
 
 ### Déléguer à une autre IA

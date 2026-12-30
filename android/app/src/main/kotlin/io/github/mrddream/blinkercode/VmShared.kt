@@ -5,6 +5,9 @@ package io.github.mrddream.blinkercode
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.ChatTarget
 import android.graphics.Bitmap
+import android.net.Uri
+import io.github.mrddream.blinkercode.data.ApiException
+import io.github.mrddream.blinkercode.data.Tokens
 import io.github.mrddream.blinkercode.data.DigestSettings
 import io.github.mrddream.blinkercode.data.Digests
 import io.github.mrddream.blinkercode.data.Fetch
@@ -58,6 +61,38 @@ fun AppViewModel.chooseTextSize(v: Float) { textSize = v; prefs.textSize = v }
 
 /** Recherche dans le texte des messages, sur le serveur. Null : pas de réponse. */
 suspend fun AppViewModel.search(q: String): Found? = try { api.search(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { revoked(e); null }
+
+// --- Compte et jetons
+
+suspend fun AppViewModel.loadMe() {
+    try { me = api.me() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is ApiException && e.status == 404) me = null }
+}
+fun AppViewModel.saveName(name: String) = action { me = api.saveName(name.trim()) }
+fun AppViewModel.saveAvatar(uri: Uri) = action {
+    val image = LocalFiles.square(getApplication(), uri)
+    if (image == null) message = text(R.string.photo_bad) else { api.saveAvatar(image); me = api.me() }
+}
+fun AppViewModel.dropAvatar() = action { api.dropAvatar(); me = api.me() }
+fun AppViewModel.cachedAvatar(): Bitmap? = me?.let { images.get("me:${it.avatar}") }
+suspend fun AppViewModel.avatar(version: Long): Bitmap? = if (version == 0L) null else images.get("me:$version") ?: try {
+    val raw = api.avatar()
+    withContext(Dispatchers.Default) { LocalFiles.decode(raw, 256) }?.also { images.put("me:$version", it) }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+/** Null : pas de réponse. `missing` : ce serveur ne donne pas encore l'historique. */
+suspend fun AppViewModel.tokens(days: Int, missing: () -> Unit): Tokens? = try {
+    api.tokens(days)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    if (e is ApiException && e.status == 404) missing() else revoked(e)
+    null
+}
+suspend fun AppViewModel.lastTokens(days: Int): Tokens? = withContext(Dispatchers.IO) { api.lastTokens(days) }
 
 // --- Retour en arrière
 

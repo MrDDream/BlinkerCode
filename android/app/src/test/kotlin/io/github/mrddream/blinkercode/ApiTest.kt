@@ -184,4 +184,20 @@ class ApiTest {
         answer = { MockResponse().setBody("""{"git":true,"points":[{"id":"1","text":"x","agent":"claude","back":null,"at":1.5}]}""") }
         assertFalse(api.points(ChatTarget("a", "claude")).points[0].back)
     }
+
+    @Test fun accountAndTokens() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"user":"Alex","avatar":12}""") }
+        assertEquals(12L, api.saveName("Alex").avatar)
+        assertEquals("PUT", calls.last().method); assertEquals("""{"display_name":"Alex"}""", calls.last().body.readUtf8())
+        val image = byteArrayOf(1, 2, 3)
+        api.saveAvatar(image)
+        val sent = calls.last().body.readByteArray()
+        assertArrayEquals(image, sent); assertSigned(calls.last(), sent)
+        answer = { MockResponse().setBody("""{"scanning":false,"days":90,"per":"week","total":{"claude":[1,2,3,4]},"series":[{"day":"2026-12-28","agents":{"claude":[1,2,3,4]}}],"projects":[{"slug":"","name":"","agent":"claude","tokens":[1,2,3,4]}],"models":[]}""") }
+        assertEquals(listOf("claude"), api.tokens(90).agents)
+        assertEquals("week", calls.last().requestUrl!!.queryParameter("per"))
+        api.tokens(30)
+        assertEquals("day", calls.last().requestUrl!!.queryParameter("per"))
+    }
 }

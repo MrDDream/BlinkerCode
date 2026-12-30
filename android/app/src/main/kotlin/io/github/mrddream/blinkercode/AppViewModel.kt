@@ -16,6 +16,7 @@ import io.github.mrddream.blinkercode.data.Agent
 import io.github.mrddream.blinkercode.data.AgentsInfo
 import io.github.mrddream.blinkercode.data.Api
 import io.github.mrddream.blinkercode.data.ApiException
+import io.github.mrddream.blinkercode.data.Me
 import io.github.mrddream.blinkercode.data.AppInfo
 import io.github.mrddream.blinkercode.data.Cache
 import io.github.mrddream.blinkercode.data.ChatTarget
@@ -105,6 +106,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var usages by mutableStateOf<Map<String, Usage>>(emptyMap())
         internal set
+    var me by mutableStateOf<Me?>(null) // pseudo et photo ; null : serveur trop ancien pour les donner
+        internal set
     var skills by mutableStateOf<List<Skill>?>(null)
         internal set
     var schedules by mutableStateOf<List<Schedule>?>(null)
@@ -157,6 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (agents.isEmpty() && a != null) show(a)
             if (projects == null && p != null) projects = p.sortedBy { it.name.lowercase() }
             if (recent == null) recent = r
+            if (me == null) me = withContext(Dispatchers.IO) { api.lastMe() }
             usages = u + usages
         }
         // Fichiers d'un envoi précédent : plus utiles après un jour
@@ -212,7 +216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Alerts.sync(getApplication())
         Alerts.clear(getApplication())
         cache.clear()
-        chats.evictAll(); usages = emptyMap(); skills = null; schedules = null; model = ""
+        chats.evictAll(); usages = emptyMap(); me = null; skills = null; schedules = null; model = ""
         sessions = emptyList(); recent = null; projects = null; agents = emptyList(); delegations = emptyList(); hidden = emptySet(); archived = emptySet()
         chat = null; past = null; link = null; locked = false; lockOn = false; agent = ""; mode = ""; draft = ""
         files.clear(); downloads.clear(); images.evictAll(); logos.evictAll(); noLogo.clear()
@@ -388,6 +392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 launch { show(a.await()); loadUsage() }
                 launch { recent = r.await(); quietly { syncShared() } }
                 launch { checkUpdate() }
+                launch { loadMe() }
                 projects = p.await().sortedBy { it.name.lowercase() }
                 (place as? Place.New)?.let { n -> if (n.slug != FREE && projects?.none { it.slug == n.slug } == true) place = Place.New(null) }
             }
