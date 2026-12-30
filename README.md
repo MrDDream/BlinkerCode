@@ -396,7 +396,8 @@ sides show the same code. The first PC gets every right, since nothing else coul
 
 - The app uses BlinkerCode's own port (8787): there is no other port to open. The connection is encrypted, with a certificate
   your server creates and the link identifies. It answers only your local network and VPN, never a public address. On a rented
-  server without a VPN, it listens to the server alone: the installer shows the SSH command to run on your PC.
+  server without a VPN, it listens to the server alone: the app then opens an SSH tunnel, with your SSH key or
+  password, after you check the server's fingerprint.
 - The `blinkercode` command on the server works without your PC: `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. It is also the way back in if you lose the PC.
 - An installation with a web interface can do both, on the same port: **My account › Devices › Add › A PC**. A PC that is

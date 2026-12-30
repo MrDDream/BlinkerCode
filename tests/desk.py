@@ -4,6 +4,7 @@
     python3 tests/desk.py        (demande tmux, git et openssl)"""
 import base64
 import hashlib
+import getpass
 import json
 import os
 import pty
@@ -612,7 +613,7 @@ def main():
             def first():
                 code, text = by(one, {"exactement ce code": "o"})
                 assert code == 0 and "Donner tous les droits" not in text, text
-                assert "ssh -N -L" in text, "tunnel non expliqué"
+                assert "l'adresse SSH à indiquer est celle-ci" in text and f"{getpass.getuser()}@" in text, "tunnel non expliqué"
                 one.login()
                 assert one.call("GET", "/api/device")["rights"] == ALL, "le premier PC doit avoir tous les droits"
                 assert one.call("GET", "/api/settings")

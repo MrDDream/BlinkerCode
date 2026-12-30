@@ -123,7 +123,7 @@
  "Ce point de retour n'existe plus": "This restore point no longer exists",
  "Ce projet n'a pas de dépôt Git": "This project has no Git repository",
  "Ce réglage te couperait l'accès (ton adresse vue : {ip}, {rule}). Ajoute ton réseau ou ton IP avant d'enregistrer.": "This setting would lock you out (your address as seen: {ip}, {rule}). Add your network or IP before saving.",
- "Ce serveur n'est joignable que par lui-même. Sur ton PC, garde d'abord ouverte cette commande :": "This server can only be reached from itself. On your PC, first keep this command running:",
+ "Ce serveur n'est joignable que par SSH. Dans l'application, l'adresse SSH à indiquer est celle-ci :": "This server can only be reached through SSH. In the app, the SSH address to enter is:",
  "Ce site n'est pas lancé depuis ce projet": "This site was not started from this project",
  "Cela n'a pas marché. Ferme cette fenêtre et réessaie.": "That did not work. Close this window and try again.",
  "Ces fichiers existent déjà dans le projet sans être validés : {files}": "These files already exist in the project and are not committed: {files}",

@@ -4,6 +4,7 @@ Elle parle au serveur qui tourne (ctl.py). Arrêté, elle écrit seulement ce qu
 import getpass
 import http.client
 import json
+import os
 import socket
 import sys
 import time
@@ -96,8 +97,11 @@ def pair(args):
     print("\n" + _("Dans BlinkerCode, sur ton PC, colle ce lien. Il marche une seule fois, pendant 5 minutes. Ne l'envoie à personne :") + "\n")
     print(p["link"] + "\n")
     if p["addresses"] == [f"https://127.0.0.1:{s['port']}"]:
-        print(_("Ce serveur n'est joignable que par lui-même. Sur ton PC, garde d'abord ouverte cette commande :"))
-        print(f"  ssh -N -L {s['port']}:127.0.0.1:{s['port']} {getpass.getuser()}@" + _("adresse-du-serveur") + "\n")
+        # Connexion SSH en cours : l'adresse et le port qui ont servi à venir ici
+        came = (os.environ.get("SSH_CONNECTION") or "").split()
+        host, port = (came[2], came[3]) if len(came) == 4 else (_("adresse-du-serveur"), "22")
+        print(_("Ce serveur n'est joignable que par SSH. Dans l'application, l'adresse SSH à indiquer est celle-ci :"))
+        print(f"  {getpass.getuser()}@" + (f"[{host}]" if ":" in host else host) + ("" if port == "22" else f":{port}") + "\n")
     print(_("J'attends ton PC…"), flush=True)
     try:
         while True:

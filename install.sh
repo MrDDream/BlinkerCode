@@ -587,7 +587,7 @@ quick_networks() {
          "Ce serveur est sur Internet. BlinkerCode en donne le contrôle complet, et sa page n'est pas chiffrée (HTTP) : ne l'ouvre pas à tout le monde."
   fi
   [ -z "$vpn" ] || args+=("$(L "Through my VPN (recommended)" "Par mon VPN (conseillé)")" "$vpn")
-  args+=("$(L "Through SSH$([ -n "$vpn" ] || echo ' (recommended)')" "Par SSH$([ -n "$vpn" ] || echo ' (conseillé)')")" "$(L "Encrypted. One command to run on your computer, shown at the end." "Chiffré. Une commande à lancer sur ton ordinateur, donnée à la fin.")")
+  args+=("$(L "Through SSH$([ -n "$vpn" ] || echo ' (recommended)')" "Par SSH$([ -n "$vpn" ] || echo ' (conseillé)')")" "$([ "$HEADLESS" = 1 ] && L "Encrypted. The app on your PC opens the connection itself." "Chiffré. L'application de ton PC ouvre elle-même la connexion." || L "Encrypted. One command to run on your computer, shown at the end." "Chiffré. Une commande à lancer sur ton ordinateur, donnée à la fin.")")
   if [ "$HEADLESS" = 0 ] && is_ipv4 "$CLIENT_IP" && ! is_private "$CLIENT_IP"; then
     args+=("$(L "Only from my current address" "Seulement depuis mon adresse actuelle")" "$(L "$CLIENT_IP. Not encrypted, and stops working if your address changes." "$CLIENT_IP. Non chiffré, et ne marche plus si ton adresse change.")")
   fi

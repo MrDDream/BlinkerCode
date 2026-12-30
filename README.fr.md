@@ -398,7 +398,8 @@ que les deux côtés montrent le même code. Le premier PC reçoit tous les droi
 
 - L'application passe par le port de BlinkerCode (8787) : aucun autre port à ouvrir. La connexion est chiffrée, avec un certificat
   créé par ton serveur et reconnu grâce au lien. Il ne répond qu'à ton réseau local et à ton VPN, jamais à une adresse publique.
-  Sur un serveur loué sans VPN, il n'écoute que le serveur lui-même : l'installeur donne la commande SSH à lancer sur ton PC.
+  Sur un serveur loué sans VPN, il n'écoute que le serveur lui-même : l'application ouvre alors un tunnel SSH, avec ta clé ou ton
+  mot de passe SSH, après t'avoir fait vérifier l'empreinte du serveur.
 - La commande `blinkercode`, sur le serveur, marche sans ton PC : `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. C'est aussi la sortie de secours si tu perds le PC.
 - Une installation avec interface web peut faire les deux, sur le même port : **Mon compte › Appareils › Ajouter ›
