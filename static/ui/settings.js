@@ -19,7 +19,7 @@ import { forgeLogo, forgeName, FORGES, hostOf } from './forges.js';
 /* ---------------------------------------------------------------- paramètres */
 // Fonctions : les libellés sont traduits à l'affichage, pas au chargement du module
 const NSVC = () => [['off', t('Aucune')], ['ntfy', 'ntfy'], ['gotify', 'Gotify'], ['discord', 'Discord']];
-const STABS = () => [['claude', t('Agents'), 'spark'], ['deploy', t('Déploiement'), 'upload'], ['git', 'Git', 'branch'], ['notif', t('Notifications'), 'bell'], ['securite', t('Sécurité'), 'shield'], ['mobile', t('Accès mobile'), 'phone'], ['sauvegarde', t('Sauvegarde'), 'archive']];
+export const STABS = () => [['claude', t('Agents'), 'spark'], ['deploy', t('Déploiement'), 'upload'], ['git', 'Git', 'branch'], ['notif', t('Notifications'), 'bell'], ['securite', t('Sécurité'), 'shield'], ['mobile', t('Accès mobile'), 'phone'], ['sauvegarde', t('Sauvegarde'), 'archive']];
 const AG_OPEN = new Set();  // volets d'IA ouverts, gardés quand la page se redessine
 let settingsTab = 'claude';
 try { settingsTab = localStorage.getItem('blinkercode.stab') || 'claude'; } catch (_) { /* défaut */ }

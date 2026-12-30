@@ -498,6 +498,15 @@ dialog.wide > .stack { max-height: calc(100vh - 96px); }
 dialog.palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; padding: 0; border-radius: calc(28px * var(--rs)); background: var(--m-s-high); }
 .pal-in { display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 20px; border-bottom: 1px solid var(--m-outline-variant); color: var(--m-on-surface-variant); }
 .pal-in input { flex: 1; background: transparent; border: 0; outline: none; color: var(--m-on-surface); font-size: 16px; }
+.pal-kinds { display: flex; gap: 6px; padding: 12px 16px 4px; overflow-x: auto; scrollbar-width: none; }
+.pal-kinds::-webkit-scrollbar { display: none; }
+.pal-kinds button { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: color-mix(in srgb, var(--m-on-surface) 6%, transparent); color: var(--m-on-surface-variant); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.pal-kinds button:hover { background: color-mix(in srgb, var(--m-on-surface) 11%, transparent); }
+.pal-kinds button[aria-pressed="true"] { background: var(--m-on-surface); color: var(--m-surface); }
+dialog.palette ul li.pal-h { min-height: 0; padding: 14px 20px 6px; font-size: 13px; font-weight: 500; color: var(--m-on-surface-variant); cursor: default; }
+@media (max-width: 600px), (pointer: coarse) { .pal-foot { display: none; } dialog.palette ul { padding-bottom: 14px; } }
+.pal-hint { flex: 0 1 auto; max-width: 38%; }
+.found { border-radius: 12px !important; outline: 2px solid var(--m-primary); outline-offset: 6px; }
 dialog.palette ul { list-style: none; margin: 0; padding: 8px 0; max-height: 50vh; overflow: auto; }
 dialog.palette ul li { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 20px; cursor: pointer; }
 dialog.palette ul li svg { color: var(--m-on-surface-variant); }
@@ -947,7 +956,7 @@ dialog .cfilter, dialog .cfiles, dialog .quote { flex: none; }
 .rc-opt input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
 .rc-opt:has(input[type=radio]:checked) { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Accueil : projets récents sur une ligne */
-.rec-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 10px; padding: 0 16px 16px; overflow-x: auto; scrollbar-width: thin; }
+.rec-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 10px; padding: 0 16px 16px; overflow-x: auto; }
 .rec-tile { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border-radius: calc(16px * var(--rs)); background: var(--m-s-high); color: var(--m-on-surface); }
 .rec-tile:hover { background: color-mix(in srgb, var(--m-on-surface) 8%, var(--m-s-high)); }
 .rec-tile .two > span:first-child { font-weight: 500; }
