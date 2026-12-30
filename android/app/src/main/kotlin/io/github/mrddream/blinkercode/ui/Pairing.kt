@@ -59,7 +59,7 @@ fun PairConfirm(vm: AppViewModel) {
     val pair = rememberLocalNetwork(vm) { vm.pair(name) }
     Page {
         Title(stringResource(R.string.pair_confirm))
-        Text(link.server.toString(), fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+        Text(link.hosts.joinToString("\n").ifEmpty { link.server.toString() }, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
         if (vm.cleartext) Text(stringResource(R.string.warn_cleartext), color = MaterialTheme.colorScheme.error)
         Field(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = stringResource(R.string.pair_name), singleLine = true)
         Button({ pair(link.server.host) }, Modifier.fillMaxWidth(), enabled = !vm.busy) { Text(stringResource(R.string.pair_do)) }

@@ -242,7 +242,7 @@ Puis `~/blinkercode/install.sh`, choix « Personnalisé » : dossier, port, rés
 | `--dir CHEMIN` | Où cloner BlinkerCode |
 | `--projects CHEMIN` | Dossier des projets |
 | `--headless` | Sans interface web : tout se règle depuis l'application de bureau (systemd) |
-| `--port N` | Port de l'interface web, ou de l'application de bureau avec `--headless` |
+| `--port N` | Port de BlinkerCode, pour l'interface web et les applications |
 | `--networks CIDR` | Réseaux autorisés à se connecter |
 | `--quick` | Installation rapide, sans le premier menu |
 | `--admin`, `--no-admin` | Donner ou non l'autorisation d'administrateur (seul effet sur une installation existante) |
@@ -396,13 +396,13 @@ systemctl --user restart blinkercode
 l'application Windows. À la fin, l'installeur demande un mot de passe, puis affiche un lien. Colle-le dans l'application et vérifie
 que les deux côtés montrent le même code. Le premier PC reçoit tous les droits : rien d'autre ne permettrait de régler le serveur.
 
-- L'application passe par un port à part (8789), chiffré, avec un certificat créé par ton serveur et reconnu grâce au lien. Il ne
-  répond qu'à ton réseau local et à ton VPN, jamais à une adresse publique. Sur un serveur loué sans VPN, il n'écoute que le
-  serveur lui-même : l'installeur donne la commande SSH à lancer sur ton PC.
+- L'application passe par le port de BlinkerCode (8787) : aucun autre port à ouvrir. La connexion est chiffrée, avec un certificat
+  créé par ton serveur et reconnu grâce au lien. Il ne répond qu'à ton réseau local et à ton VPN, jamais à une adresse publique.
+  Sur un serveur loué sans VPN, il n'écoute que le serveur lui-même : l'installeur donne la commande SSH à lancer sur ton PC.
 - La commande `blinkercode`, sur le serveur, marche sans ton PC : `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. C'est aussi la sortie de secours si tu perds le PC.
-- Une installation avec interface web peut faire les deux : **Mon compte › Appareils › Ordinateurs**, désactivé par défaut. Avec
-  Docker, décommente aussi le port 8789 dans `docker-compose.yml`.
+- Une installation avec interface web peut faire les deux, sur le même port : **Mon compte › Appareils › Ordinateurs**, désactivé par
+  défaut.
 
 ### Première connexion
 
@@ -530,22 +530,22 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
 - **Écran d'accueil** : un widget montre les sessions en cours et celles qui t'attendent ; l'icône de l'app a ses raccourcis.
 - **Partagé avec le web** : conversations épinglées et messages enregistrés.
 
-**Comment elle se connecte.** L'app ne parle jamais directement à BlinkerCode : elle passe par une petite passerelle.
-Tu choisis comment le téléphone la joint :
+**Comment elle se connecte.** Par ton réseau local ou ton VPN, l'app va directement à BlinkerCode, en chiffré, par le port déjà
+utilisé. Depuis Internet, elle passe par une petite passerelle, seule chose exposée :
 
 ```
-Réseau local ou VPN    téléphone ── Wi-Fi ou VPN ──────> passerelle mobile ──> BlinkerCode    rien n'est ouvert sur Internet
+Réseau local ou VPN    téléphone ── Wi-Fi ou VPN ──────> BlinkerCode, port 8787           rien à installer, aucun port de plus
 De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle mobile ──> BlinkerCode    seule la passerelle est exposée
 ```
 
 | Choix | Ce qu'il faut | À savoir |
 | --- | --- | --- |
-| **VPN** (Tailscale, NetBird, WireGuard…) | Le VPN sur le serveur et sur le téléphone | Chiffré, chez toi comme ailleurs. **Conseillé.** |
-| **Réseau local** | Le téléphone sur le même réseau, une adresse fixe pour le serveur | Seulement chez toi, en HTTP non chiffré : à réserver à un réseau de confiance |
+| **VPN** (Tailscale, NetBird, WireGuard…) | Le VPN sur le serveur et sur le téléphone | Marche chez toi comme ailleurs. **Conseillé.** |
+| **Réseau local** | Le téléphone sur le même réseau | Seulement chez toi. Le téléphone essaie l'adresse locale et celle du VPN |
 | **Internet** | Un nom de domaine et un proxy HTTPS | Fonctionne sans VPN |
 
 
-- La passerelle relaie une courte liste de routes et répond 404 à tout le reste. Elle ne détient aucun secret.
+- Un téléphone atteint une courte liste de routes et rien d'autre, avec ou sans passerelle. La passerelle ne détient aucun secret.
   Un appareil associé peut changer ton pseudo et ta photo, jamais ton mot de passe, la double authentification ou les appareils.
 - Chaque téléphone crée sa propre clé, qui ne peut pas en sortir. **Tu valides chaque appareil dans BlinkerCode**, en
   comparant un code à 6 chiffres, et tu peux le révoquer à tout moment. Chaque requête est signée : un proxy sur le trajet
@@ -555,10 +555,8 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
 
 1. Télécharge `BlinkerCode-Android-v<version>.apk` depuis la [dernière version](https://github.com/MrDDream/BlinkerCode/releases/latest)
    sur ton téléphone et ouvre-le. Android demande une fois si ton navigateur peut installer des apps.
-2. Dans **Paramètres › Accès mobile**, choisis **Réseau local ou VPN** ou **De partout, sans VPN**, puis **Installer la
-   passerelle**. En local ou par VPN, BlinkerCode propose les adresses du serveur : il n'y a ni domaine ni proxy à régler. La
-   passerelle n'écoute que sur l'adresse choisie et refuse toute adresse publique. Si un pare-feu est actif, la commande
-   pour l'ouvrir est affichée. Par Internet, choisis aussi où l'installer :
+2. Dans **Paramètres › Accès mobile**, choisis **Réseau local ou VPN**, puis **Activer l'accès mobile** : il n'y a rien à installer
+   ni à saisir. Ou choisis **De partout, sans VPN**, puis où va la passerelle :
    - **Coolify** ou **Dokploy**, s'ils sont reliés à BlinkerCode sur la même machine : le service, le domaine et le certificat
      HTTPS sont créés pour toi. Le domaine doit déjà pointer vers ton serveur.
    - **Sur ce serveur** : un service systemd de ton utilisateur, sans Docker. BlinkerCode affiche la cible à donner à ton
@@ -567,7 +565,9 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
 4. Dans **Mon compte › Appareils**, **Ajouter un téléphone** et scanne le QR code. Sur Android 17 et suivants, accepte l'accès
    aux **appareils à proximité** : sans lui, Android bloque les serveurs du réseau local.
 
-Le QR code contient l'adresse de la passerelle : si tu en changes, relie de nouveau tes téléphones.
+Le QR code contient l'adresse du serveur : si tu changes celle de la passerelle, relie de nouveau tes téléphones. La connexion
+directe demande la version 0.4.7 de l'app. Une passerelle locale installée par une version précédente marche toujours, sur son
+propre port (8788) : retire-la dans **Paramètres › Accès mobile** pour passer à la connexion directe.
 
 La passerelle suit les mises à jour de BlinkerCode. Avec Docker Compose, tu peux aussi la lancer à la main :
 `docker compose --profile mobile -f deploy/docker-compose.yml --env-file deploy/.env up -d`.
@@ -709,7 +709,7 @@ Toutes facultatives. systemd : `~/.config/blinkercode/blinkercode.env` ; contene
 | --- | --- |
 | `BLINKERCODE_HOST`, `BLINKERCODE_PORT` | Adresse et port d'écoute (`0.0.0.0`, `8787`) |
 | `BLINKERCODE_HEADLESS=1` | Premier démarrage sans interface web |
-| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | Port et adresse d'écoute de l'application de bureau (`8789`, même adresse que le web) |
+| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | Port et adresse d'écoute à part pour la connexion directe des applications (par défaut, ceux de BlinkerCode) |
 | `BLINKERCODE_LANGUAGE` | Langue initiale de l'interface : `en` ou `fr` |
 | `BLINKERCODE_PASSWORD` | Mot de passe fixe (sinon généré, modifiable dans les Paramètres) |
 | `BLINKERCODE_ALLOWED_NETWORKS` | Réseaux autorisés tant que l'accès réseau n'est pas réglé dans les Paramètres |

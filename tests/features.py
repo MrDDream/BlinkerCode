@@ -314,23 +314,22 @@ def main():
                 assert c.call("GET", "/api/devices")["enabled"] and c.call("GET", "/api/gateway/check") == {"state": "ok"}
                 assert sorted(str(p.relative_to(tmp / "data/gateway")) for p in (tmp / "data/gateway").rglob("*.py")) == ["blinkercode/__init__.py", "blinkercode/mobile_routes.py", "gateway.py"]
                 c.call("POST", "/api/gateway", {"kind": "direct", "port": gport}, expect=409)
-                assert "GATEWAY_PRIVATE" not in (home / ".config/systemd/user/blinkercode-gateway.service").read_text()
 
-                # Réseau local ou VPN : les adresses du serveur, sans Internet ni Docker
+                # Réseau local ou VPN : rien à installer, le téléphone entre par le port de BlinkerCode
                 c.call("DELETE", "/api/gateway")
                 n = c.call("GET", "/api/gateway/networks")
                 assert [(a["ip"], a["kind"], a["name"]) for a in n["addresses"]] == [("127.0.0.2", "vpn", "NetBird"), ("192.168.1.20", "lan", "")], n
-                for bad in ("0.0.0.0", "8.8.8.8", "172.17.0.1", "10.9.9.9"):
-                    c.call("POST", "/api/gateway", {"kind": "local", "host": bad, "port": gport}, expect=400)
-                g = c.call("POST", "/api/gateway", {"kind": "local", "host": "127.0.0.2", "port": gport})
-                assert g["installed"] == {"kind": "direct", "host": "127.0.0.2", "port": gport, "local": True}, g
-                assert "BLINKERCODE_GATEWAY_PRIVATE=1" in (home / ".config/systemd/user/blinkercode-gateway.service").read_text()
-                assert c.call("GET", "/api/devices")["url"] == f"http://127.0.0.2:{gport}" and c.call("GET", "/api/gateway/check") == {"state": "ok"}
-                (tmp / "bin/ip").write_text("#!/bin/sh\n")  # l'adresse a changé
-                (home / "passerelle.pid").exists() and os.kill(int((home / "passerelle.pid").read_text()), 15)
-                time.sleep(0.5)
-                assert c.call("GET", "/api/gateway/check")["state"] == "moved"
-                c.call("DELETE", "/api/gateway")
+                unit = home / ".config/systemd/user/blinkercode-gateway.service"
+                before = unit.exists()
+                g = c.call("POST", "/api/gateway", {"kind": "local"})
+                assert g["installed"]["kind"] == "entry" and [a.rpartition(":")[0] for a in g["addresses"]] == ["https://127.0.0.2", "https://192.168.1.20"], g
+                assert unit.exists() == before and c.call("GET", "/api/devices")["enabled"] and c.call("GET", "/api/gateway/check") == {"state": "ok"}
+                link = c.call("POST", "/api/devices/pair", {})["link"]
+                assert link.startswith("blinkercode://pair?") and link.count("url=") == 2 and "fp=" in link, link
+                c.call("DELETE", "/api/devices/pair")
+                assert not c.call("DELETE", "/api/gateway")["installed"] and not c.call("GET", "/api/devices")["enabled"]
+                (tmp / "bin/ip").write_text("#!/bin/sh\n")  # plus aucune adresse
+                c.call("POST", "/api/gateway", {"kind": "local"}, expect=409)
                 c.call("POST", "/api/gateway", {"kind": "direct", "host": "127.0.0.1", "port": gport, "url": url})
             check("passerelle sans Coolify ni Dokploy : service, adresse vérifiée, entrées refusées", direct)
 

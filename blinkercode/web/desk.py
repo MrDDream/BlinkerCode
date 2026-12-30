@@ -13,7 +13,7 @@ def r_desk(req, m):
 def r_desk_put(req, m):
     d = req.json()
     confirm(req, d)
-    return desk.configure(d.get("enabled") is True, d.get("port"), d.get("hosts"))
+    return desk.configure(d.get("enabled") is True, d.get("hosts"))
 
 
 @route("POST", r"/api/desk/pair")

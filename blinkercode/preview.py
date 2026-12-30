@@ -159,7 +159,7 @@ def start_phone(slug, port=None, folder=None):
 
 def _ours(slug, port):
     """Le port est-il celui d'un serveur lancé depuis ce projet ? Jamais BlinkerCode lui-même, même lancé depuis un projet."""
-    return port not in (int(os.environ.get("BLINKERCODE_PORT") or 8787), desk.port()) and port in [x["port"] for x in sources(slug)["here"]]
+    return port not in (desk.web_port(), desk.port()) and port in [x["port"] for x in sources(slug)["here"]]
 
 
 def close_phones():

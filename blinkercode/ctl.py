@@ -46,7 +46,7 @@ COMMANDS = {
     "status": status,
     "password": password,
     "2fa-off": totp_off,
-    "desk": lambda d: desk.configure(d.get("on") is True, d.get("port"), d.get("hosts")),
+    "desk": lambda d: desk.configure(d.get("on") is True, d.get("hosts")),
     "web": lambda d: desk.set_web(d.get("on") is True, force=True),
     "pair": lambda d: desk.pair(d.get("rights") or devices.RIGHTS),
     "pair-stop": lambda d: devices.cancel_pairing(),

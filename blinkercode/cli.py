@@ -203,9 +203,9 @@ def web(args):
 
 
 def desk(args):
-    if not args or args[0] not in ("on", "off") or len(args) > 2:
+    if not args or args[0] not in ("on", "off") or len(args) > 1:
         return usage(2)
-    s = call("desk", on=args[0] == "on", port=args[1] if len(args) > 1 else None)
+    s = call("desk", on=args[0] == "on")
     print(_("Administration depuis un PC ouverte, port {port}.", port=s["port"]) if s["enabled"] else _("Administration depuis un PC fermée."))
     return 0
 
@@ -220,7 +220,7 @@ def usage(code=0):
   password             changer le mot de passe de BlinkerCode
   2fa off              désactiver la double authentification
   web on|off           ouvrir ou fermer l'interface web
-  desk on|off [PORT]   ouvrir ou fermer l'administration depuis un PC"""), file=sys.stderr if code else sys.stdout)
+  desk on|off          ouvrir ou fermer l'administration depuis un PC"""), file=sys.stderr if code else sys.stdout)
     return code
 
 

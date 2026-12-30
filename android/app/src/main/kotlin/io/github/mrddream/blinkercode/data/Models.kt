@@ -12,7 +12,7 @@ const val FREE = "conversation-libre"
 data class Challenge(val nonce: String, val time: Long)
 
 @Serializable
-data class SessionReply(val status: String = "", val session: String = "")
+data class SessionReply(val status: String = "", val session: String = "", val desk: List<String> = emptyList())  // desk : adresses de l'entrée directe
 
 @Serializable
 data class Project(

@@ -241,7 +241,7 @@ Then `~/blinkercode/install.sh`, choice "Custom": folder, port, networks, passwo
 | `--dir PATH` | Where to clone BlinkerCode |
 | `--projects PATH` | Projects folder |
 | `--headless` | Without a web interface: everything is set up from the desktop app (systemd) |
-| `--port N` | Port of the web interface, or of the desktop app with `--headless` |
+| `--port N` | Port of BlinkerCode, for the web interface and the apps |
 | `--networks CIDRs` | Networks allowed to connect |
 | `--quick` | Quick installation, without the first menu |
 | `--admin`, `--no-admin` | Give the administrator permission or not (only effect on an existing installation) |
@@ -394,13 +394,12 @@ systemctl --user restart blinkercode
 the Windows app. At the end, the installer asks for a password, then prints a link. Paste it in the app and check that both
 sides show the same code. The first PC gets every right, since nothing else could set the server up.
 
-- The app uses a separate port (8789), encrypted, with a certificate your server creates and the link identifies. It answers
-  only your local network and VPN, never a public address. On a rented server without a VPN, it listens to the server alone:
-  the installer shows the SSH command to run on your PC.
+- The app uses BlinkerCode's own port (8787): there is no other port to open. The connection is encrypted, with a certificate
+  your server creates and the link identifies. It answers only your local network and VPN, never a public address. On a rented
+  server without a VPN, it listens to the server alone: the installer shows the SSH command to run on your PC.
 - The `blinkercode` command on the server works without your PC: `pair`, `devices`, `password`, `2fa off`, `web on|off`,
   `desk on|off`, `status`. It is also the way back in if you lose the PC.
-- An installation with a web interface can do both: **My account › Devices › Computers**, off by default. With Docker, also
-  uncomment port 8789 in `docker-compose.yml`.
+- An installation with a web interface can do both, on the same port: **My account › Devices › Computers**, off by default.
 
 ### First login
 
@@ -523,21 +522,21 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
 - **Home screen**: a widget shows current sessions and the ones waiting for you; the app icon has shortcuts.
 - **Shared with the web**: pinned conversations and saved messages.
 
-**How it connects.** The app never talks to BlinkerCode directly: it goes through a small gateway. You choose how
-the phone reaches it:
+**How it connects.** On your local network or VPN, the app connects straight to BlinkerCode, over an encrypted connection on the
+port already in use. From the Internet, it goes through a small gateway, the only thing exposed:
 
 ```
-Local network or VPN      phone ── Wi-Fi or VPN ─────> mobile gateway ──> BlinkerCode    nothing is open to the Internet
+Local network or VPN      phone ── Wi-Fi or VPN ─────> BlinkerCode, port 8787            nothing to install, no extra port
 Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gateway ──> BlinkerCode    only the gateway is exposed
 ```
 
 | Choice | What you need | Good to know |
 | --- | --- | --- |
-| **VPN** (Tailscale, NetBird, WireGuard…) | The VPN on both the server and the phone | Encrypted, at home and away. **Recommended.** |
-| **Local network** | The phone on the same network, a fixed address for the server | At home only, over unencrypted HTTP: use it on a network you trust |
+| **VPN** (Tailscale, NetBird, WireGuard…) | The VPN on both the server and the phone | Works at home and away. **Recommended.** |
+| **Local network** | The phone on the same network | At home only. The phone tries the local address and the VPN one |
 | **Internet** | A domain name and an HTTPS proxy | Works without a VPN |
 
-- The gateway relays a short list of routes and answers 404 to everything else. It holds no secret.
+- A phone reaches a short list of routes, and nothing else, with or without the gateway. The gateway holds no secret.
   A connected device can change your display name and photo, never your password, two-factor authentication or devices.
 - Each phone creates its own key, which cannot leave it. **You approve every device in BlinkerCode**, by comparing a
   6-digit code, and can revoke it at any time. Every request is signed: a proxy on the way cannot act in your name or
@@ -547,10 +546,8 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
 
 1. Download `BlinkerCode-Android-v<version>.apk` from the [latest release](https://github.com/MrDDream/BlinkerCode/releases/latest)
    on your phone and open it. Android asks once whether your browser may install apps.
-2. In **Settings › Mobile access**, choose **Local network or VPN** or **From anywhere, without a VPN**, then **Install the
-   gateway**. For local or VPN use, BlinkerCode offers the server's own addresses: there is no domain or proxy to set up. The
-   gateway only listens on the address you pick and refuses any public address. If a firewall is active, the command to
-   open it is shown. For Internet use, also choose where it goes:
+2. In **Settings › Mobile access**, choose **Local network or VPN**, then **Turn on mobile access**: there is nothing to install or
+   type. Or choose **From anywhere, without a VPN**, then where the gateway goes:
    - **Coolify** or **Dokploy**, when connected to BlinkerCode on the same machine: the service, the domain and the HTTPS
      certificate are created for you. The domain must already point to your server.
    - **On this server**: a systemd service of your user, without Docker. BlinkerCode shows the target for your reverse proxy,
@@ -559,7 +556,9 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
 4. In **My account › Devices**, **Add a phone** and scan the QR code. On Android 17 and later, allow access to **nearby
    devices**: without it, Android blocks servers on the local network.
 
-The QR code holds the gateway's address: if you change it, link your phones again.
+The QR code holds the server's address: if you change the gateway's, link your phones again. The direct connection needs version
+0.4.7 of the app. A local gateway installed by an earlier version keeps working on its own port (8788): remove it in **Settings ›
+Mobile access** to switch to the direct connection.
 
 The gateway follows BlinkerCode's updates. With Docker Compose you can also start it by hand:
 `docker compose --profile mobile -f deploy/docker-compose.yml --env-file deploy/.env up -d`.
@@ -698,7 +697,7 @@ All optional. systemd: `~/.config/blinkercode/blinkercode.env`; container: `depl
 | --- | --- |
 | `BLINKERCODE_HOST`, `BLINKERCODE_PORT` | Listening address and port (`0.0.0.0`, `8787`) |
 | `BLINKERCODE_HEADLESS=1` | First start without a web interface |
-| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | Port and listening address of the desktop app (`8789`, same address as the web) |
+| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | A separate port and listening address for the apps' direct connection (by default, those of BlinkerCode) |
 | `BLINKERCODE_LANGUAGE` | Initial interface language: `en` or `fr` |
 | `BLINKERCODE_PASSWORD` | Fixed password (otherwise generated, changeable in Settings) |
 | `BLINKERCODE_ALLOWED_NETWORKS` | Allowed networks until network access is configured in Settings |

@@ -2,9 +2,10 @@
 
 - Coolify ou Dokploy : un service Compose, avec le domaine et le HTTPS gérés par l'outil ;
 - « direct » : un service systemd de l'utilisateur, sans Docker. L'adresse à donner au reverse proxy est affichée ;
-- « local » : le même service, sur une adresse du réseau local ou du VPN. Rien n'est ouvert sur Internet, sans proxy.
+- « local » : rien à installer. Le téléphone passe par l'entrée directe (desk.py), sur le port de l'interface web, par le réseau
+  local ou le VPN. Les installations d'avant avaient ici une passerelle sur une adresse locale : elle marche toujours.
 
-Dans tous les cas la passerelle ne voit que deux dossiers : une copie de son code (deux fichiers) et celui du socket."""
+La passerelle ne voit que deux dossiers : une copie de son code (deux fichiers) et celui du socket."""
 import ipaddress
 import json
 import os
@@ -17,7 +18,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import config, coolify, devices, dokploy, legacy
+from . import config, coolify, desk, devices, dokploy, legacy
 from .i18n import _
 from .util import ApiError, host_run, log_activity, open_url
 
@@ -60,7 +61,7 @@ def _copy():
 _ENV = 'export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"\n'
 
 
-def unit(host, port, private=False):
+def unit(host, port):
     def q(v):  # « % » a un sens pour systemd
         return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
     return f"""[Unit]
@@ -69,7 +70,7 @@ After=network.target
 
 [Service]
 ExecStart=/usr/bin/env python3 -u {q(CODE / "gateway.py").replace("$", "$$")}
-Environment={q(f"BLINKERCODE_MOBILE_SOCKET={SOCKETS / 'api.sock'}")} BLINKERCODE_GATEWAY_HOST={host} BLINKERCODE_GATEWAY_PORT={port}{" BLINKERCODE_GATEWAY_PRIVATE=1" if private else ""} PYTHONDONTWRITEBYTECODE=1
+Environment={q(f"BLINKERCODE_MOBILE_SOCKET={SOCKETS / 'api.sock'}")} BLINKERCODE_GATEWAY_HOST={host} BLINKERCODE_GATEWAY_PORT={port} PYTHONDONTWRITEBYTECODE=1
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes
@@ -81,12 +82,12 @@ WantedBy=default.target
 """
 
 
-def _install_direct(host, port, private=False):
+def _install_direct(host, port):
     body = _ENV + f"""set -e
 command -v python3 >/dev/null || {{ echo "python3"; exit 3; }}
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/{UNIT}.service <<'BLINKERCODE_FIN'
-{unit(host, port, private)}BLINKERCODE_FIN
+{unit(host, port)}BLINKERCODE_FIN
 systemctl --user daemon-reload
 systemctl --user enable {UNIT}
 systemctl --user restart {UNIT}
@@ -185,6 +186,7 @@ def _url(url):
 def info():
     g = _saved()
     return {"installed": {k: g.get(k) for k in ("kind", "host", "port", "local")} if g else None,
+            "addresses": desk.addresses_seen() if g.get("kind") == "entry" else [],
             "tools": [k for k, m in TOOLS.items() if m.configured()]}
 
 
@@ -192,10 +194,7 @@ def install(d):
     kind, url = d.get("kind"), _url(d.get("url"))
     if kind not in ("coolify", "dokploy", "direct", "local"):
         raise ApiError(_("Choisis où installer la passerelle"))
-    local = kind == "local"
-    if local:
-        kind = "direct"
-    if kind != "direct" and not url:
+    if kind not in ("direct", "local") and not url:
         raise ApiError(_("Indique l'adresse publique de la passerelle mobile"))
     if not _lock.acquire(blocking=False):
         raise ApiError(_("Une installation est déjà en cours"), 409)
@@ -203,6 +202,8 @@ def install(d):
         if _saved():
             raise ApiError(_("Une passerelle est déjà installée : retire-la d'abord"), 409)
         saved = {"kind": kind}
+        if kind == "local":
+            return _enter()
         if kind == "direct":
             try:
                 host, port = str(ipaddress.IPv4Address(str(d.get("host") or "127.0.0.1"))), int(d.get("port") or 8788)
@@ -211,13 +212,9 @@ def install(d):
             if not 1024 <= port <= 65535:
                 raise ApiError(_("Le port doit être compris entre 1024 et 65535"))
             saved.update(host=host, port=port)
-            if local:
-                if host not in [a["ip"] for a in networks()["addresses"]]:
-                    raise ApiError(_("Cette adresse n'est pas une adresse locale ou VPN du serveur"))
-                saved["local"], url = True, f"http://{host}:{port}"
         _copy()
         if kind == "direct":
-            _install_direct(host, port, local)
+            _install_direct(host, port)
         else:
             if not TOOLS[kind].configured():
                 raise ApiError(_("Cet outil n'est pas relié à BlinkerCode (Paramètres › Déploiement)"))
@@ -231,11 +228,39 @@ def install(d):
     return info()
 
 
+def _enter():
+    """Téléphones par l'entrée directe. Les adresses d'un téléphone suivent celles du serveur : aucune à choisir."""
+    if not config.get("desk_hosts") and not [a for a in networks()["addresses"] if desk.reachable(a["ip"])]:
+        raise ApiError(_("Aucune adresse locale ou VPN de ce serveur n'est autorisée par l'accès réseau (Paramètres › Sécurité)"), 409)
+    before = {k: config.get(k) for k in ("mobile_gateway", "mobile_enabled", "mobile_url")}
+    config.update(mobile_gateway={"kind": "entry"}, mobile_enabled=True, mobile_url=desk.addresses()[0])
+    try:
+        desk.sync()
+    except ApiError:
+        config.update(**before)
+        raise
+    log_activity(_("Accès mobile par le réseau local ou le VPN activé"), "deploy")
+    return info()
+
+
+def switch(on, url):
+    """Active ou coupe l'accès mobile. Sans passerelle, l'adresse n'est pas à saisir."""
+    entry = _saved().get("kind") == "entry"
+    devices.configure(on, desk.addresses()[0] if entry else url)
+    if entry:
+        desk.sync()
+
+
 def remove():
     with _lock:
         g = _saved()
         if not g:
             raise ApiError(_("Aucune passerelle installée d'ici"), 404)
+        if g["kind"] == "entry":
+            config.update(mobile_gateway=None)
+            devices.configure(False, "")
+            desk.sync()
+            return info()
         if g["kind"] == "direct":
             code, out = _remove_direct()
             if code:
@@ -253,6 +278,8 @@ def check():
     url = config.get("mobile_url")
     if not url or not devices.enabled():
         return {"state": "off"}
+    if _saved().get("kind") == "entry":
+        return {"state": "ok"} if desk.desk.on() else {"state": "down", "detail": desk.desk.error}
     req = urllib.request.Request(url + "/m/challenge", data=b"{}", method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "BlinkerCode"})
     try:
@@ -283,7 +310,7 @@ def refresh():
         try:
             with _lock:  # pas pendant une installation ou un retrait
                 g = _saved()
-                if not g or not _copy():
+                if not g or g["kind"] == "entry" or not _copy():
                     return
                 if g["kind"] == "direct":
                     host_run(_ENV + f"systemctl --user restart {UNIT}")

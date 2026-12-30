@@ -49,6 +49,7 @@
     <string name="settings">Réglages</string>
     <string name="device">Cet appareil</string>
     <string name="server">Passerelle</string>
+    <string name="server_direct">Connexion directe</string>
     <string name="version">Version</string>
     <string name="lock">Verrouiller l’application</string>
     <string name="lock_help">Empreinte, visage ou code du téléphone pour l’ouvrir</string>

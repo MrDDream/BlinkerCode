@@ -38,7 +38,7 @@ private class PlainIdentity : Identity {
 
 class ApiTest {
     private val server = MockWebServer()
-    private val store = object : DeviceStore { override var server = ""; override var deviceId = "" }
+    private val store = object : DeviceStore { override var server = ""; override var deviceId = ""; override var pin = ""; override var hosts = "" }
     private val identity = PlainIdentity()
     private val api = Api(store, identity)
     private val secret = ByteArray(20) { it.toByte() }
@@ -164,6 +164,50 @@ class ApiTest {
         for (bad in listOf("", "https://pair?url=https://a.fr&s=$s", "blinkercode://pair?url=https://a.fr&s=AAAA", "blinkercode://pair?s=$s", "blinkercode://pair?url=ftp://a&s=$s")) assertNull(bad, PairLink.parse(bad))
         assertEquals(64, BigInteger.ONE.hex64().length)
     }
+
+    @Test fun directLinks() {
+        val s = "A".repeat(32)
+        val fp = "ab".repeat(32)
+        fun link(vararg urls: String, f: String = fp) = PairLink.parse("blinkercode://pair?" + urls.joinToString("") { "url=" + java.net.URLEncoder.encode(it, "UTF-8") + "&" } + "s=$s&fp=$f")
+        val l = link("https://100.64.0.2:8787", "https://192.168.1.4:8787")!!
+        assertEquals(listOf("100.64.0.2", "192.168.1.4"), l.hosts)
+        assertEquals(fp, l.pin)
+        // Jamais en clair, ni par Internet, ni sur deux ports, ni sans une vraie empreinte
+        assertNull(link("http://192.168.1.4:8787"))
+        assertNull(link("https://192.168.1.4:8787", "https://8.8.8.8:8787"))
+        assertNull(link("https://192.168.1.4:8787", "https://192.168.1.5:9000"))
+        for (bad in listOf("", "zz", "AB".repeat(32), "ab".repeat(31))) assertNull(bad, link("https://192.168.1.4:8787", f = bad))
+    }
+
+    /** Vrai chiffrement : le certificat attendu passe, un autre est refusé avant tout envoi ; une adresse morte ne bloque pas. */
+    @Test fun directConnection() {
+        fun certificate(name: String): javax.net.ssl.SSLContext {
+            val f = File.createTempFile("cle", ".p12").apply { delete(); deleteOnExit() }
+            val tool = File(System.getProperty("java.home"), "bin/keytool").path
+            check(ProcessBuilder(tool, "-genkeypair", "-alias", "a", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=$name", "-validity", "2", "-storetype", "PKCS12",
+                "-keystore", f.path, "-storepass", "essai-essai").redirectErrorStream(true).start().waitFor() == 0)
+            val store = java.security.KeyStore.getInstance("PKCS12").apply { f.inputStream().use { load(it, "essai-essai".toCharArray()) } }
+            pins[name] = sha256(store.getCertificate("a").encoded).hex()
+            val keys = javax.net.ssl.KeyManagerFactory.getInstance("SunX509").apply { init(store, "essai-essai".toCharArray()) }
+            return javax.net.ssl.SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+        }
+        val good = certificate("blinkercode")
+        certificate("autre")
+        val direct = MockWebServer().apply { useHttps(good.socketFactory, false); dispatcher = server.dispatcher; start(java.net.InetAddress.getByName("127.0.0.1"), 0) }
+        fun link(name: String) = PairLink.parse("blinkercode://pair?url=https%3A%2F%2F127.0.0.3%3A${direct.port}&url=https%3A%2F%2F127.0.0.1%3A${direct.port}&s=${"A".repeat(32)}&fp=${pins[name]}")!!
+        try {
+            assertThrows(java.io.IOException::class.java) { runBlocking { api.pair(link("autre"), "x", "y") } }
+            assertEquals(0, calls.size)
+            runBlocking { api.pair(link("blinkercode"), "x", "y"); api.projects() }
+            assertEquals("phone", calls.first().getHeader("X-Helm-App"))
+            assertSigned(calls.last(), ByteArray(0))
+        } finally { direct.shutdown() }
+        // Retour à une passerelle : l'empreinte est oubliée
+        pair()
+        assertEquals("", store.pin)
+        assertNull(calls.last().getHeader("X-Helm-App"))
+    }
+    private val pins = mutableMapOf<String, String>()
 
     @Test fun sitePage() = runBlocking {
         pair()

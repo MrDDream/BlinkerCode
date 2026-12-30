@@ -46,7 +46,7 @@ private val BINARY = "application/octet-stream".toMediaType()
 const val CHUNK = 900_000
 
 /**
- * Accès à BlinkerCode par la passerelle mobile. L'appareil ouvre une session en signant un défi, puis signe chaque
+ * Accès à BlinkerCode, par la passerelle mobile ou directement (voir [direct]). L'appareil ouvre une session en signant un défi, puis signe chaque
  * requête : ce qui passe par le réseau ne permet pas d'agir à sa place.
  */
 class Api(private val store: DeviceStore, private val identity: Identity, private val cache: Cache? = null) {
@@ -57,9 +57,16 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     @Volatile private var auth: Auth? = null
 
     // Pas de redirection : rien ne part vers une autre adresse que celle du QR code
-    private val http = OkHttpClient.Builder().followRedirects(false)
+    private val base = OkHttpClient.Builder().followRedirects(false)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
-    private val patient = http.newBuilder().readTimeout(85, TimeUnit.SECONDS).build()  // un peu moins que la passerelle
+    private class Line(val pin: String, val hosts: String, val client: OkHttpClient)
+    @Volatile private var line = Line("", "", base)
+    private val http: OkHttpClient get() {
+        val (pin, hosts) = store.pin to store.hosts
+        val now = line.takeIf { it.pin == pin && it.hosts == hosts } ?: Line(pin, hosts, if (pin.isEmpty()) base else base.direct(pin, hosts.split(','))).also { line = it }
+        return now.client
+    }
+    private val patient get() = http.newBuilder().readTimeout(85, TimeUnit.SECONDS).build()  // un peu moins que la passerelle
 
     val paired get() = store.deviceId.isNotEmpty() && store.server.isNotEmpty()
 
@@ -74,6 +81,8 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
             put("mac", hmac(link.secret, "helmshell-pair", pub, name, model).hex())
         }
         store.server = link.server.toString()
+        store.pin = link.pin
+        store.hosts = link.hosts.joinToString(",")
         val reply = json.parseToJsonElement(plain("m/pair", body)) as JsonObject
         identity.remember(hmac(link.secret, "helmshell-key", pub))
         store.deviceId = (reply["id"] as JsonPrimitive).content
@@ -92,6 +101,7 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
         val r: SessionReply = json.decodeFromString(plain("m/session", buildJsonObject {
             put("id", store.deviceId); put("nonce", c.nonce); put("sig", Base64.getEncoder().encodeToString(sig))
         }))
+        if (store.pin.isNotEmpty()) PairLink.directHosts(r.desk, store.server.toHttpUrlOrNull()?.port ?: 0)?.let { store.hosts = it.joinToString(",") }
         if (r.session.isEmpty()) null else Auth(r.session, identity.sessionKey(c.nonce), offset).also { auth = it }
     }
 
@@ -109,21 +119,24 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
 
     private fun url(path: String, query: Map<String, String?> = emptyMap()): HttpUrl {
         val base = store.server.toHttpUrlOrNull() ?: throw IOException("server")
-        return base.newBuilder().addPathSegments(path).apply {
+        return base.newBuilder().apply { if (store.pin.isNotEmpty()) host(DIRECT_HOST) }.addPathSegments(path).apply {
             for ((k, v) in query) if (!v.isNullOrEmpty()) addQueryParameter(k, v)
         }.build()
     }
 
     private suspend fun plain(path: String, body: JsonObject): String =
-        http.newCall(Request.Builder().url(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build()).await()
+        http.newCall(Request.Builder().url(url(path)).kind().post(body.toString().toRequestBody(JSON_TYPE)).build()).await()
             .use { String(read(it)) }
+
+    /** Un téléphone s'annonce à l'entrée directe, qui sert aussi aux PC. */
+    private fun Request.Builder.kind() = apply { if (store.pin.isNotEmpty()) header("X-Helm-App", "phone") }
 
     private fun signed(a: Auth, url: HttpUrl, method: String, body: ByteArray, binary: Boolean): Request {
         val target = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
         val time = (System.currentTimeMillis() + a.clockOffset).toString()
         val nonce = UUID.randomUUID().toString()
         val sig = hmac(a.key, method, target, time, nonce, sha256(body).hex()).hex()
-        return Request.Builder().url(url).header("X-Helm-Session", a.id).header("X-Helm-Time", time)
+        return Request.Builder().url(url).kind().header("X-Helm-Session", a.id).header("X-Helm-Time", time)
             .header("X-Helm-Nonce", nonce).header("X-Helm-Sig", sig)
             .method(method, if (method == "GET") null else body.toRequestBody(if (binary) BINARY else JSON_TYPE)).build()
     }

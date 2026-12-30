@@ -49,7 +49,7 @@ Usage: install.sh [options]
   --mode systemd|docker Installation mode (default: systemd).
   --dir PATH            Where to clone BlinkerCode when the installer is piped (default: ~/blinkercode).
   --projects PATH       Projects folder (default: ~/projects, or ~/projets in French, or the one that exists).
-  --port N              Port of the web interface (default: 8787), or of the desktop app with --headless (default: 8789).
+  --port N              Port of BlinkerCode, for the web interface and the apps (default: 8787).
   --networks CIDRs      Comma-separated networks allowed to connect (default: detected LAN + VPN).
   --admin               Let BlinkerCode install Coolify, Dokploy and the Codex sandbox from the web interface
                         (sudo, once). On an existing installation, does only that.
@@ -600,15 +600,13 @@ quick_networks() {
   esac
 }
 
-default_port() { if [ "$HEADLESS" = 1 ]; then printf 8789; else printf 8787; fi; }
-
 can_sudo() { [ "$(id -u)" = 0 ] || { command -v sudo >/dev/null 2>&1 && { sudo -n true 2>/dev/null || id -nG | grep -qwE 'sudo|wheel|admin|root'; }; }; }
 
 quick_plan() {
   local dest=$1 line
   find_missing
   detect_firewall
-  PORT=${OPT_PORT:-$(default_port)}
+  PORT=${OPT_PORT:-8787}
   if [ -z "$OPT_PORT" ]; then while ! port_free "$PORT" && [ "$PORT" -lt 8887 ]; do PORT=$((PORT + 1)); done; fi
   quick_networks
   if [ "$NETWORKS" = 127.0.0.1/32 ]; then FIREWALL=""; fi
@@ -657,7 +655,7 @@ quick_prereqs() {
 
 quick_install() {
   MODE=systemd
-  if [ "$AGREED" = 1 ]; then find_missing; detect_firewall; PORT=${OPT_PORT:-$(default_port)}; NETWORKS=$OPT_NETWORKS; [ "$NETWORKS" != 127.0.0.1/32 ] || FIREWALL=""
+  if [ "$AGREED" = 1 ]; then find_missing; detect_firewall; PORT=${OPT_PORT:-8787}; NETWORKS=$OPT_NETWORKS; [ "$NETWORKS" != 127.0.0.1/32 ] || FIREWALL=""
   else quick_plan "$APP_DIR"
   fi
   quick_prereqs
@@ -749,11 +747,6 @@ update_existing() {
 without_web() { grep -qE '"web_enabled": *false' "$HOME/.config/$SVC/config.json" 2>/dev/null; }
 existing_port() {
   local f p=""
-  if without_web; then
-    p=$(sed -n -E 's/.*"desk_port": *([1-9][0-9]*).*/\1/p' "$HOME/.config/$SVC/config.json" | head -n1)
-    [ -n "$p" ] || p=$(sed -n 's/^BLINKERCODE_DESK_PORT=//p' "$ENV_FILE" 2>/dev/null | tail -n1)
-    printf '%s' "${p:-8789}"; return 0
-  fi
   if [ "$1" = docker ]; then f="$APP_DIR/deploy/.env"; else f=$ENV_FILE; fi
   [ -f "$f" ] && p=$(sed -n -E 's/^(BLINKERCODE|HELMSHELL)_PORT=//p' "$f" | tail -n1)
   printf '%s' "${p:-8787}"
@@ -944,16 +937,15 @@ install_service() {
   run chmod 700 "$HOME/.config/$SVC"
   backup "$ENV_FILE"
   local content
-  local web_port=$PORT extra=""
+  local host=0.0.0.0 extra=""
   if [ "$HEADLESS" = 1 ]; then
-    web_port=8787
-    extra=$'\n'"BLINKERCODE_HEADLESS=1"$'\n'"BLINKERCODE_DESK_PORT=$PORT"
-    [ "$VIA" != tunnel ] || extra+=$'\n'"BLINKERCODE_DESK_HOST=127.0.0.1"
+    extra=$'\n'"BLINKERCODE_HEADLESS=1"
+    [ "$VIA" != tunnel ] || host=127.0.0.1
   fi
   content="# BlinkerCode settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
 # All options: $APP_DIR/deploy/blinkercode.env.example. Apply changes with: systemctl --user restart $SVC
-BLINKERCODE_HOST=0.0.0.0
-BLINKERCODE_PORT=$web_port
+BLINKERCODE_HOST=$host
+BLINKERCODE_PORT=$PORT
 BLINKERCODE_LANGUAGE=$UI_LANG
 PROJECTS_ROOT=$PROJECTS
 BLINKERCODE_ALLOWED_NETWORKS=$NETWORKS$extra"

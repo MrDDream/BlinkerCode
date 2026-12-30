@@ -528,7 +528,7 @@ class MobileHandler(Handler):
     """Requêtes de l'application mobile, relayées par la passerelle sur un socket Unix. Aucun cookie, aucun mot de
     passe : chaque requête est signée par un appareil validé (blinkercode/devices.py)."""
     app = mobile = True
-    desk = False
+    desk = False    # un PC, par l'entrée directe
     disable_nagle_algorithm = False  # socket Unix : le réglage n'existe pas
 
     def may(self, right):
@@ -553,9 +553,6 @@ class MobileHandler(Handler):
         return devices.open_session(data, ip)
 
     def _dispatch(self, method, path):
-        if self.desk and (desk.desk.shut or not devices.enabled(True)):  # entrée fermée : le PC doit le voir comme un serveur injoignable, et passer par la passerelle
-            self.close_connection = True
-            return
         self.access = self.caller()
         ip = self.access["ip"]
         self.session = None
@@ -597,30 +594,48 @@ class MobileHandler(Handler):
         return devices.still_valid(self.session)
 
 
+FORWARDED = ("Forwarded", "X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Via")
+
+
 class DeskHandler(MobileHandler):
-    """Requêtes d'un PC administrateur (blinkercode/desk.py) : mêmes signatures, les routes de l'interface web
-    selon les droits de ce PC. Les actions sensibles y demandent le mot de passe, comme sur le web."""
-    mobile = False
-    desk = True
+    """Requêtes arrivées par l'entrée directe (blinkercode/desk.py), avec les mêmes signatures.
+
+    - Un PC : les routes de l'interface web selon ses droits. Les actions sensibles demandent le mot de passe, comme sur le web.
+    - Un téléphone, qui s'annonce : exactement ce que la passerelle lui laisserait. L'annonce ne donne rien : chaque sorte
+      d'appareil a ses signatures et ses sessions."""
     disable_nagle_algorithm = True
+
+    def _dispatch(self, method, path):
+        phone = self.headers.get("X-Helm-App") == "phone"
+        self.mobile, self.desk = phone, not phone
+        # Entrée fermée : l'application doit la voir comme un serveur injoignable. Et rien ne passe par un proxy, qui
+        # cacherait une adresse d'Internet derrière la sienne.
+        if desk.desk.shut or not (desk.phones() if phone else devices.enabled(True)) or any(h in self.headers for h in FORWARDED):
+            self.close_connection = True
+            return
+        super()._dispatch(method, path)
 
     def caller(self):
         return {"allowed": True, "ip": self.client_address[0], "rule": "desk", "via_proxy": False}
 
     def permitted(self, method, path):
+        if self.mobile:
+            return allowed(method, path)
         return (method, path) in PUBLIC or (method, path) == ("DELETE", "/m/device") or bool(api_path(path))
 
     def check(self, method, path):
+        if self.mobile:
+            return
         right = desk.needed(method, path)
         if right and not self.may(right):
             raise ApiError(_("Ce PC n'a pas ce droit : il se donne dans Mon compte › Appareils"), 403)
         self.mobile = not self.may("terminal")  # sans terminal, les limites du téléphone : ni mode sans garde-fou, ni commande
 
     def max_body(self):  # gros envoi (sauvegarde) : lu seulement pour une session ouverte
-        return DESK_MAX_BODY if devices.still_valid(self.headers.get("X-Helm-Session") or "") else MAX_BODY
+        return DESK_MAX_BODY if self.desk and devices.still_valid(self.headers.get("X-Helm-Session") or "") else MAX_BODY
 
     def open_session(self, data, ip):
-        return desk.session(data, ip)
+        return desk.session(data, ip, self.desk)
 
 
 class CtlHandler(Handler):
@@ -685,28 +700,40 @@ class MobileServer(Server):
         return self.socket.accept()[0], ("mobile", 0)
 
 
-class DeskServer(Server):
-    """Port d'administration : adresses privées seulement, puis chiffrement, fait dans le fil de chaque connexion."""
-    _slots = threading.BoundedSemaphore(64)
+class PortServer(Server):
+    """Un port, une ou deux entrées : la page web en HTTP, et l'entrée directe des applications, chiffrée (blinkercode/desk.py).
 
-    def __init__(self, address, handler):
-        self.tls = desk.tls()
-        super().__init__(address, handler)
+    Une connexion chiffrée commence toujours par l'octet 0x16, une requête HTTP jamais : regardé sans être lu, dans le fil
+    de la connexion. Une entrée fermée ne répond rien."""
+    _direct = threading.BoundedSemaphore(64)
 
-    def process_request(self, request, client_address):
-        if desk.reachable(client_address[0]):
-            super().process_request(request, client_address)
-        else:
-            self.shutdown_request(request)
+    def __init__(self, address):
+        self.web, self.tls = False, None
+        super().__init__(address, Handler)
 
     def finish_request(self, request, client_address):
+        try:
+            request.settimeout(Handler.timeout)
+            first = request.recv(1, socket.MSG_PEEK)
+        except OSError:  # muette, ou déjà partie
+            return
+        if first == b"\x16":
+            if self.tls and desk.reachable(client_address[0]) and self._direct.acquire(blocking=False):
+                try:
+                    self.direct(request, client_address)
+                finally:
+                    self._direct.release()
+        elif first and self.web:
+            super().finish_request(request, client_address)
+
+    def direct(self, request, client_address):
         try:
             request.settimeout(10)
             conn = self.tls.wrap_socket(request, server_side=True)
         except (ssl.SSLError, OSError):  # pas notre application, ou certificat refusé en face
             return
         try:
-            self.RequestHandlerClass(conn, client_address, self)
+            DeskHandler(conn, client_address, self)
         finally:
             try:  # fin annoncée : sans elle, un flux terminé passerait pour une coupure
                 conn.settimeout(1)
@@ -718,6 +745,37 @@ class DeskServer(Server):
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ssl.SSLError):
             super().handle_error(request, client_address)
+
+
+_ports, _ports_lock = {}, threading.Lock()
+
+
+class Door:
+    """Une entrée ouverte sur un port. Le port s'ouvre avec la première, et se ferme avec la dernière."""
+
+    def __init__(self, address, tls=None):
+        self.address, self.tls = address, tls
+        with _ports_lock:
+            srv = _ports.get(address)
+            if not srv:
+                srv = _ports[address] = PortServer(address)
+                threading.Thread(target=srv.serve_forever, daemon=True, name=f"blinkercode-{address[1]}").start()
+            if tls:
+                srv.tls = tls
+            else:
+                srv.web = True
+
+    def close(self):
+        with _ports_lock:
+            srv = _ports[self.address]
+            if self.tls:
+                srv.tls = None
+            else:
+                srv.web = False
+            if not srv.web and not srv.tls:
+                del _ports[self.address]
+                srv.shutdown()
+                srv.server_close()
 
 
 def start_ctl():
@@ -753,8 +811,8 @@ def main():
     port = int(os.environ.get("BLINKERCODE_PORT", "8787"))
     created = config.ensure_initialized()
     projects.root()
-    desk.web.make = lambda: Server((host, port), Handler)
-    desk.desk.make = lambda: DeskServer((desk.bind(), desk.port()), DeskHandler)
+    desk.web.make = lambda: Door((host, port))
+    desk.desk.make = lambda: Door((desk.bind(), desk.port()), desk.tls())
     with_web = config.get("web_enabled") is not False
     if with_web:
         print(_("BlinkerCode écoute sur http://{host}:{port}  ·  projets : {root}", host=host, port=port,

@@ -122,12 +122,11 @@ DEFAULTS = {
     "passkey_user": "",
     "access": {},          # accès réseau (voir access.py) ; vide = BLINKERCODE_ALLOWED_NETWORKS
     "web_enabled": True,      # interface web servie (sinon : l'application de bureau seulement, voir desk.py)
-    "desk_enabled": False,    # administration depuis un PC, par une entrée chiffrée à part (voir desk.py)
-    "desk_port": 0,           # 0 = BLINKERCODE_DESK_PORT, ou 8789
-    "desk_hosts": [],         # adresses données au PC ; vide = trouvées sur le serveur
+    "desk_enabled": False,    # administration depuis un PC, par une entrée chiffrée (voir desk.py)
+    "desk_hosts": [],         # adresses données aux applications ; vide = trouvées sur le serveur
     "mobile_enabled": False,  # accès des appareils mobiles par la passerelle (voir devices.py)
     "mobile_url": "",
-    "mobile_gateway": None,  # passerelle installée d'ici (voir gateway_setup.py)
+    "mobile_gateway": None,  # passerelle installée d'ici, ou {"kind": "entry"} : pas de passerelle (gateway_setup.py)
     "agents_delegate": True,  # les agents peuvent demander à déléguer (accord toujours demandé, voir delegate.py)
     "setup": "",           # "todo" : installation neuve, l'assistant de premier lancement s'affiche (voir installer.py)
     "secret": "",

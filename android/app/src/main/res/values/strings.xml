@@ -50,6 +50,7 @@
     <string name="settings">Settings</string>
     <string name="device">This device</string>
     <string name="server">Gateway</string>
+    <string name="server_direct">Direct connection</string>
     <string name="version">Version</string>
     <string name="lock">Lock the app</string>
     <string name="lock_help">Fingerprint, face or phone code to open it</string>

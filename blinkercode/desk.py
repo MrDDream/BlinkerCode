@@ -1,6 +1,9 @@
-"""Administration depuis un PC : une entrée à part de la passerelle mobile, chiffrée, jamais ouverte sur Internet.
+"""Entrée directe des applications : chiffrée, sur le port de l'interface web, jamais ouverte sur Internet.
 
-- Chiffrée par un certificat créé ici, dont l'empreinte est dans le lien d'ajout : le PC refuse tout autre certificat.
+Un PC y administre le serveur ; un téléphone peut y passer aussi, sans passerelle, avec ses droits de téléphone.
+
+- Aucun port de plus : server.py reconnaît le premier octet d'une connexion chiffrée et la sépare de la page web.
+- Chiffrée par un certificat créé ici, dont l'empreinte est dans le lien d'ajout : l'application refuse tout autre certificat.
 - Mêmes appareils et mêmes signatures que l'application mobile (devices.py), avec un droit d'administration en plus.
 - Une adresse d'Internet est refusée avant même le début du chiffrement, quels que soient les réglages.
 
@@ -22,12 +25,11 @@ from .util import ApiError, child_env, log_login
 
 DIR = config.DATA_DIR / "desk"
 CERT, KEY = DIR / "certificat.pem", DIR / "cle.pem"
-PORT = 8789
 _lock = threading.RLock()
 
 
 class Entry:
-    """Un port ouvert ou fermé pendant que BlinkerCode tourne. `make` : fabrique du serveur, donnée par server.py."""
+    """Une entrée ouverte ou fermée pendant que BlinkerCode tourne. `make` l'ouvre et rend de quoi la fermer (server.py)."""
 
     def __init__(self, name):
         self.name, self.make, self.srv, self.error = name, None, None, ""
@@ -45,7 +47,6 @@ class Entry:
                 return
             self.error = ""
             self.srv, self.shut = self.make(), False
-            threading.Thread(target=self.srv.serve_forever, daemon=True, name=f"blinkercode-{self.name}").start()
 
     def stop(self, turn=None):
         with self.ops:
@@ -53,8 +54,7 @@ class Entry:
                 return
             srv, self.srv, self.shut = self.srv, None, True
             if srv:
-                srv.shutdown()
-                srv.server_close()
+                srv.close()
 
     def stop_soon(self):
         """Ferme une fois la réponse en cours partie : la demande arrive souvent par cette entrée même."""
@@ -114,16 +114,22 @@ def tls():
 
 # --- Adresses --------------------------------------------------------------------
 
+def web_port():
+    return int(os.environ.get("BLINKERCODE_PORT") or 8787)
+
+
 def port():
+    """Celui de l'interface web, sauf si BLINKERCODE_DESK_PORT en demande un à part."""
     try:
-        return int(config.get("desk_port") or os.environ.get("BLINKERCODE_DESK_PORT") or PORT)
+        return int(os.environ.get("BLINKERCODE_DESK_PORT") or web_port())
     except ValueError:
-        return PORT
+        return web_port()
 
 
 def bind():
-    """Mêmes interfaces que le web, sauf réglage à part."""
-    return os.environ.get("BLINKERCODE_DESK_HOST") or os.environ.get("BLINKERCODE_HOST") or "0.0.0.0"
+    """Mêmes interfaces que le web ; BLINKERCODE_DESK_HOST ne compte qu'avec un port à part."""
+    apart = os.environ.get("BLINKERCODE_DESK_HOST") if port() != web_port() else ""
+    return apart or os.environ.get("BLINKERCODE_HOST") or "0.0.0.0"
 
 
 def reachable(ip):
@@ -140,7 +146,7 @@ def reachable(ip):
 
 
 def addresses():
-    """Adresses où le PC essaie de joindre le serveur, dans l'ordre. Celles que la règle d'accès refuserait n'y sont pas."""
+    """Adresses où l'application essaie de joindre le serveur, dans l'ordre. Celles que la règle d'accès refuserait n'y sont pas."""
     given = config.get("desk_hosts") or []
     found = given or [a["ip"] for a in gateway_setup.networks()["addresses"] if reachable(a["ip"])]
     return [f"https://{'[' + h + ']' if ':' in h else h}:{port()}" for h in found or ["127.0.0.1"]]
@@ -166,9 +172,23 @@ def _hosts(values):
 # --- Réglages --------------------------------------------------------------------
 
 def info():
-    on = config.get("desk_enabled") is True
-    return {"enabled": on, "running": desk.on(), "error": desk.error, "port": port(), "hosts": config.get("desk_hosts") or [],
+    on = devices.enabled(True)
+    return {"enabled": on, "running": on and desk.on(), "error": desk.error, "port": port(), "hosts": config.get("desk_hosts") or [],
             "web": web.on(), "admins": len(devices.admins())}
+
+
+def phones():
+    """Les téléphones passent-ils par ici, sans passerelle ? (gateway_setup.py)"""
+    g = config.get("mobile_gateway")
+    return devices.enabled() and isinstance(g, dict) and g.get("kind") == "entry"
+
+
+def sync():
+    """Ouvre ou ferme l'entrée selon les réglages : elle sert tant qu'un PC ou un téléphone peut en avoir besoin."""
+    if devices.enabled(True) or phones():
+        _open_desk()
+    else:
+        desk.stop_soon()
 
 
 def _open_desk():
@@ -182,35 +202,20 @@ def _open_desk():
         raise ApiError(desk.error, 409) from None
 
 
-def configure(on, new_port=None, hosts=None):
-    vals = {}
-    if new_port is not None:
-        try:
-            vals["desk_port"] = int(new_port)
-        except (TypeError, ValueError):
-            vals["desk_port"] = 0
-        if not 1024 <= vals["desk_port"] <= 65535:
-            raise ApiError(_("Port invalide (1024 à 65535)"))
-    if hosts is not None:
-        vals["desk_hosts"] = _hosts(hosts)
+def configure(on, hosts=None):
+    vals = {} if hosts is None else {"desk_hosts": _hosts(hosts)}
     if not on and not web.on():
         raise ApiError(_("C'est la seule entrée de ce serveur : active d'abord l'interface web"), 409)
-    before, moved = config.get("desk_enabled") is True, vals.get("desk_port", port()) != port()
+    before = devices.enabled(True)
     old = {k: config.get(k) for k in vals}
     config.update(**vals, desk_enabled=bool(on))
     _seen["t"] = 0.0
-    if on:
-        if moved:
-            desk.stop()
-        try:
-            _open_desk()
-        except ApiError as e:
-            config.update(**old, desk_enabled=before)
-            if before and moved:  # l'ancien port reprend
-                _open_desk()
-            raise e
-    else:
-        desk.stop_soon()
+    try:
+        sync()
+    except ApiError:
+        config.update(**old, desk_enabled=before)
+        raise
+    if not on:
         devices.close_sessions(desk=True)
     if before != bool(on):
         log_login(_("Administration depuis un PC activée") if on else _("Administration depuis un PC désactivée"))
@@ -224,7 +229,7 @@ def set_web(on, force=False):
             web.start()
         except OSError as e:
             raise ApiError(_("L'interface web ne s'ouvre pas : {error}", error=e.strerror or e), 409) from None
-    elif not force and not (desk.on() and devices.admins()):
+    elif not force and not (info()["running"] and devices.admins()):
         raise ApiError(_("Relie d'abord un PC qui peut administrer le serveur : sinon, plus rien ne permettrait de l'ouvrir"), 409)
     before = config.get("web_enabled") is not False
     config.update(web_enabled=bool(on))
@@ -238,16 +243,29 @@ def set_web(on, force=False):
 def pair(rights=()):
     """Lien d'ajout d'un PC, valable 5 minutes et une seule fois. Sans interface web, le premier PC reçoit tous les droits :
     rien d'autre ne permettrait de régler le serveur."""
-    if not desk.on():
+    if not info()["running"]:
         raise ApiError(desk.error or _("Active d'abord l'administration depuis un PC"), 409)
     if not web.on() and not devices.admins():
         rights = devices.RIGHTS
     rights = devices.clean_rights(rights, True)
     if not any(r in devices.DESK_RIGHTS for r in rights):
         raise ApiError(_("Choisis au moins un droit pour ce PC"))
+    return {**_link("desk", devices.open_pairing(True, rights)), "rights": rights}
+
+
+def _link(kind, secret):
     urls = addresses()
-    q = urllib.parse.urlencode([*(("url", u) for u in urls), ("s", devices.open_pairing(True, rights)), ("fp", fingerprint())])
-    return {"link": f"blinkercode://desk?{q}", "expires": devices.PAIR_TTL, "addresses": urls, "rights": rights}
+    q = urllib.parse.urlencode([*(("url", u) for u in urls), ("s", secret), ("fp", fingerprint())])
+    return {"link": f"blinkercode://{kind}?{q}", "expires": devices.PAIR_TTL, "addresses": urls}
+
+
+def pair_phone():
+    """Lien du QR code : par la passerelle, ou par ici avec l'empreinte du certificat."""
+    if not phones():
+        return devices.start_pairing()
+    if not desk.on():
+        raise ApiError(desk.error or _("Active d'abord l'accès mobile"), 409)
+    return _link("pair", devices.open_pairing(False))
 
 
 # --- Droits ------------------------------------------------------------------------
@@ -281,12 +299,13 @@ def set_rights(device_id, rights):
     devices.set_rights(device_id, rights)
 
 
-def session(data, ip):
-    """Session d'administration ; le PC apprend au passage les adresses du moment et celle de la passerelle."""
-    out = devices.open_session(data, ip, desk=True)
+def session(data, ip, pc=True):
+    """Session ouverte par ici ; l'application apprend au passage les adresses du moment, et un PC celle de la passerelle."""
+    out = devices.open_session(data, ip, desk=pc)
     if out.get("session"):
         out["desk"] = addresses_seen()
-        out["gateway"] = config.get("mobile_url") or "" if devices.enabled() else ""
+        if pc:
+            out["gateway"] = config.get("mobile_url") or "" if devices.enabled() and not phones() else ""
     return out
 
 
@@ -303,10 +322,10 @@ def addresses_seen():
 
 def start():
     """Au démarrage : un refus est écrit au journal et dans les réglages, sans arrêter BlinkerCode."""
-    if config.get("desk_enabled") is not True:
+    if not (devices.enabled(True) or phones()):
         return
     try:
-        _open_desk()
-        print(_("Administration depuis un PC : port {port}, chiffrée", port=port()), flush=True)
+        sync()
+        print(_("Entrée directe des applications : port {port}, chiffrée", port=port()), flush=True)
     except ApiError as e:
-        print(_("Administration depuis un PC indisponible : {error}", error=e), flush=True)
+        print(_("Entrée directe des applications indisponible : {error}", error=e), flush=True)

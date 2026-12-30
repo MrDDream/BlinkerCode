@@ -46,7 +46,7 @@ export function mountDevices(box, totp) {
         <p class="hint">${t('L’application pour Windows. Un PC ajouté ici peut faire plus qu’un téléphone, selon les droits que tu lui donnes, par ton réseau local ou ton VPN. Rien n’est ouvert sur Internet.')}</p>
         ${desk.error ? `<div class="notice warn">${esc(desk.error)}</div>` : ''}
         ${ask2('pc')}${pairing?.desk ? pcLink() : ''}${list('pc', t('Aucun PC relié.'))}
-        <div class="row">${desk.enabled ? `<span class="small muted grow">${t('Administration ouverte, chiffrée, port {port}.', { port: desk.port })}</span><button type="button" class="btn sm" data-act="desk-set">${t('Régler')}</button><button type="button" class="btn sm danger" data-act="desk-off">${t('Désactiver')}</button>`
+        <div class="row">${desk.enabled ? `<span class="small muted grow">${t('Administration ouverte, chiffrée.')}</span><button type="button" class="btn sm" data-act="desk-set">${t('Régler')}</button><button type="button" class="btn sm danger" data-act="desk-off">${t('Désactiver')}</button>`
     : `<span class="small muted grow">${t('Administration depuis un PC désactivée.')}</span><button type="button" class="btn primary" data-act="desk-set">${t('Activer')}</button>`}</div></section>
       <section class="card form-section" data-kind="phone"><div class="card-head"><h2>${t('Téléphones')}</h2>${dev.enabled && !pairing ? `<button type="button" class="btn primary" data-act="dev-pair">${ic('plus', 18, 2)}${t('Ajouter un téléphone')}</button>` : ''}</div>
         ${dev.enabled ? '' : `<div class="notice row" style="justify-content:space-between"><span>${t('L’accès mobile est désactivé sur ce serveur.')}</span><a class="btn" href="#/parametres" data-act="to-mobile">${t('Ouvrir les paramètres')}</a></div>`}
@@ -69,10 +69,9 @@ export function mountDevices(box, totp) {
       const r = await api('POST', '/api/desk/pair', { rights: chosen(f), ...pass(f) });
       pairing = { link: r.link, desk: true }; dev = await api('GET', '/api/devices'); draw();
     }, t('Créer le lien')),
-    'desk-set': () => formDialog(`<h2>${t('Administration depuis un PC')}</h2><p class="hint">${t('Ouvre un port chiffré à part, joignable seulement par ton réseau local ou ton VPN. Avec Docker, ce port doit aussi être ouvert dans le conteneur.')}</p>
-      <label class="field"><span>${t('Port')}</span><input name="port" class="mono" type="number" min="1024" max="65535" value="${esc(desk.port)}" required></label>
+    'desk-set': () => formDialog(`<h2>${t('Administration depuis un PC')}</h2><p class="hint">${t('Une entrée chiffrée, sur le même port que cette page : rien de plus à ouvrir. Elle répond seulement à ton réseau local et à ton VPN.')}</p>
       <label class="field"><span>${t('Adresses du serveur (facultatif)')}</span><input name="hosts" class="mono" value="${esc(desk.hosts.join(', '))}" placeholder="192.168.1.10"><span class="hint">${t('Vide : trouvées toutes seules.')}</span></label>${confirmFields(totp())}`, async (f) => {
-      desk = await api('PUT', '/api/desk', { enabled: true, port: +f.port.value, hosts: f.hosts.value.split(/[\s,]+/).filter(Boolean), ...pass(f) }); draw(); toast(t('Enregistré'));
+      desk = await api('PUT', '/api/desk', { enabled: true, hosts: f.hosts.value.split(/[\s,]+/).filter(Boolean), ...pass(f) }); draw(); toast(t('Enregistré'));
     }, desk.enabled ? t('Enregistrer') : t('Activer')),
     'desk-off': () => formDialog(`<h2>${t('Désactiver l’administration depuis un PC ?')}</h2><p class="hint">${t('Les PC reliés gardent leur place dans la liste, mais n’administrent plus le serveur.')}</p>${confirmFields(totp())}`, async (f) => {
       desk = await api('PUT', '/api/desk', { enabled: false, ...pass(f) }); draw();

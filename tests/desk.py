@@ -71,16 +71,32 @@ class Pc(Phone):
         return out
 
 
+class DirectPhone(Pc):
+    """Un téléphone par l'entrée directe : il s'annonce, et garde les textes signés d'un téléphone."""
+
+    def http(self, method, target, body=b"", headers=None, expect=200, raw=False):
+        return super().http(method, target, body, {"X-Helm-App": "phone", **(headers or {})}, expect, raw)
+
+    def pair(self, link, expect=200, **change):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.port, self.fp = urllib.parse.urlsplit(q["url"][0]).port, q["fp"][0]
+        return Phone.pair(self, link, expect, **change)
+
+    def login(self, expect=200):
+        return Phone.login(self, expect)
+
+
 class World:
     """BlinkerCode isolé, avec la commande « blinkercode » qui lui parle."""
 
     def __init__(self, tmp, **env):
-        self.tmp, self.port, self.dport, self.gport = tmp, free_port(), free_port(), free_port()
+        self.tmp, self.port, self.gport = tmp, free_port(), free_port()
+        self.dport = int(env.get("BLINKERCODE_DESK_PORT") or self.port)  # un seul port, sauf demande
         for d in ("projets", "home"):
             (tmp / d).mkdir(parents=True)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("BLINKERCODE", "HELMSHELL"))}
         self.env.update(HOME=str(tmp / "home"), BLINKERCODE_DATA=str(tmp / "data"), PROJECTS_ROOT=str(tmp / "projets"), BLINKERCODE_PORT=str(self.port),
-                        BLINKERCODE_HOST="127.0.0.1", BLINKERCODE_DESK_PORT=str(self.dport), BLINKERCODE_TMUX_SOCKET=str(tmp / "tmux.sock"),
+                        BLINKERCODE_HOST="127.0.0.1", BLINKERCODE_TMUX_SOCKET=str(tmp / "tmux.sock"),
                         BLINKERCODE_LANGUAGE="fr", SHELL="/bin/sh", BLINKERCODE_UPDATE_CHECK="0", CLAUDE_BIN="/bin/true", CODEX_BIN="/bin/true", **env)
         subprocess.run(["tmux", "-S", tmp / "tmux.sock", "new-session", "-d", "-s", "_garde"], check=True, env=self.env)
         self.start()
@@ -131,10 +147,34 @@ class World:
         subprocess.run(["tmux", "-S", self.tmp / "tmux.sock", "kill-server"], capture_output=True)
 
 
-def listening(port):
+def opened(port):
     with socket.socket() as s:
         s.settimeout(1)
         return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def talks(port, first):
+    """Ce port répond-il quelque chose à ces premiers octets ?"""
+    try:
+        with socket.create_connection(("127.0.0.1", port), 3) as s:
+            s.sendall(first)
+            return bool(s.recv(10))
+    except OSError:
+        return False
+
+
+def page(port):
+    return talks(port, b"GET /api/auth-info HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+
+
+def direct(port):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    try:
+        with ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), 3)):
+            return True
+    except OSError:
+        return False
 
 
 def until(fn, wait=8):
@@ -171,14 +211,14 @@ def main():
 
             def closed():
                 s = c.call("GET", "/api/desk")
-                assert not s["enabled"] and not s["running"] and s["web"] and not listening(w.dport), s
+                assert not s["enabled"] and not s["running"] and s["web"] and not direct(w.dport), s
                 c.call("PUT", "/api/desk", {"enabled": True}, expect=403)
                 c.call("PUT", "/api/desk", {"enabled": True, "password": "faux"}, expect=403)
                 c.call("POST", "/api/desk/pair", {**me, "rights": ALL}, expect=409)
-                for bad in ({"port": 80}, {"port": "x"}, {"hosts": ["8.8.8.8"]}, {"hosts": ["a b;c"]}):
+                for bad in ({"hosts": ["8.8.8.8"]}, {"hosts": ["a b;c"]}):
                     c.call("PUT", "/api/desk", {**me, "enabled": True, **bad}, expect=400)
-                assert not listening(w.dport)
-                assert c.call("PUT", "/api/desk", {**me, "enabled": True, "hosts": ["127.0.0.1"]})["running"] and listening(w.dport)
+                assert not direct(w.dport)
+                assert c.call("PUT", "/api/desk", {**me, "enabled": True, "hosts": ["127.0.0.1"]})["running"] and direct(w.dport)
                 for f in ("desk", "desk/cle.pem", "desk/certificat.pem", "ctl.sock"):
                     assert (w.tmp / "data" / f).stat().st_mode & 0o077 == 0, f
             check("fermée par défaut, mot de passe demandé, adresse publique refusée", closed)
@@ -265,12 +305,14 @@ def main():
                 big = {"Content-Length": "1000001"}                                               # annoncé trop gros : refusé sans être lu
                 pc.http("POST", "/m/session", headers=big, expect=413)
                 pc.http("POST", "/m/api/backup/open", headers={**big, "X-Helm-Session": "0" * 32}, expect=413)
-                with socket.create_connection(("127.0.0.1", w.dport), 5) as s:                    # en clair : rien ne répond
-                    s.sendall(b"GET /m/api/projects HTTP/1.1\r\nHost: x\r\n\r\n")
-                    try:
-                        assert b"HTTP/" not in s.recv(100)
-                    except ConnectionError:
-                        pass
+                with socket.create_connection(("127.0.0.1", w.port), 5) as s:                      # en clair, c'est la page web : signature et session n'y valent rien
+                    s.sendall(b"GET /m/api/projects HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" + "".join(f"{k}: {v}\r\n" for k, v in pc.headers("GET", "/m/api/projects").items()).encode() + b"\r\n")
+                    got = s.recv(200)
+                    assert b"text/html" in got, got
+                for h in ("X-Forwarded-For", "Forwarded", "CF-Connecting-IP"):                      # relayé par un proxy : rien ne répond
+                    with pc.open() as s:
+                        s.sendall(f"POST /m/challenge HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n{h}: 192.168.1.4\r\n\r\n{{}}".encode())
+                        assert not s.recv(100), h
                 ctx = ssl.create_default_context()
                 ctx.check_hostname, ctx.verify_mode, ctx.maximum_version = False, ssl.CERT_NONE, ssl.TLSVersion.TLSv1_2
                 try:
@@ -321,6 +363,69 @@ def main():
                 assert pc.login()["gateway"] == base
             check("téléphone et passerelle : aucun passage vers l'administration", two_doors)
 
+            def direct_phone():
+                """Sans passerelle : le téléphone entre par le même port, avec ses droits de téléphone et rien d'autre."""
+                ph = DirectPhone(t, "Pixel direct")
+                ph.port, ph.fp = pc.port, pc.fp
+                try:
+                    ph.post("/m/challenge", {})
+                    raise RuntimeError("entrée ouverte aux téléphones sans l'avoir demandé")
+                except (IndexError, ConnectionError, ssl.SSLError):
+                    pass
+                before = c.call("GET", "/api/devices")["url"]
+                c.call("POST", "/api/gateway", {"kind": "local"})
+                dlink = c.call("POST", "/api/desk/pair", {**me, "rights": ALL})["link"]
+                ph.pair(dlink, expect=403)                                                        # lien de PC
+                link = c.call("POST", "/api/devices/pair", {})["link"]
+                Pc(t, "Faux PC").pair(link, expect=403)
+                ph.pair(link)
+                c.call("POST", f"/api/devices/{ph.id}/approve", {"rights": ALL})
+                r = ph.login()
+                assert r["desk"] == [f"https://127.0.0.1:{w.dport}"] and "gateway" not in r, r
+                assert ph.call("GET", "/api/projects")[0]["slug"] == slug
+                for m, p in (("GET", "/api/settings"), ("GET", "/api/devices"), ("GET", "/api/desk"), ("GET", "/api/terminals"), ("POST", "/api/term"), ("GET", "/api/device")):
+                    ph.call(m, p, None if m == "GET" else {}, expect=404)
+                ph.call("POST", "/api/schedules", {"slug": slug, "kind": "command", "text": "id", "when": {}}, expect=403)
+                assert not any(m["id"] == "full-access" for a in ph.call("GET", "/api/agents")["agents"] for m in a.get("modes", []))
+                big = {"Content-Length": "1000001"}
+                ph.http("POST", "/m/api/backup/open", headers={**big, "X-Helm-Session": ph.sid}, expect=404)
+                # Sans s'annoncer, ses signatures ne valent rien ; et un PC qui s'annonce téléphone n'y gagne rien
+                spy = Pc(t)
+                spy.port, spy.fp, spy.sid, spy.key, spy.pem, spy.id, spy.root = ph.port, ph.fp, ph.sid, ph.key, ph.pem, ph.id, ph.root
+                spy.call("GET", "/api/projects", expect=401)
+                spy.login(expect=403)
+                pc.login()
+                h = pc.headers("GET", "/m/api/projects")
+                pc.http("GET", "/m/api/projects", headers={**h, "X-Helm-App": "phone"}, expect=401)
+                assert pc.login()["gateway"] == ""                                                # pas de passerelle à donner au PC
+                # Une connexion gardée ouverte : les droits se décident à chaque requête
+                with pc.open() as s:
+                    for who, extra, want in ((pc, "", b" 200 "), (ph, "X-Helm-App: phone\r\n", b" 404 "), (pc, "", b" 200 ")):
+                        s.sendall(b"GET /m/api/settings HTTP/1.1\r\nHost: x\r\n" + (extra + "".join(f"{k}: {v}\r\n" for k, v in who.headers("GET", "/m/api/settings").items())).encode() + b"\r\n")
+                        data = b""
+                        while b"\r\n\r\n" not in data:
+                            data += s.recv(65536)
+                        assert want in data.split(b"\r\n")[0], data[:80]
+                        head, _sep, body = data.partition(b"\r\n\r\n")
+                        left = int(next(x for x in head.split(b"\r\n") if x.lower().startswith(b"content-length")).split(b":")[1]) - len(body)
+                        while left > 0:
+                            left -= len(s.recv(left))
+                w.cli("desk", "off")                                                              # un téléphone en a encore besoin
+                assert until(lambda: not c.call("GET", "/api/desk")["running"])
+                time.sleep(0.7)
+                ph.login()
+                w.cli("desk", "on")
+                c.call("PUT", "/api/devices", {"enabled": False})
+                pc.login()
+                try:
+                    ph.login()
+                    raise RuntimeError("accès mobile coupé, mais le téléphone entre")
+                except (IndexError, ConnectionError, ssl.SSLError):
+                    pass
+                c.call("DELETE", "/api/gateway")
+                c.call("PUT", "/api/devices", {"enabled": True, "url": before})
+            check("téléphone par l'entrée directe : ses droits de téléphone, rien de plus", direct_phone)
+
             def fake_server():
                 """Un autre serveur à la même adresse : le certificat ne correspond pas."""
                 d = t / "faux"
@@ -347,7 +452,7 @@ def main():
                     raise RuntimeError("faux certificat accepté")
                 before = pc.fp
                 w.cli("desk", "off")
-                assert until(lambda: not listening(w.dport))
+                assert until(lambda: not direct(w.dport))
                 w.cli("desk", "on")
                 pc.login()
                 assert hashlib.sha256(ssl.PEM_cert_to_DER_cert((w.tmp / "data/desk/certificat.pem").read_text())).hexdigest() == before, "certificat changé"
@@ -376,17 +481,20 @@ def main():
                 keep.sendall(b"GET /api/auth-info HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
                 assert b"200" in keep.recv(4096)
                 assert pc.call("PUT", "/api/desk/web", {**me, "on": False})
-                assert until(lambda: not listening(w.port))
+                assert until(lambda: not page(w.port))
                 keep.sendall(b"GET /api/auth-info HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
-                assert b"HTTP/" not in keep.recv(4096), "la page répond encore"
+                try:
+                    assert b"HTTP/" not in keep.recv(4096), "la page répond encore"
+                except ConnectionError:
+                    pass
                 pc.call("PUT", f"/api/devices/{pc.id}/rights", {"rights": ["edit"]}, expect=409)   # dernier PC : garde ce droit
                 pc.call("PUT", "/api/desk", {**me, "enabled": False}, expect=409)
                 w.stop()
                 w.start()
-                assert not listening(w.port) and listening(w.dport), "réglage oublié au redémarrage"
+                assert not page(w.port) and direct(w.dport), "réglage oublié au redémarrage"
                 pc.login()
                 pc.call("PUT", "/api/desk/web", {**me, "on": True})
-                assert until(lambda: listening(w.port))
+                assert until(lambda: page(w.port))
                 c.call("GET", "/api/me")
             check("interface web fermée et rouverte depuis le PC, gardée au redémarrage", web_off)
 
@@ -412,13 +520,26 @@ def main():
         log = (w.tmp / "srv.log").read_text()
         check("aucune erreur dans le journal du serveur", lambda: (_ for _ in ()).throw(AssertionError(log[-1500:])) if "Traceback" in log else None)
 
+        # --- un port à part, si on le demande
+        w = World(t / "c", BLINKERCODE_PASSWORD=PASSWORD, BLINKERCODE_DESK_PORT=str(free_port()))
+        try:
+            def apart():
+                assert page(w.port) and not opened(w.dport)
+                w.cli("desk", "on")
+                assert direct(w.dport) and not page(w.dport) and page(w.port) and not direct(w.port)
+                w.cli("desk", "off")
+                assert until(lambda: not opened(w.dport)) and page(w.port)
+            check("port à part : chaque entrée sur le sien", apart)
+        finally:
+            w.close()
+
         # --- serveur neuf, sans interface web
         w = World(t / "b", BLINKERCODE_HEADLESS="1", BLINKERCODE_ALLOWED_NETWORKS="127.0.0.0/8")
         try:
             one, two = Pc(t, "Premier"), Pc(t, "Second")
 
             def headless():
-                assert not listening(w.port) and listening(w.dport)
+                assert not page(w.port) and direct(w.dport)
                 s = w.status()
                 assert not s["web"] and s["running"] and s["admins"] == 0, s
                 w.cli("password", input="court\n", check=False).returncode == 1 or (_ for _ in ()).throw(AssertionError("mot de passe trop court accepté"))
@@ -484,11 +605,11 @@ def main():
                 w.cli("2fa", "off")
                 w.cli("web", "on")
                 w.start()
-                assert listening(w.port)
+                assert page(w.port)
                 Client(f"http://127.0.0.1:{w.port}").call("POST", "/api/login", {"password": "secours-du-serveur"})
                 w.cli("web", "off")
-                assert until(lambda: not listening(w.port))
-                for bad in ((), ("web",), ("web", "x"), ("desk", "on", "1", "2"), ("2fa",), ("inconnu",)):
+                assert until(lambda: not page(w.port))
+                for bad in ((), ("web",), ("web", "x"), ("desk", "on", "1"), ("2fa",), ("inconnu",)):
                     r = w.cli(*bad, check=False)
                     assert "web on|off" in r.stdout + r.stderr and r.returncode == (0 if not bad else 2), (bad, r)
             check("secours : PC perdu, serveur arrêté, mot de passe et interface web par la commande", rescue)

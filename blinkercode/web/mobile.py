@@ -1,5 +1,5 @@
 """Routes : fichiers joints, délégations, appareils, passerelle, application mobile."""
-from .. import attachments, delegate, devices, gateway_setup, mobile_app
+from .. import attachments, delegate, desk, devices, gateway_setup, mobile_app
 from ..i18n import _
 from ..util import ApiError
 from .agents import send_open
@@ -96,7 +96,7 @@ def r_devices(req, m):
 @route("PUT", r"/api/devices")
 def r_devices_put(req, m):
     d = req.json()
-    devices.configure(d.get("enabled") is True, d.get("url"))
+    gateway_setup.switch(d.get("enabled") is True, d.get("url"))
     mobile_app.refresh()
     return devices.public()
 
@@ -128,7 +128,7 @@ def r_gateway_check(req, m):
 
 @route("POST", r"/api/devices/pair")
 def r_devices_pair(req, m):
-    return devices.start_pairing()
+    return desk.pair_phone()
 
 
 @route("DELETE", r"/api/devices/pair")

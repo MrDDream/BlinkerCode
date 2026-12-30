@@ -179,7 +179,9 @@ fun SettingsScreen(vm: AppViewModel) = Screen(vm, stringResource(R.string.settin
         }
         Group(stringResource(R.string.about)) {
             Line(R.drawable.ic_sessions, stringResource(R.string.device), "${vm.prefs.deviceName}\nAndroid ${android.os.Build.VERSION.RELEASE}"); Divide()
-            Line(R.drawable.ic_term, stringResource(R.string.server), vm.prefs.server.removePrefix("https://").trimEnd('/')); Divide()
+            val direct = vm.prefs.pin.isNotEmpty() // sans passerelle : toutes les adresses essayées
+            Line(R.drawable.ic_term, stringResource(if (direct) R.string.server_direct else R.string.server),
+                if (direct) vm.prefs.hosts.replace(",", "\n") else vm.prefs.server.removePrefix("https://").trimEnd('/')); Divide()
             val u = vm.update
             val progress = vm.downloads["update"]?.progress
             if (u == null) Line(R.drawable.ic_file, stringResource(R.string.version), vm.appVersion)

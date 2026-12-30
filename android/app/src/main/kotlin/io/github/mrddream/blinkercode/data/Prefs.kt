@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 interface DeviceStore {
     var server: String
     var deviceId: String
+    var pin: String     // empreinte du certificat du serveur, sans passerelle ; vide : passerelle et HTTPS ordinaire
+    var hosts: String   // ses adresses, séparées par des virgules
 }
 
 /** Préférences privées de l'application, exclues des sauvegardes (voir le manifeste). */
@@ -19,6 +21,8 @@ class Prefs(context: Context) : DeviceStore {
     private val p = context.getSharedPreferences("blinkercode", Context.MODE_PRIVATE)
     override var server by text("server")
     override var deviceId by text("device")
+    override var pin by text("pin")
+    override var hosts by text("hosts")
     var deviceName by text("name")
     var code by text("code")            // code à comparer, tant que l'appareil n'est pas validé
     var project by text("project")      // derniers choix, proposés pour la conversation suivante
