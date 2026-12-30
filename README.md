@@ -523,6 +523,7 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
 | **Internet** | A domain name and an HTTPS proxy | Works without a VPN |
 
 - The gateway relays a short list of routes and answers 404 to everything else. It holds no secret.
+  A connected device can change your display name and photo, never your password, two-factor authentication or devices.
 - Each phone creates its own key, which cannot leave it. **You approve every device in BlinkerCode**, by comparing a
   6-digit code, and can revoke it at any time. Every request is signed: a proxy on the way cannot act in your name or
   replay a request. A proxy that terminates TLS can still read what goes through it.

@@ -531,6 +531,7 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
 
 
 - La passerelle relaie une courte liste de routes et répond 404 à tout le reste. Elle ne détient aucun secret.
+  Un appareil associé peut changer ton pseudo et ta photo, jamais ton mot de passe, la double authentification ou les appareils.
 - Chaque téléphone crée sa propre clé, qui ne peut pas en sortir. **Tu valides chaque appareil dans BlinkerCode**, en
   comparant un code à 6 chiffres, et tu peux le révoquer à tout moment. Chaque requête est signée : un proxy sur le trajet
   ne peut ni agir à ta place ni rejouer une requête. Un proxy qui termine le TLS peut en revanche lire ce qui y passe.
