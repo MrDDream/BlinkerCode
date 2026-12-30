@@ -459,7 +459,7 @@ td.app-acts { width: 1%; }
   & .side-av.has-update { box-shadow: 0 0 0 2px var(--m-s-low), 0 0 0 4px var(--m-primary); }
   & .menu button { min-height: 44px; border-radius: 14px; padding: 0 14px; font-size: 15px; }
   & dialog { background: var(--m-surface); border: 1px solid var(--m-outline-variant); & h2 { font: 400 24px/32px var(--serif); } }
-  & .toast { border-radius: 18px; }
+  & .toast { border-radius: 18px; } & .toast .btn { color: var(--m-inverse-primary); border-color: transparent; } & .toast.err .btn { color: var(--m-on-error-container); }
   & .agent-tile { border-radius: 22px; }
   & .toolbar { gap: 8px; }
 
