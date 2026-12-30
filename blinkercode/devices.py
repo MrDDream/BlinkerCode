@@ -4,7 +4,10 @@ Ce qui circule entre l'application et BlinkerCode passe par des intermédiaires 
 Rien de ce qu'ils voient ne permet donc d'agir à la place de l'appareil :
 - le secret du QR code ne circule jamais ; l'application prouve qu'elle le connaît (HMAC) ;
 - l'appareil a sa propre clé ECDSA, non exportable, qui signe chaque ouverture de session ;
-- chaque requête est signée avec une clé de session dérivée du secret, et ne peut servir qu'une fois."""
+- chaque requête est signée avec une clé de session dérivée du secret, et ne peut servir qu'une fois.
+
+Un PC peut en plus recevoir l'administration, par une entrée à part (desk.py). Ce droit n'est donné qu'à un appareil ajouté
+par cette entrée, et ses sessions n'y servent que là : ce qui passe par la passerelle ne vaut jamais plus qu'un téléphone."""
 import base64
 import hashlib
 import hmac
@@ -25,12 +28,17 @@ SESSION_TTL = 3600
 CHALLENGE_TTL = 60
 SKEW = 300           # écart d'horloge toléré, et durée de mémoire des requêtes déjà vues (s)
 MAX_DEVICES = 20
+# Droits accordés appareil par appareil. Les premiers valent pour tous ; les autres seulement pour un PC, par son entrée
+# à part (desk.py). « settings » permet de tout changer, « terminal » de tout lancer : ils valent le serveur entier.
+PHONE_RIGHTS = ("files", "preview")
+DESK_RIGHTS = ("edit", "deploy", "terminal", "settings")
+RIGHTS = PHONE_RIGHTS + DESK_RIGHTS
 FAIL_MAX, FAIL_WINDOW = 20, 600
 FILE = config.DATA_DIR / "devices.json"
 
 _lock = threading.RLock()
-_pairing = None      # {"secret": bytes, "exp"} : une seule période d'ajout à la fois, à usage unique
-_sessions = {}       # sid -> {"device", "key", "exp", "seen": {nonce: t}}
+_pairing = None      # {"secret": bytes, "exp", "desk": bool, "rights": […]} : une seule période d'ajout à la fois, à usage unique
+_sessions = {}       # sid -> {"device", "key", "exp", "desk", "seen": {nonce: t}}
 _used = {}           # défis déjà utilisés -> expiration
 _fails = {}          # ip -> [t]
 _devices = None
@@ -43,6 +51,9 @@ def _load():
         try:
             d = json.loads(FILE.read_text())
             _devices, _gone = d["devices"], d.get("gone") or {}
+            for x in _devices:  # avant les droits par appareil, deux réglages valaient pour tous
+                if "rights" not in x:
+                    x["rights"] = [r for r in PHONE_RIGHTS if config.get("mobile_" + r) is True]
         except (OSError, ValueError, KeyError, TypeError):
             _devices = []
     return _devices
@@ -73,20 +84,32 @@ def _remove(d):
         del _gone[k]
 
 
-def enabled():
-    return config.get("mobile_enabled") is True
+def enabled(desk=False):
+    return config.get("desk_enabled" if desk else "mobile_enabled") is True
+
+
+def _label_of(desk):
+    """Début des textes signés : ce qui est signé pour une entrée ne vaut rien à l'autre."""
+    return "blinkercode-desk" if desk else "helmshell"
 
 
 # --- Côté BlinkerCode (interface web) ------------------------------------------------
 
+def kind(d):
+    """« pc » ou « phone », pour les ranger. Seulement un affichage : les droits dépendent de `desk`, jamais du modèle annoncé."""
+    return "pc" if d.get("desk") or re.match(r"(?i)windows|linux|mac", d.get("model") or "") else "phone"
+
+
 def public():
     with _lock:
-        items = [{k: d.get(k) for k in ("id", "name", "model", "status", "created", "seen", "ip", "code")} for d in _load()]
+        items = [{k: d.get(k) for k in ("id", "name", "model", "status", "created", "seen", "ip", "code")} | {"desk": bool(d.get("desk")), "kind": kind(d), "rights": list(d.get("rights") or [])}
+                 for d in _load()]
         left = int(_pairing["exp"] - time.time()) if _pairing else 0
+        desk = bool(left > 0 and _pairing["desk"])
     for d in items:
         if d["status"] != "pending":
             d["code"] = None
-    return {"enabled": enabled(), "url": config.get("mobile_url") or "", "preview": config.get("mobile_preview") is True, "files": config.get("mobile_files") is True, "devices": items, "pairing": max(0, left)}
+    return {"enabled": enabled(), "url": config.get("mobile_url") or "", "devices": items, "pairing": max(0, left), "pairing_desk": desk}
 
 
 def configure(on, url):
@@ -97,10 +120,17 @@ def configure(on, url):
         raise ApiError(_("Indique l'adresse de la passerelle mobile"))
     config.update(mobile_enabled=bool(on), mobile_url=url)
     if not on:
-        with _lock:
-            _sessions.clear()
+        close_sessions(desk=False)
+
+
+def close_sessions(desk, device_id=None):
+    """Ferme les sessions d'une entrée (toutes, ou celles d'un appareil), et l'ajout en cours."""
+    with _lock:
+        for sid in [s for s, v in _sessions.items() if v["desk"] == desk and device_id in (None, v["device"])]:
+            del _sessions[sid]
+        if device_id is None and _pairing and _pairing["desk"] == desk:
             _stop_pairing()
-        _poke()
+    _poke()
 
 
 def _stop_pairing():
@@ -108,17 +138,22 @@ def _stop_pairing():
     _pairing = None
 
 
-def start_pairing():
-    """Ouvre l'ajout d'un appareil pendant 5 minutes. Renvoie le lien à afficher en QR code."""
+def open_pairing(desk, rights=()):
+    """Ouvre l'ajout d'un appareil pendant 5 minutes. Renvoie le secret, en base 32."""
     global _pairing
-    if not enabled():
-        raise ApiError(_("Active d'abord l'accès mobile"), 409)
     with _lock:
         if len(_load()) >= MAX_DEVICES:
             raise ApiError(_("Trop d'appareils : retires-en un d'abord"), 409)
         raw = secrets.token_bytes(20)
-        _pairing = {"secret": raw, "exp": time.time() + PAIR_TTL}
-    q = urllib.parse.urlencode({"url": config.get("mobile_url"), "s": base64.b32encode(raw).decode()})
+        _pairing = {"secret": raw, "exp": time.time() + PAIR_TTL, "desk": desk, "rights": clean_rights(rights, desk)}
+    return base64.b32encode(raw).decode()
+
+
+def start_pairing():
+    """Lien à afficher en QR code."""
+    if not enabled():
+        raise ApiError(_("Active d'abord l'accès mobile"), 409)
+    q = urllib.parse.urlencode({"url": config.get("mobile_url"), "s": open_pairing(False)})
     return {"link": f"blinkercode://pair?{q}", "expires": PAIR_TTL}
 
 
@@ -127,18 +162,63 @@ def cancel_pairing():
         _stop_pairing()
 
 
-def decide(device_id, ok):
+def clean_rights(rights, desk):
+    return [r for r in (RIGHTS if desk else PHONE_RIGHTS) if r in (rights if isinstance(rights, (list, tuple)) else ())]
+
+
+def decide(device_id, ok, rights=None):
+    """`rights` : ceux d'un téléphone. Un PC garde ceux choisis en créant son lien, qui a demandé le mot de passe."""
     with _lock:
         d = _get(device_id)
         if not d or d["status"] != "pending":
             raise ApiError(_("Cette demande n'existe plus"), 404)
         if ok:
             d.update(status="active", approved=time.time())
+            if not d.get("desk"):
+                d["rights"] = clean_rights(rights, False)
         else:
             _remove(d)
         _save()
     log_login(_("Appareil mobile validé : {name}", name=d["name"]) if ok
               else _("Appareil mobile refusé : {name}", name=d["name"]))
+
+
+def is_admin(d):
+    """Ce PC peut-il se servir de l'entrée d'administration ?"""
+    return bool(d.get("desk")) and any(r in DESK_RIGHTS for r in d.get("rights") or ())
+
+
+def gains(device_id, rights):
+    """Droits de PC que ce changement ajouterait : ceux-là demandent le mot de passe."""
+    with _lock:
+        have = rights_of(device_id)
+        return [r for r in clean_rights(rights, bool(_get(device_id).get("desk"))) if r in DESK_RIGHTS and r not in have]
+
+
+def rights_of(device_id):
+    with _lock:
+        d = _get(device_id)
+        if not d or d["status"] != "active":
+            raise ApiError(_("Appareil inconnu"), 404)
+        return list(d.get("rights") or [])
+
+
+def set_rights(device_id, rights):
+    """Un téléphone ne peut recevoir que les droits d'un téléphone, quoi que contienne la demande."""
+    with _lock:
+        rights_of(device_id)
+        d = _get(device_id)
+        d["rights"] = clean_rights(rights, bool(d.get("desk")))
+        _save()
+        names = ", ".join(d["rights"]) or "-"
+    log_login(_("Droits de l'appareil {name} : {rights}", name=d["name"], rights=names))
+    close_sessions(True, device_id)  # le PC en rouvre une, avec ses nouveaux droits
+
+
+def admins():
+    """PC qui peuvent changer les réglages du serveur."""
+    with _lock:
+        return [d["id"] for d in _load() if d["status"] == "active" and d.get("desk") and "settings" in (d.get("rights") or ())]
 
 
 def rename(device_id, name):
@@ -181,6 +261,7 @@ def restore(items):
                     continue
                 dev = {"id": hashlib.sha256(bytes.fromhex(pub)).hexdigest()[:16], "name": _label(x.get("name")) or "Android",
                        "model": _label(x.get("model")), "pub": pub, "key": x["key"], "status": "active", "code": None,
+                       "desk": x.get("desk") is True, "rights": clean_rights(x.get("rights"), False),  # ceux d'un PC : à accorder de nouveau
                        "created": float(x.get("created") or time.time()), "seen": None, "ip": ""}
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
@@ -223,7 +304,7 @@ def _fail(ip, status=401):
     return Denied(status)
 
 
-def pair(data, ip):
+def pair(data, ip, desk=False):
     """Demande d'ajout : {pub, name, model, mac}. L'appareil reste « en attente » jusqu'à la validation dans BlinkerCode."""
     if _blocked(ip):
         raise Denied(429)
@@ -233,15 +314,15 @@ def pair(data, ip):
     except ValueError:
         raise _fail(ip, 403) from None
     with _lock:
-        if not _pairing or _pairing["exp"] < time.time():
+        if not _pairing or _pairing["exp"] < time.time() or _pairing["desk"] != desk:
             raise _fail(ip, 403)
-        s = _pairing["secret"]
-        if not hmac.compare_digest(_mac(s, "helmshell-pair", pub, name, model).hexdigest(), mac.lower()):
+        s, rights = _pairing["secret"], _pairing["rights"]
+        if not hmac.compare_digest(_mac(s, _label_of(desk) + "-pair", pub, name, model).hexdigest(), mac.lower()):
             raise _fail(ip, 403)
         _stop_pairing()  # usage unique
         pub = pub.lower()
-        dev = {"id": hashlib.sha256(bytes.fromhex(pub)).hexdigest()[:16], "name": _label(name) or "Android",
-               "model": _label(model), "pub": pub, "key": _mac(s, "helmshell-key", pub).hexdigest(), "status": "pending",
+        dev = {"id": hashlib.sha256(bytes.fromhex(pub)).hexdigest()[:16], "name": _label(name) or ("PC" if desk else "Android"),
+               "desk": desk, "rights": rights, "model": _label(model), "pub": pub, "key": _mac(s, "helmshell-key", pub).hexdigest(), "status": "pending",
                "code": f"{int(_mac(s, 'helmshell-code', pub).hexdigest()[:12], 16) % 1_000_000:06d}",
                "created": time.time(), "seen": None, "ip": ip}
         _load()[:] = [d for d in _load() if d["id"] != dev["id"]]
@@ -273,7 +354,7 @@ def _check_challenge(nonce):
         return False
 
 
-def open_session(data, ip):
+def open_session(data, ip, desk=False):
     """{id, nonce, sig} → session d'une heure, ou {"status": "pending"} tant que l'appareil n'est pas validé."""
     if _blocked(ip):
         raise Denied(429)
@@ -290,7 +371,7 @@ def open_session(data, ip):
         raw = base64.b64decode(sig, validate=True)
     except ValueError:
         raise _fail(ip) from None
-    if not p256.verify(d["pub"], f"helmshell-session\n{did}\n{nonce}".encode(), raw):
+    if not p256.verify(d["pub"], f"{_label_of(desk)}-session\n{did}\n{nonce}".encode(), raw):
         raise _fail(ip)
     now = time.time()
     with _lock:
@@ -303,13 +384,15 @@ def open_session(data, ip):
         _used[nonce] = now + CHALLENGE_TTL + 5
         if cur["status"] != "active":
             return {"status": "pending"}
+        if desk and not is_admin(cur):
+            raise ApiError(_("L'administration a été retirée à ce PC"), 403)
         for k in [k for k, v in _sessions.items() if v["exp"] < now]:
             del _sessions[k]
         mine = sorted((v["exp"], k) for k, v in _sessions.items() if v["device"] == did)
         for _exp, k in mine[:-4]:
             del _sessions[k]
         sid = secrets.token_hex(16)
-        _sessions[sid] = {"device": did, "key": _mac(bytes.fromhex(cur["key"]), "session", nonce).digest(),
+        _sessions[sid] = {"device": did, "key": _mac(bytes.fromhex(cur["key"]), "desk-session" if desk else "session", nonce).digest(), "desk": desk,
                           "exp": now + SESSION_TTL, "seen": {}}
         if not cur.get("seen") or cur.get("ip") != ip:
             log_login(_("Appareil mobile {name} connecté depuis {ip}", name=cur["name"], ip=ip))
@@ -318,13 +401,13 @@ def open_session(data, ip):
     return {"status": "active", "session": sid, "expires": SESSION_TTL}
 
 
-def authenticate(headers, method, target, body):
+def authenticate(headers, method, target, body, desk=False):
     """Vérifie la signature d'une requête. Renvoie (session, appareil) ou lève Denied."""
     sid, ts, nonce, sig = (headers.get("X-Helm-" + k) or "" for k in ("Session", "Time", "Nonce", "Sig"))
     now = time.time()
     with _lock:
         s = _sessions.get(sid)
-        if not s or s["exp"] < now or not enabled():
+        if not s or s["desk"] != desk or s["exp"] < now or not enabled(desk):
             raise Denied()
         want = _mac(s["key"], method, target, ts, nonce, hashlib.sha256(body).hexdigest()).hexdigest()
         if not hmac.compare_digest(want.encode(), sig.encode()):
@@ -335,7 +418,7 @@ def authenticate(headers, method, target, body):
             del s["seen"][k]
         s["seen"][nonce] = now
         d = _get(s["device"])
-        if not d or d["status"] != "active":
+        if not d or d["status"] != "active" or (desk and not is_admin(d)):
             raise Denied()
         return sid, dict(d)
 
@@ -344,4 +427,4 @@ def still_valid(sid):
     with _lock:
         s = _sessions.get(sid)
         d = _get(s["device"]) if s else None
-        return bool(enabled() and s and s["exp"] > time.time() and d and d["status"] == "active")
+        return bool(s and enabled(s["desk"]) and s["exp"] > time.time() and d and d["status"] == "active" and (not s["desk"] or is_admin(d)))

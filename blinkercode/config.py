@@ -121,10 +121,12 @@ DEFAULTS = {
     "passkeys": [],        # clés d'accès : clés publiques seulement (voir passkeys.py)
     "passkey_user": "",
     "access": {},          # accès réseau (voir access.py) ; vide = BLINKERCODE_ALLOWED_NETWORKS
+    "web_enabled": True,      # interface web servie (sinon : l'application de bureau seulement, voir desk.py)
+    "desk_enabled": False,    # administration depuis un PC, par une entrée chiffrée à part (voir desk.py)
+    "desk_port": 0,           # 0 = BLINKERCODE_DESK_PORT, ou 8789
+    "desk_hosts": [],         # adresses données au PC ; vide = trouvées sur le serveur
     "mobile_enabled": False,  # accès des appareils mobiles par la passerelle (voir devices.py)
     "mobile_url": "",
-    "mobile_files": False,    # lecture des fichiers des projets sur les téléphones reliés
-    "mobile_preview": False,  # aperçu du site des projets sur les téléphones reliés
     "mobile_gateway": None,  # passerelle installée d'ici (voir gateway_setup.py)
     "agents_delegate": True,  # les agents peuvent demander à déléguer (accord toujours demandé, voir delegate.py)
     "setup": "",           # "todo" : installation neuve, l'assistant de premier lancement s'affiche (voir installer.py)
@@ -308,6 +310,8 @@ def ensure_initialized():
         update(language=lang)
     if not _file_existed and not cfg.get("setup"):
         update(setup="todo")
+        if os.environ.get("BLINKERCODE_HEADLESS") == "1":  # premier démarrage seulement : ensuite, « blinkercode web on »
+            update(web_enabled=False, desk_enabled=True)
     if not cfg.get("secret"):
         update(secret=secrets.token_hex(32))
     if not os.environ.get("BLINKERCODE_PASSWORD") and not cfg.get("password_hash"):

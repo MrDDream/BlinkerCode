@@ -7,6 +7,7 @@ import { $, $$, ago, api, ask, enc, fail, ic, toast } from './core.js';
 import { agentLogo, agentShort, agentsInfo } from './agents.js';
 import { importDialog, remoteInfo } from './forges.js';
 import { menu } from './menus.js';
+import { keep } from './drafts.js';
 
 let diffMode = 'unified';
 try { diffMode = localStorage.getItem('blinkercode.diff') || 'unified'; } catch (_) { /* défaut */ }
@@ -77,6 +78,7 @@ export function gitPart(page) {
       ${g.changes.length ? `<section class="card git-diff" aria-label="${t('Différences')}">${S.change ? `<div class="diff-head"><button type="button" class="btn icon sm git-back" data-act="diff" data-path="${esc(S.change)}" aria-label="${t('Fermer le fichier')}">${ic('arrowLeft', 20, 2)}</button><span class="mono ellipsis grow">${esc(S.change)}</span>${diffSeg()}</div><div class="diffview">${renderDiff(S.diff, diffMode, { showNames: false })}</div>`
     : `<div class="empty">${t('Choisis un fichier pour voir ses changements.')}</div>`}</section>` : ''}</div>`;
     if ($('.git-diff .diffview')) $('.git-diff .diffview').scrollTop = scroll;
+    if ($('#commit-msg')) $('#commit-msg').oninput = (e) => { S.commitMsg = e.target.value; keep(`commit|${slug}`, S.commitMsg); };
     // Sur un écran large, le premier fichier est ouvert d'office
     if (!S.change && g.changes.length && !S.autoDiff && matchMedia('(min-width: 1101px)').matches) { S.autoDiff = true; showDiff(g.changes[0].path); }
     if (!S.log) loadLog();
@@ -266,7 +268,7 @@ export function gitPart(page) {
         await api('POST', `${P}/git/commit`, { message, push: el.dataset.push === '1', paths });
         toast(S.git.remote && el.dataset.push === '1' ? t('Commit validé et poussé') : t('Commit validé'));
         $('#commit-msg').value = '';
-        S.commitMsg = '';
+        S.commitMsg = ''; keep(`commit|${slug}`, '');
         S.change = null; S.autoDiff = false; S.log = null; S.unchecked = new Set();
       } catch (e) { fail(e); }
       await loadGit(); drawGit(); page.drawTabs(); page.drawPills();
@@ -274,7 +276,7 @@ export function gitPart(page) {
     suggest: async (el) => {
       el.disabled = true;
       el.innerHTML = `<span class="spin"></span>${t('{agent} rédige…', { agent: agentShort(agentsInfo?.default_agent) })}`;
-      try { const r = await api('POST', `${P}/git/suggest`); if ($('#commit-msg')) $('#commit-msg').value = r.message; } catch (e) { fail(e); }
+      try { const r = await api('POST', `${P}/git/suggest`); S.commitMsg = r.message; keep(`commit|${slug}`, r.message); if ($('#commit-msg')) $('#commit-msg').value = r.message; } catch (e) { fail(e); }
       el.disabled = false;
       el.innerHTML = `${ic('spark', 14)}${t('Rédiger avec {agent}', { agent: agentShort(agentsInfo?.default_agent) })}`;
     },

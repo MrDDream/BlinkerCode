@@ -11,6 +11,7 @@ import {
 } from './agents.js';
 import { contPref, withTrust } from './launch.js';
 import { actsHtml, brQ, FREE, givenCard, liveLine, qs, taskRows, userBubble } from './common.js';
+import { keep, kept } from './drafts.js';
 import { answerMenu, askData, fillForm, formAnswers, formCard, formDrafts, growArea, menuCard, saveForm, sendKey } from './home.js';
 import { editPlan, fillPlan, morePlan, openPlan, planCard } from './plan.js';
 import { modeIcon } from './status.js';
@@ -153,26 +154,28 @@ export function chatPart(page) {
     b.disabled = S.files.some((f) => !f.done && !f.error);
   }
   function drawFiles() {
+    page.keepMsg();
     setHTML($('#chat-files'), S.files.map((f, i) => `<span class="fchip ${f.error ? 'err' : ''}">${f.done || f.error ? ic(f.error ? 'x' : 'file', 18, 2) : '<span class="spin sm"></span>'}<span class="ellipsis" title="${esc(f.error || f.name)}">${esc(f.name)}</span><button type="button" data-act="file-del" data-i="${i}" aria-label="${t('Retirer {name}', { name: esc(f.name) })}">${ic('x', 14, 2.4)}</button></span>`).join(''));
     drawSend();
   }
   const CHUNK = 900 * 1024;
   async function addFiles(list) {
-    for (const file of [...list].slice(0, 10 - S.files.length)) {
+    const mine = S.files, key = page.draftKey(); // la conversation peut changer pendant l'envoi : le fichier reste avec la sienne
+    for (const file of [...list].slice(0, 10 - mine.length)) {
       const f = { name: file.name || t('image collée'), id: '', done: false, error: '' };
-      S.files.push(f); drawFiles();
+      mine.push(f); if (S.files === mine) drawFiles();
       try {
         const a = await api('POST', `${P}/attachments${brQ(S.br)}`, { name: f.name, size: file.size });
         f.id = a.id;
         for (let off = 0; off < file.size; off += CHUNK) await api('PUT', `/api/attachments/${f.id}?offset=${off}`, file.slice(off, off + CHUNK));
         f.done = true;
       } catch (e) { f.error = e.message; fail(e); }
-      if (!S.left && $('#chat-files')) drawFiles();
+      if (S.files !== mine || S.left) keep(key, kept(key).text, mine); else if ($('#chat-files')) drawFiles(); else page.keepMsg();
     }
   }
   function bindChat() {
     const ta = $('#chat-text'), box = $('#chat-scroll'), form = $('#chat-form');
-    ta.oninput = () => { S.draftMsg = ta.value; growArea(ta); drawSend(); };
+    ta.oninput = () => { S.draftMsg = ta.value; page.keepMsg(); growArea(ta); drawSend(); };
     ta.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); if (ta.value.trim() || S.files.length) form.requestSubmit(); } };
     ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
     box.onscroll = () => { S.pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 60; $('.chat-down').hidden = S.pinned; };
@@ -224,7 +227,7 @@ export function chatPart(page) {
     if (!ta) return;
     if (S.view !== 'chat') $('.vsw [data-v=chat]')?.click();
     ta.value = [ta.value.trim(), text].filter(Boolean).join('\n\n');
-    S.draftMsg = ta.value; growArea(ta); drawSend();
+    S.draftMsg = ta.value; page.keepMsg(); growArea(ta); drawSend();
     if ($('#chat-foot').hidden) toast(t('Remarque gardée : ouvre l’IA pour l’envoyer')); else ta.focus();
   }
   async function sendChat() {
@@ -233,10 +236,14 @@ export function chatPart(page) {
     const files = S.files.filter((f) => f.done).map((f) => f.id);
     if (!text && !files.length) { ta.focus(); return; }
     b.disabled = true;
+    const key = page.draftKey();
     try {
       await api('POST', `${P}/chat/send${page.BQ()}`, { text, files });
-      S.draftMsg = ''; S.files = []; S.pinned = true;
-      if ($('#chat-text')) { ta.value = ''; growArea(ta); drawFiles(); }
+      keep(key, '');
+      if (key === page.draftKey()) { // sinon : une autre conversation est déjà affichée, avec son propre message
+        S.draftMsg = ''; S.files = []; S.pinned = true;
+        if ($('#chat-text')) { ta.value = ''; growArea(ta); drawFiles(); }
+      }
       setTimeout(() => pollChat(), 500);
     } catch (e) { fail(e); }
     b.disabled = false;
@@ -275,7 +282,7 @@ export function chatPart(page) {
     if (S.tab === 'claude' && $('#tasks')) setHTML($('#tasks'), taskRows(S.tasks));
   }
 
-  Object.assign(page, { addToMessage, bindChat, chatOn, drawTasks, openChat, pollChat, sendChat });
+  Object.assign(page, { addToMessage, bindChat, chatOn, drawFiles, drawTasks, openChat, pollChat, sendChat });
   return {
     'skill-set': async () => {
       try { await api('PUT', `${P}/skills`, { names: $$('#pskills input:checked:not(:disabled)').map((x) => x.value) }); toast(t('Skills du projet enregistrés')); } catch (e) { fail(e); }

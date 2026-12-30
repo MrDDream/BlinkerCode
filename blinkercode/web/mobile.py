@@ -1,5 +1,5 @@
 """Routes : fichiers joints, délégations, appareils, passerelle, application mobile."""
-from .. import attachments, config, delegate, devices, gateway_setup, mobile_app, preview
+from .. import attachments, delegate, devices, gateway_setup, mobile_app
 from ..i18n import _
 from ..util import ApiError
 from .agents import send_open
@@ -101,19 +101,6 @@ def r_devices_put(req, m):
     return devices.public()
 
 
-@route("PUT", r"/api/devices/preview")
-def r_devices_preview(req, m):
-    config.update(mobile_preview=req.json().get("on") is True)
-    preview.close_phones()
-    return devices.public()
-
-
-@route("PUT", r"/api/devices/files")
-def r_devices_files(req, m):
-    config.update(mobile_files=req.json().get("on") is True)
-    return devices.public()
-
-
 @route("GET", r"/api/gateway")
 def r_gateway(req, m):
     return gateway_setup.info()
@@ -151,7 +138,7 @@ def r_devices_pair_cancel(req, m):
 
 @route("POST", r"/api/devices/(?P<id>[0-9a-f]{16})/(?P<act>approve|refuse)")
 def r_device_decide(req, m):
-    devices.decide(m["id"], m["act"] == "approve")
+    devices.decide(m["id"], m["act"] == "approve", req.json().get("rights"))
     return devices.public()
 
 

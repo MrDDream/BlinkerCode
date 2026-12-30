@@ -7,6 +7,7 @@ import { $, $$, ago, api, applyDeployNav, ask, DEPLOY, enc, fail, ic, overview, 
 import { AGENT_IDS } from './names.js';
 import { agentId, agentLogo, agentShort, deployStatus, loadAgents } from './agents.js';
 import { renderLogin } from './login.js';
+import { forgetAll } from './drafts.js';
 import { loadUsages, onLiveGlobal, refreshOverview, USAGE, usageOn, usageTitle, usageTop } from './direct.js';
 import { closePop, copyText, menu, openPop } from './menus.js';
 import { newAgent } from './launch.js';
@@ -133,7 +134,7 @@ function accountMenu(el) {
     installPrompt ? { label: t('Installer l’application'), icon: 'download', run: installApp } : null,
     versionInfo?.available ? { label: t('{v} disponible', { v: `v${versionInfo.latest}` }), icon: 'download', dot: true, run: openUpdate } : null,
     { label: t('Paramètres'), icon: 'sliders', run: go('#/compte') },
-    { label: t('Se déconnecter'), icon: 'logout', run: async () => { await api('POST', '/api/logout').catch(() => {}); renderLogin(); } },
+    { label: t('Se déconnecter'), icon: 'logout', run: async () => { await api('POST', '/api/logout').catch(() => {}); forgetAll(); renderLogin(); } },
   ]);
 }
 

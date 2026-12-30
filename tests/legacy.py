@@ -153,7 +153,7 @@ try:
     def codes():
         # Empreinte des codes de secours et clés des téléphones : fixées, sinon les codes et appareils existants ne vaudraient plus rien
         assert py("import inspect; from blinkercode import totp, devices; s = inspect.getsource(totp) + inspect.getsource(devices); "
-                  "print(all(x in s for x in ('helmshell-secours:', 'helmshell-pair', 'helmshell-key', 'helmshell-code', 'helmshell-session')))") == "True"
+                  "print(all(x in s for x in ('helmshell-secours:', 'helmshell-key', 'helmshell-code')), devices._label_of(False))") == "True helmshell"
     check("codes de secours et téléphones associés : mêmes empreintes", codes)
 
     def log():

@@ -3,7 +3,7 @@ import os
 
 from .. import config, passkeys, personal, system, totp
 from ..i18n import _
-from ..util import ApiError, from_phone, log_activity, log_login
+from ..util import ApiError, log_activity, log_login
 from .auth import COOKIE, OLD_COOKIE, begin_attempt, confirm, end_attempt, end_session, revoke_sessions
 from .routing import route
 
@@ -15,7 +15,7 @@ def clean_name(name):
 
 @route("GET", r"/api/me")
 def r_me(req, m):
-    if from_phone():  # l'application a sa propre langue ; elle montre seulement qui l'utilise
+    if req.app:  # l'application a sa propre langue ; elle montre seulement qui l'utilise
         return {"user": config.get("display_name") or system_user(), "avatar": _avatar_version()}
     return {"ok": True, "language": config.get("language") or "en", "setup": config.get("setup") == "todo"}
 

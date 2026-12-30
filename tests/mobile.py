@@ -373,8 +373,9 @@ def main():
                 fl = f"/api/projects/{slug}"
                 refus("GET", fl + "/tree", None, 403)
                 refus("GET", fl + "/file?path=a.txt", None, 403)
-                refus("PUT", "/api/devices/files", {"on": True})
-                c.call("PUT", "/api/devices/files", {"on": True})
+                rights = lambda *r: c.call("PUT", f"/api/devices/{ph.id}/rights", {"rights": list(r)})
+                refus("PUT", f"/api/devices/{ph.id}/rights", {"rights": ["files"]})
+                assert next(d for d in rights("files", "settings", "terminal", "x")["devices"] if d["id"] == ph.id)["rights"] == ["files"], "droits de PC donnés à un téléphone"
                 (proj / "src").mkdir()
                 (proj / "src/a.py").write_text("print('été')\n")
                 (proj / "src/b.bin").write_bytes(b"\0\1\2")
@@ -405,7 +406,7 @@ def main():
                 assert "CLE=" in ph.call("GET", fl + "/git/diff?path=.env.example")["diff"]
                 assert "CLE=secret" in c.call("GET", fl + "/git/diff?path=.env")["diff"]
                 refus("GET", fl + "/chat/file?agent=claude&path=.env", None, 403)
-                c.call("PUT", "/api/devices/files", {"on": False})
+                rights()
                 refus("GET", fl + "/file?path=src/a.py", None, 403)
                 shutil.rmtree(proj / "src")
                 for f in (".env", ".env.example"):
@@ -414,8 +415,7 @@ def main():
                 site = f"/api/projects/{slug}/site"
                 for m, p in (("GET", ""), ("POST", ""), ("GET", "/page?t=x"), ("POST", "/server"), ("DELETE", "/server")):
                     refus(m, site + p, None if m == "GET" else {}, 403)
-                refus("PUT", "/api/devices/preview", {"on": True})
-                c.call("PUT", "/api/devices/preview", {"on": True})
+                rights("preview")
                 (proj / "index.html").write_text("<h1>Bonjour</h1>")
                 (proj / ".secret").write_text("x")
                 read = lambda t, path, accept="*/*": ph.call("GET", site + "/page?" + urllib.parse.urlencode({"t": t, "path": path, "accept": accept}), raw=True).split(b"\n", 1)
@@ -444,7 +444,7 @@ def main():
                 finally:
                     p.kill()
                     p.wait()
-                c.call("PUT", "/api/devices/preview", {"on": False})
+                rights()
                 refus("GET", site + f"/page?t={t}&path=/", None, 403)
                 for f in ("index.html", ".secret", "srv.py"):
                     (proj / f).unlink()

@@ -126,23 +126,23 @@ def r_icon_candidates(req, m):
     return projects.icon_candidates(m["slug"])
 
 
-def _phone_files():
-    if config.get("mobile_files") is not True:
-        raise ApiError(_("La lecture des fichiers sur le téléphone est désactivée : active-la dans Paramètres › Accès mobile, sur le web"), 403)
+def _phone_files(req):
+    if not req.may("files"):
+        raise ApiError(_("La lecture des fichiers n'est pas autorisée pour cet appareil : autorise-la dans Mon compte › Appareils, sur le web"), 403)
 
 
 @route("GET", r"/api/projects/" + S + r"/tree")
 def r_tree(req, m):
-    if req.mobile:
-        _phone_files()
+    if req.app:
+        _phone_files(req)
         return projects.phone_tree(m["slug"], req.q("path"))
     return projects.tree(m["slug"], req.q("path"))
 
 
 @route("GET", r"/api/projects/" + S + r"/file")
 def r_file(req, m):
-    if req.mobile:
-        _phone_files()
+    if req.app:
+        _phone_files(req)
         f = projects.phone_file(m["slug"], req.q("path"))
         if req.q("raw"):
             return send_open(req, f.name, mimetypes.guess_type(f.name)[0] or "application/octet-stream", open(f, "rb"))
@@ -261,10 +261,10 @@ def r_download(req, m):
 
 # Aperçu du site : serveur de développement ou dossier du projet, affiché à travers BlinkerCode
 def _phone(req):
-    """Vrai si la demande vient d'un téléphone ; refusée tant que l'aperçu n'y est pas autorisé."""
-    if req.mobile and config.get("mobile_preview") is not True:
-        raise ApiError(_("L'aperçu du site sur le téléphone est désactivé : active-le dans Paramètres › Accès mobile, sur le web"), 403)
-    return req.mobile
+    """Vrai si la demande vient d'une application ; refusée tant que l'aperçu n'est pas autorisé pour cet appareil."""
+    if not req.may("preview"):
+        raise ApiError(_("L'aperçu du site n'est pas autorisé pour cet appareil : autorise-le dans Mon compte › Appareils, sur le web"), 403)
+    return req.app
 
 
 @route("GET", r"/api/projects/" + S + r"/site")

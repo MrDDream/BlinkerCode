@@ -84,7 +84,8 @@
     D = window.BlinkerCodeDemoData(LANG);
     const t0 = D.now;
     S = { v: 1, projects: new Map(), tasks: [], activity: D.activity.slice(), apps: [], trash: [], terms: new Map(), termSeq: 1,
-      shells: [], icons: new Map(), forges: [], settings: null, totp: { enabled: true, recovery_left: 8 }, devices: { enabled: true, url: 'https://blinkercode-mobile.example.com', pairing: 0, devices: [{ id: 'd1', name: L('Téléphone d’Alex', 'Alex’s phone'), model: 'Pixel 9', status: 'active', created: t0 - 86400 * 12, seen: t0 - 240, ip: '203.0.113.24', code: null }] }, deployRuns: [], started: t0 };
+      shells: [], icons: new Map(), forges: [], settings: null, totp: { enabled: true, recovery_left: 8 }, devices: { enabled: true, url: 'https://blinkercode-mobile.example.com', pairing: 0, desk: { web: true, enabled: true, running: true, port: 8789, hosts: [], addresses: ['192.0.2.10'], ready: true, error: '' }, devices: [{ id: 'd2', name: L('PC du bureau', 'Office PC'), model: 'Windows 11', status: 'active', created: t0 - 86400 * 3, seen: t0 - 60, ip: '192.0.2.24', code: null, desk: true, kind: 'pc', rights: ['files', 'preview', 'edit', 'deploy', 'terminal'] },
+        { id: 'd1', name: L('Téléphone d’Alex', 'Alex’s phone'), model: 'Pixel 9', status: 'active', created: t0 - 86400 * 12, seen: t0 - 240, ip: '203.0.113.24', code: null, desk: false, kind: 'phone', rights: ['files'] }] }, deployRuns: [], started: t0 };
     for (const p of D.projects) S.projects.set(p.slug, makeProject(p));
     S.tasks = D.tasks.map((x) => ({ ...x, events: x.events.slice(), later: (x.later || []).slice() }));
     S.apps = D.apps.map((a) => ({ ...a, deployments: (D.deps[a.key] || []).map(([m, status, msg, commit], i) => ({
@@ -1455,8 +1456,10 @@
   route('GET', '/api/gateway/networks', () => ({ addresses: [{ ip: '100.100.20.7', iface: 'tailscale0', kind: 'vpn', name: 'Tailscale' }, { ip: '192.168.1.20', iface: 'eth0', kind: 'lan', name: '' }], firewall: 'ufw' }));
   route('GET', '/api/gateway/check', () => ({ state: 'ok' }));
   route('GET', '/api/devices', () => ({ ...S.devices }));
-  route('PUT', '/api/devices/files', (q, b) => Object.assign(S.devices, { files: !!b.on }));
-  route('PUT', '/api/devices/preview', (q, b) => Object.assign(S.devices, { preview: !!b.on }));
+  route('GET', '/api/desk', () => ({ ...S.devices.desk }));
+  route('PUT', '/api/desk', (q, b) => Object.assign(S.devices.desk, { enabled: !!b.enabled, running: !!b.enabled, port: b.port || S.devices.desk.port, hosts: b.hosts || S.devices.desk.hosts }));
+  route('POST', '/api/desk/pair', () => { S.devices.pairing = 300; return { link: 'blinkercode://desk?url=https%3A%2F%2F192.0.2.10%3A8789&s=DEMO&fp=DEMO' }; });
+  route('PUT', '/api/devices/(?<id>[a-z0-9]+)/rights', (q, b, m) => { const d = S.devices.devices.find((x) => x.id === m.id); if (d) d.rights = b.rights; return { ...S.devices }; });
   route('PUT', '/api/devices', (q, b) => Object.assign(S.devices, { enabled: !!b.enabled, url: b.url || S.devices.url }));
   route('POST', '/api/devices/pair', () => { S.devices.pairing = 300; return { link: 'blinkercode://pair?url=https%3A%2F%2Fblinkercode-mobile.example.com&s=DEMO' }; });
   route('DELETE', '/api/devices/pair', () => { S.devices.pairing = 0; return { ok: true }; });

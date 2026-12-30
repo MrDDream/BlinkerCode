@@ -10,6 +10,8 @@ import {
 } from './agents.js';
 import { brQ, claudeHash, ctxPill, FREE, killText, openTask, openTranscript, taskRows } from './common.js';
 import { sessionStatus } from './status.js';
+import { keep } from './drafts.js';
+import { growArea } from './home.js';
 import { contPref, defaultMode, startDialog } from './launch.js';
 import { mountTerminal } from './term.js';
 import { pinButton } from './personal.js';
@@ -136,12 +138,13 @@ export function agentsPart(page) {
     b = b || null;
     if (start) claudeStartFor = slug;
     if (b === S.br && !start) return;
-    S.br = b; S.files = [];
+    S.br = b; page.loadMsg();
     disposeRepoTerm();
     S.repo = null; S.repoKey = '';
     if (S.tab !== 'claude') { page.setTab('claude'); return; }
     history.replaceState(null, '', claudeHash(slug, S.br, S.agent));
     drawBrStrip();
+    if ($('#chat-text')) { $('#chat-text').value = S.draftMsg; growArea($('#chat-text')); page.drawFiles(); }
     if ($('#claude-term')) mountRepoTerm();
   }
   // Onglet Agents : passe d'une IA à l'autre ; chacune garde sa session tmux
@@ -149,7 +152,7 @@ export function agentsPart(page) {
     a = agentId(a);
     setAgentPref(slug, a);
     if (a === S.agent) { if (S.tab !== 'claude') page.setTab('claude'); return; }
-    S.agent = a;
+    S.agent = a; page.loadMsg();
     disposeRepoTerm();
     S.repo = null; S.repoKey = '';
     page.drawPills(); page.drawTabs();
@@ -392,7 +395,7 @@ export function agentsPart(page) {
           <div class="chist" id="history"><div class="skeleton"><span class="spin"></span></div></div>
         </section>
       </div></div>`;
-    $('#task-prompt').oninput = (e) => { S.taskDraft = e.target.value; };
+    $('#task-prompt').oninput = (e) => { S.taskDraft = e.target.value; keep(`task|${slug}`, S.taskDraft); };
     $('#task-mode').onchange = (e) => { S.taskMode = e.target.value; };
     const tsel = $('#task-agent');
     if (tsel) tsel.onchange = async (e) => {
@@ -500,7 +503,7 @@ export function agentsPart(page) {
       if (a !== S.agent) {
         S.agent = a; setAgentPref(slug, a); disposeRepoTerm(); S.repo = null; S.repoKey = '';
         if (S.tab === 'claude') {
-          S.br = el.dataset.b || null; claudeStartFor = slug;
+          S.br = el.dataset.b || null; page.loadMsg(); claudeStartFor = slug;
           history.replaceState(null, '', claudeHash(slug, S.br, S.agent));
           $('#pane').innerHTML = ''; drawClaudeTab();
           return;

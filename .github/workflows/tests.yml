@@ -38,6 +38,9 @@ jobs:
       - name: Mobile gateway, devices, files and delegation
         run: python3 tests/mobile.py
 
+      - name: Administration from a PC, server without a web interface, command
+        run: python3 tests/desk.py
+
       - name: Skills, scheduled tasks, models and gateway installation
         run: python3 tests/features.py
 
@@ -75,7 +78,7 @@ jobs:
         run: |
           bash -n install.sh && bash -n deploy/blinkercode-admin
           shellcheck -S error install.sh deploy/blinkercode-admin
-          ./install.sh --dry-run --yes && ./install.sh --dry-run --quick --yes --lang fr
+          ./install.sh --dry-run --yes && ./install.sh --dry-run --quick --yes --lang fr && ./install.sh --dry-run --headless --yes
 
   screens:
     runs-on: ubuntu-latest

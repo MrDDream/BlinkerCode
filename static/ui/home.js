@@ -3,6 +3,7 @@ import { digestBlock, drawHomeDigest } from './digest.js';
 import { esc } from '../load.js';
 import { fmtPct, t, tp } from '../i18n.js';
 import { liveState, onLive } from '../live.js';
+import { keep, kept } from './drafts.js';
 import { $, $$, ago, api, confirmBox, DEPLOY, enc, every, fail, ic, isStale, onLeave, overview, routeGen, setHTML, since, toast } from './core.js';
 import { modeIcon, modeLabel } from './status.js';
 import { AGENT_LABELS } from './names.js';
@@ -160,7 +161,8 @@ export async function viewDashboard(main) {
   };
   loadAgents().then(drawComposer);
   const area = $('#hc-text');
-  area.oninput = () => growArea(area);
+  area.value = kept('home').text; growArea(area);
+  area.oninput = () => { keep('home', area.value); growArea(area); };
   area.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); $('#hc').requestSubmit(); } };
   $('#hc').onsubmit = async (e) => {
     e.preventDefault();
@@ -170,7 +172,7 @@ export async function viewDashboard(main) {
     btn.disabled = true;
     try {
       await withTrust((trust) => api('POST', `/api/projects/${enc(C.slug)}/tasks`, { prompt, mode: C.mode || undefined, trust, agent: C.agent, model: C.model }));
-      area.value = ''; growArea(area);
+      area.value = ''; keep('home', ''); growArea(area);
       try { localStorage.setItem('blinkercode.lastp', C.slug); } catch (_) { /* rien */ }
       toast(t('Tâche confiée à {agent} : tu seras prévenu à la fin', { agent: agentShort(C.agent) }));
       loadTasks();

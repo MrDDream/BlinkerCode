@@ -29,7 +29,7 @@ MIN_PHRASE = 10
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024}
 PARTS = ("settings", "skills", "schedules", "images", "devices")
 # Jamais sauvegardé : la connexion à ce serveur, et ce qui n'a de sens que sur cette machine
-LOCAL = {"password_hash", "secret", "session_epoch", "ended_sessions", "access", "mobile_gateway", "passkeys", "passkey_user", "update_check", "backup_auto", "mobile_preview", "mobile_files"}
+LOCAL = {"password_hash", "secret", "session_epoch", "ended_sessions", "access", "mobile_gateway", "passkeys", "passkey_user", "update_check", "backup_auto", "web_enabled", "desk_enabled", "desk_port", "desk_hosts"}
 LOCAL_PREFIX = ("totp_", "oidc_")
 WITH_DEVICES = ("mobile_enabled", "mobile_url")
 SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")

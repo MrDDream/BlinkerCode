@@ -20,6 +20,7 @@ DRY_RUN=0
 QUICK=0
 OPT_ADMIN=""
 REMOVE_ADMIN=0
+HEADLESS=0                       # no web interface: set up from the desktop app
 AGREED=${BLINKERCODE_AGREED:-0}  # summary already accepted before the code was downloaded
 VIA=${BLINKERCODE_VIA:-}        # "tunnel": BlinkerCode reached through SSH
 OPT_LANG=""
@@ -41,13 +42,14 @@ Usage: install.sh [options]
    or: curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash -s -- [options]
 
   --quick               Quick installation, without the first menu.
+  --headless            Without a web interface: BlinkerCode is set up from the desktop app (systemd only).
   --yes                 Accept the default answers (non-interactive). Never installs packages and
                         never runs sudo: those defaults are "no".
   --lang en|fr          Language of the installer and initial language of BlinkerCode.
   --mode systemd|docker Installation mode (default: systemd).
   --dir PATH            Where to clone BlinkerCode when the installer is piped (default: ~/blinkercode).
   --projects PATH       Projects folder (default: ~/projects, or ~/projets in French, or the one that exists).
-  --port N              Port of the web interface (default: 8787).
+  --port N              Port of the web interface (default: 8787), or of the desktop app with --headless (default: 8789).
   --networks CIDRs      Comma-separated networks allowed to connect (default: detected LAN + VPN).
   --admin               Let BlinkerCode install Coolify, Dokploy and the Codex sandbox from the web interface
                         (sudo, once). On an existing installation, does only that.
@@ -78,6 +80,7 @@ parse_args() {
       --dry-run) DRY_RUN=1 ;;
       --no-agents-install) ;;  # kept for old commands: agents are now installed from the web interface
       --quick) QUICK=1 ;;
+      --headless) HEADLESS=1; QUICK=1 ;;
       --admin) OPT_ADMIN=1 ;;
       --no-admin) OPT_ADMIN=0 ;;
       --remove-admin) REMOVE_ADMIN=1 ;;
@@ -94,6 +97,7 @@ parse_args() {
   done
   case $OPT_LANG in ""|en|fr) ;; *) die "--lang must be en or fr" ;; esac
   case $OPT_MODE in ""|systemd|docker) ;; *) die "--mode must be systemd or docker" ;; esac
+  if [ "$HEADLESS" = 1 ] && [ "$OPT_MODE" = docker ]; then die "--headless needs --mode systemd"; fi
   return 0
 }
 
@@ -319,7 +323,7 @@ find_missing() {
       esac
     fi
   fi
-  for tool in tmux git curl; do command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool"); done
+  for tool in tmux git curl $([ "$HEADLESS" = 0 ] || echo openssl); do command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool"); done
 }
 
 docker_ok() {
@@ -461,11 +465,13 @@ choose_how() {
     if [ "$UI_LANG" = fr ]; then other=English; else other=Français; fi
     menu c "$(L "How do you want to install BlinkerCode?" "Comment installer BlinkerCode ?")" \
       "$(L "Quick (recommended)" "Rapide (conseillé)")" "$(L "Everything by itself, after one question." "Tout se fait tout seul, après une seule question.")" \
+      "$(L "Without a web page" "Sans page web")" "$(L "Only for the desktop app: everything is set up from your PC." "Pour l'application de bureau seulement : tout se règle depuis ton PC.")" \
       "$(L "Custom" "Personnalisé")" "$(L "Choose the folder, port, networks, Docker…" "Choisir le dossier, le port, les réseaux, Docker…")" \
       "$other" "$(L "Continuer en français" "Continue in English")"
     case $c in
       1) QUICK=1; return 0 ;;
-      2) return 0 ;;
+      2) QUICK=1; HEADLESS=1; return 0 ;;
+      3) return 0 ;;
       *) if [ "$UI_LANG" = fr ]; then UI_LANG=en; else UI_LANG=fr; fi ;;
     esac
   done
@@ -499,12 +505,13 @@ bootstrap() {
   local dest
   dest=$(expand_path "${OPT_DIR:-$HOME/blinkercode}")
   if [ "$QUICK" = 1 ]; then
-    [ ! -f "$dest/server.py" ] || continue_from "$dest" --quick
+    [ ! -f "$dest/server.py" ] || continue_from "$dest" --quick $([ "$HEADLESS" = 0 ] || echo --headless)
     quick_plan "$dest"
     quick_prereqs
     task "$(L "Download BlinkerCode" "Télécharger BlinkerCode")" clone_code "$dest" || stop_task "The download failed." "Le téléchargement a échoué."
     export BLINKERCODE_AGREED=1 BLINKERCODE_VIA=$VIA
-    continue_from "$dest" --quick --port "$PORT" --networks "$NETWORKS" "$([ "$OPT_ADMIN" = 1 ] && echo --admin || echo --no-admin)"
+    continue_from "$dest" --quick --port "$PORT" --networks "$NETWORKS" "$([ "$OPT_ADMIN" = 1 ] && echo --admin || echo --no-admin)" \
+      $([ "$HEADLESS" = 0 ] || echo --headless)
   fi
   ask dest "$(L "Folder for BlinkerCode" "Dossier de BlinkerCode")" "$dest"
   dest=$(expand_path "$dest")
@@ -572,14 +579,19 @@ quick_networks() {
   if ! on_internet; then NETWORKS=$(detect_networks); return 0; fi
   vpn=$(vpn_networks)
   say "" ""
-  warn "This server is on the Internet. BlinkerCode gives full control of it, and its page is not encrypted (HTTP): do not open it to everyone." \
-       "Ce serveur est sur Internet. BlinkerCode en donne le contrôle complet, et sa page n'est pas chiffrée (HTTP) : ne l'ouvre pas à tout le monde."
+  if [ "$HEADLESS" = 1 ]; then
+    warn "This server is on the Internet. BlinkerCode gives full control of it: your PC reaches it through a VPN or SSH, never directly." \
+         "Ce serveur est sur Internet. BlinkerCode en donne le contrôle complet : ton PC le joint par un VPN ou par SSH, jamais directement."
+  else
+    warn "This server is on the Internet. BlinkerCode gives full control of it, and its page is not encrypted (HTTP): do not open it to everyone." \
+         "Ce serveur est sur Internet. BlinkerCode en donne le contrôle complet, et sa page n'est pas chiffrée (HTTP) : ne l'ouvre pas à tout le monde."
+  fi
   [ -z "$vpn" ] || args+=("$(L "Through my VPN (recommended)" "Par mon VPN (conseillé)")" "$vpn")
   args+=("$(L "Through SSH$([ -n "$vpn" ] || echo ' (recommended)')" "Par SSH$([ -n "$vpn" ] || echo ' (conseillé)')")" "$(L "Encrypted. One command to run on your computer, shown at the end." "Chiffré. Une commande à lancer sur ton ordinateur, donnée à la fin.")")
-  if is_ipv4 "$CLIENT_IP" && ! is_private "$CLIENT_IP"; then
+  if [ "$HEADLESS" = 0 ] && is_ipv4 "$CLIENT_IP" && ! is_private "$CLIENT_IP"; then
     args+=("$(L "Only from my current address" "Seulement depuis mon adresse actuelle")" "$(L "$CLIENT_IP. Not encrypted, and stops working if your address changes." "$CLIENT_IP. Non chiffré, et ne marche plus si ton adresse change.")")
   fi
-  menu c "$(L "How will you open BlinkerCode?" "Comment ouvriras-tu BlinkerCode ?")" "${args[@]}"
+  menu c "$(L "How will you reach BlinkerCode?" "Comment joindras-tu BlinkerCode ?")" "${args[@]}"
   [ -n "$vpn" ] || c=$((c + 1))
   case $c in
     1) NETWORKS=$vpn ;;
@@ -588,13 +600,15 @@ quick_networks() {
   esac
 }
 
+default_port() { if [ "$HEADLESS" = 1 ]; then printf 8789; else printf 8787; fi; }
+
 can_sudo() { [ "$(id -u)" = 0 ] || { command -v sudo >/dev/null 2>&1 && { sudo -n true 2>/dev/null || id -nG | grep -qwE 'sudo|wheel|admin|root'; }; }; }
 
 quick_plan() {
   local dest=$1 line
   find_missing
   detect_firewall
-  PORT=${OPT_PORT:-8787}
+  PORT=${OPT_PORT:-$(default_port)}
   if [ -z "$OPT_PORT" ]; then while ! port_free "$PORT" && [ "$PORT" -lt 8887 ]; do PORT=$((PORT + 1)); done; fi
   quick_networks
   if [ "$NETWORKS" = 127.0.0.1/32 ]; then FIREWALL=""; fi
@@ -605,12 +619,13 @@ quick_plan() {
   [ ${#MISSING[@]} -eq 0 ] || item "install what is missing: ${MISSING[*]}" "installer ce qui manque : ${MISSING[*]}"
   [ -f "$dest/server.py" ] || item "download BlinkerCode into $dest" "télécharger BlinkerCode dans $dest"
   item "start BlinkerCode now, and each time the server starts" "lancer BlinkerCode maintenant, et à chaque démarrage du serveur"
+  [ "$HEADLESS" = 0 ] || item "serve no web page: you set everything up from the desktop app" "ne servir aucune page web : tu règles tout depuis l'application de bureau"
   if [ "$VIA" = tunnel ]; then item "make it reachable only through SSH (port $PORT)" "le rendre accessible seulement par SSH (port $PORT)"
   else item "make it reachable only from: ${NETWORKS//,/, } (port $PORT)" "le rendre accessible seulement depuis : ${NETWORKS//,/, } (port $PORT)"; fi
   [ -z "$FIREWALL" ] || item "open this port in the $FIREWALL firewall, for these addresses only" "ouvrir ce port dans le pare-feu $FIREWALL, pour ces adresses seulement"
   if [ "$OPT_ADMIN" = 1 ]; then
-    item "let BlinkerCode install Coolify, Dokploy and the Codex sandbox as administrator, only when you ask for it in the browser" \
-         "permettre à BlinkerCode d'installer Coolify, Dokploy et le bac à sable de Codex en administrateur, seulement quand tu le demandes dans le navigateur"
+    item "let BlinkerCode install Coolify, Dokploy and the Codex sandbox as administrator, only when you ask for it" \
+         "permettre à BlinkerCode d'installer Coolify, Dokploy et le bac à sable de Codex en administrateur, seulement quand tu le demandes"
     printf '    %s\n' "${DIM}$(L "To take this back later: $ADMIN remove (with sudo), or in Settings." "À retirer quand tu veux dans les Paramètres, ou avec : sudo $ADMIN remove")${R}"
   fi
   printf '\n'
@@ -642,7 +657,7 @@ quick_prereqs() {
 
 quick_install() {
   MODE=systemd
-  if [ "$AGREED" = 1 ]; then find_missing; detect_firewall; PORT=${OPT_PORT:-8787}; NETWORKS=$OPT_NETWORKS; [ "$NETWORKS" != 127.0.0.1/32 ] || FIREWALL=""
+  if [ "$AGREED" = 1 ]; then find_missing; detect_firewall; PORT=${OPT_PORT:-$(default_port)}; NETWORKS=$OPT_NETWORKS; [ "$NETWORKS" != 127.0.0.1/32 ] || FIREWALL=""
   else quick_plan "$APP_DIR"
   fi
   quick_prereqs
@@ -661,10 +676,17 @@ quick_install() {
     task "$(L "Open port $PORT in the firewall" "Ouvrir le port $PORT dans le pare-feu")" open_firewall || warn "Open port $PORT yourself in $FIREWALL." "Ouvre toi-même le port $PORT dans $FIREWALL."
   fi
   if [ "$OPT_ADMIN" = 1 ]; then
-    task "$(L "Allow installations from the browser" "Permettre les installations depuis le navigateur")" setup_admin \
+    task "$(L "Allow installations from BlinkerCode" "Permettre les installations depuis BlinkerCode")" setup_admin \
       || warn "Not done: you can allow it later in Settings." "Pas fait : tu pourras l'autoriser plus tard dans les Paramètres."
   fi
   final_message "$PORT" systemd
+}
+# The `blinkercode` command (pair a PC, change the password, open or close the web interface…), next to the AI agents
+link_command() {
+  local to="$HOME/.local/bin/blinkercode"
+  if [ -e "$to" ] && [ ! -L "$to" ]; then warn "$to already exists: not replaced." "$to existe déjà : pas remplacé."; return 0; fi
+  run mkdir -p "$HOME/.local/bin"
+  run ln -sfn "$APP_DIR/bin/blinkercode" "$to"
 }
 quick_service() { run mkdir -p "$PROJECTS"; install_service; wait_ready "$PORT"; }
 
@@ -713,6 +735,7 @@ update_existing() {
     run docker compose -f "$APP_DIR/deploy/docker-compose.yml" --env-file "$APP_DIR/deploy/.env" up -d --remove-orphans
   else
     render_service
+    link_command
     run systemctl --user daemon-reload
     run systemctl --user restart $SVC
   fi
@@ -722,8 +745,15 @@ update_existing() {
   exit 0
 }
 
+# Is the web interface closed on this installation?
+without_web() { grep -qE '"web_enabled": *false' "$HOME/.config/$SVC/config.json" 2>/dev/null; }
 existing_port() {
   local f p=""
+  if without_web; then
+    p=$(sed -n -E 's/.*"desk_port": *([1-9][0-9]*).*/\1/p' "$HOME/.config/$SVC/config.json" | head -n1)
+    [ -n "$p" ] || p=$(sed -n 's/^BLINKERCODE_DESK_PORT=//p' "$ENV_FILE" 2>/dev/null | tail -n1)
+    printf '%s' "${p:-8789}"; return 0
+  fi
   if [ "$1" = docker ]; then f="$APP_DIR/deploy/.env"; else f=$ENV_FILE; fi
   [ -f "$f" ] && p=$(sed -n -E 's/^(BLINKERCODE|HELMSHELL)_PORT=//p' "$f" | tail -n1)
   printf '%s' "${p:-8787}"
@@ -737,6 +767,11 @@ check_existing() {
   [ -n "$mode" ] || return 0
   printf '\n'
   ok "Existing BlinkerCode installation found ($mode)." "Installation existante de BlinkerCode trouvée ($mode)."
+  if [ "$HEADLESS" = 1 ] && ! without_web; then
+    say "It has a web interface. To do without it, once it is up to date: 'blinkercode pair' to pair your PC, then 'blinkercode web off'." \
+        "Elle a une interface web. Pour t'en passer, une fois à jour : « blinkercode pair » pour relier ton PC, puis « blinkercode web off »."
+    HEADLESS=0
+  fi
   if ask_yn "$(L "Update it (git pull + restart, settings kept)?" "La mettre à jour (git pull + redémarrage, réglages conservés) ?")" y; then
     update_existing "$mode"
   fi
@@ -909,17 +944,24 @@ install_service() {
   run chmod 700 "$HOME/.config/$SVC"
   backup "$ENV_FILE"
   local content
+  local web_port=$PORT extra=""
+  if [ "$HEADLESS" = 1 ]; then
+    web_port=8787
+    extra=$'\n'"BLINKERCODE_HEADLESS=1"$'\n'"BLINKERCODE_DESK_PORT=$PORT"
+    [ "$VIA" != tunnel ] || extra+=$'\n'"BLINKERCODE_DESK_HOST=127.0.0.1"
+  fi
   content="# BlinkerCode settings, written by install.sh on $(date '+%Y-%m-%d %H:%M').
 # All options: $APP_DIR/deploy/blinkercode.env.example. Apply changes with: systemctl --user restart $SVC
 BLINKERCODE_HOST=0.0.0.0
-BLINKERCODE_PORT=$PORT
+BLINKERCODE_PORT=$web_port
 BLINKERCODE_LANGUAGE=$UI_LANG
 PROJECTS_ROOT=$PROJECTS
-BLINKERCODE_ALLOWED_NETWORKS=$NETWORKS"
+BLINKERCODE_ALLOWED_NETWORKS=$NETWORKS$extra"
   if [ -n "$PASSWORD" ]; then content+=$'\n'"BLINKERCODE_PASSWORD=$(env_quote "$PASSWORD")"; fi
   write_file "$ENV_FILE" 600 "$content"
   backup "$SERVICE_FILE"
   render_service
+  link_command
   run systemctl --user daemon-reload
   run systemctl --user enable $SVC
   run systemctl --user restart $SVC
@@ -964,7 +1006,34 @@ wait_ready() {
   return 1
 }
 
+# Without a web interface: the password is chosen here, then the PC is paired
+headless_end() {
+  local port=$1 cmd="$APP_DIR/bin/blinkercode" i
+  if [ "$DRY_RUN" = 1 ]; then run "$cmd" password; run "$cmd" pair; return 0; fi
+  if ! wait_ready "$port"; then
+    printf '\n'; warn "BlinkerCode is installed but does not answer yet." "BlinkerCode est installé mais ne répond pas encore."
+    printf '%s\n' "${DIM}$(L "Look at:" "Regarde :") journalctl --user -u $SVC -e${R}"; return 1
+  fi
+  for i in 1 2 3 4 5 6 7 8 9 10; do "$cmd" status >/dev/null 2>&1 && break; sleep 1; done
+  printf '\n%s\n\n' "${B}${GRN}$(L "BlinkerCode is ready." "BlinkerCode est prêt.")${R}"
+  if [ "$UPDATING" = 1 ]; then
+    say "Your paired PCs keep working. To add one: blinkercode pair" "Tes PC reliés continuent de marcher. Pour en ajouter un : blinkercode pair"
+  elif [ "$YES" = 1 ]; then
+    say "Now run these two commands on the server: blinkercode password, then blinkercode pair." \
+        "Lance maintenant ces deux commandes sur le serveur : blinkercode password, puis blinkercode pair."
+  else
+    say "Choose the password of BlinkerCode. Your PC will ask for it before sensitive changes." \
+        "Choisis le mot de passe de BlinkerCode. Ton PC le demandera avant les changements sensibles."
+    until "$cmd" password <&3; do [ -t 3 ] || break; say "Try again." "Recommence."; done
+    printf '\n'
+    "$cmd" pair <&3 || say "To pair your PC later: blinkercode pair" "Pour relier ton PC plus tard : blinkercode pair"
+  fi
+  printf '\n%s\n' "${DIM}$(L "On this server, 'blinkercode help' lists what you can do without your PC. If the command is not found, log in again, or use $cmd" \
+    "Sur ce serveur, « blinkercode help » liste ce que tu peux faire sans ton PC. Si la commande est introuvable, reconnecte-toi, ou utilise $cmd")${R}"
+}
+
 final_message() {
+  if [ "$HEADLESS" = 1 ] || { [ "$UPDATING" = 1 ] && without_web; }; then headless_end "$1"; return; fi
   local port=$1 mode=$2 host pwfile="" up=1 n=1
   host=${LAN_IP%/*}
   [ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{print $1}')

@@ -652,6 +652,10 @@ dialog.zoom { width: fit-content; min-width: min(420px, calc(100vw - 32px)); max
 .tkbar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--m-s-high); overflow: hidden; & i { display: block; height: 100%; border-radius: 0 3px 3px 0; } }
 .tktab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; & :is(th, td) { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); } & :is(th, td):first-child { text-align: left; } }
 
+/* Appareils reliés */
+.dev-row { flex-wrap: wrap; padding-inline: 0; } .dev-r { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rights .check { padding-inline: 0; }
+
 /* Accueil sur mesure, conversations épinglées, messages enregistrés */
 .home-cols > .wide { grid-column: 1 / -1; }
 .home-top > .row > .btn.icon { color: var(--m-on-surface-variant); }

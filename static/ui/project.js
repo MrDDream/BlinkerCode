@@ -14,6 +14,7 @@ import { filesPart, highlight } from './project-files.js';
 import { deployApp, withTrust } from './launch.js';
 import { bind, route } from './router.js';
 import { takeDraft } from './site.js';
+import { keep, kept } from './drafts.js';
 import { mountTerminal } from './term.js';
 import { remoteInfo } from './forges.js';
 import { deleteProject } from './projects.js';
@@ -38,14 +39,14 @@ export async function viewProject(main, slug, tab, query) {
     info: loaded,
     tab: TABS.some((t) => t[0] === tab) ? tab : 'apercu',
     // Onglet Agents : conversation lisible ou terminal ; dernier état reçu de la conversation
-    view: chatPref(), chat: null, chatKey: '', chatGen: 0, md: new Map(), files: draft.files, pinned: true,
+    view: chatPref(), chat: null, chatKey: '', chatGen: 0, md: new Map(), files: [], pinned: true,
     expanded: new Set(['']), children: new Map(), sel: null, selDir: false, file: null, editing: false,
     git: null, change: null, diff: '', claude: null, claudeKey: '',
     termTarget: 'project', disposeTerm: null, termGen: 0, drawer: false, left: false,
     cm: null, pvGen: 0, mdSource: false, gotoLine: 0, search: null, searchView: false,
     unchecked: new Set(), log: null, logEnd: false, liveKey: null, tasksKey: '', tasks: [], commands: null,
     cf: { logs: null, follow: false, envs: null, reveal: new Map(), deps: null, images: null },
-    draftMsg: draft.text, repo: null, repoKey: '', repoGen: 0, disposeRepo: null, cmdsDrawn: false, accounts: [],
+    draftMsg: '', taskDraft: kept(`task|${slug}`).text, commitMsg: kept(`commit|${slug}`).text, repo: null, repoKey: '', repoGen: 0, disposeRepo: null, cmdsDrawn: false, accounts: [],
     // Branche affichée dans l'onglet Claude (null : dossier principal) et copies de travail des branches
     br: new URLSearchParams(query || '').get('branche') || null, copies: null,
     // Agent affiché dans l'onglet Agents : Claude Code, Codex ou Antigravity (chacun sa session tmux, son terminal,
@@ -57,6 +58,12 @@ export async function viewProject(main, slug, tab, query) {
   if (isOther(S.agent) && !agentOn(S.agent) && !agentSessionOf(slug, S.agent)) S.agent = claudeOn() ? 'claude' : aiAgents()[0];
   if (S.agent === 'claude' && !claudeOn() && !agentSessionOf(slug, 'claude') && aiAgents()[0] !== 'claude') S.agent = aiAgents()[0];
   const BQ = () => brQ(S.br, S.agent);
+  // Message en cours : un par conversation (branche et IA), retrouvé en revenant
+  const draftKey = () => `chat|${slug}|${S.br || ''}|${S.agent}`;
+  const keepMsg = () => keep(draftKey(), S.draftMsg, S.files);
+  const loadMsg = () => { const d = kept(draftKey()); S.draftMsg = d.text; S.files = d.files; };
+  loadMsg();
+  if (draft.text || draft.files.length) { S.draftMsg = [S.draftMsg.trim(), draft.text].filter(Boolean).join('\n\n'); S.files.push(...draft.files); keepMsg(); } // préparé ailleurs
   const isAlt = () => isOther(S.agent);
   // Le choix de l'agent n'apparaît que si plusieurs sont installés (ou un autre déjà ouvert dans ce projet)
   const showAgentSwitch = () => aiAgents().length > 1 || agentReposOf(slug).some((r) => r.agent !== S.agent);
@@ -251,7 +258,7 @@ export async function viewProject(main, slug, tab, query) {
       try {
         const agent = $('#task-agent')?.value || page.taskAgent();
         const task = await withTrust((trust) => api('POST', `${P}/tasks`, { prompt, mode: $('#task-mode').value, trust, agent }));
-        S.taskDraft = '';
+        S.taskDraft = ''; keep(`task|${slug}`, '');
         $('#task-prompt').value = '';
         S.tasks = [task, ...S.tasks.filter((x) => x.id !== task.id)];
         page.drawTasks();
@@ -312,7 +319,7 @@ export async function viewProject(main, slug, tab, query) {
     $('#drawer').hidden = true;
     main.classList.remove('with-drawer');
   }
-  Object.assign(page, { BQ, drawDots, drawDrawerHead, drawPane, drawPills, drawSbar, drawSideGit, drawTabs, isAlt, openDrawer, setTab, showAgentSwitch });
+  Object.assign(page, { BQ, draftKey, keepMsg, loadMsg, drawDots, drawDrawerHead, drawPane, drawPills, drawSbar, drawSideGit, drawTabs, isAlt, openDrawer, setTab, showAgentSwitch });
   // Actions des boutons (data-act), par partie
   bind(main, {
     ...filesPart(page),

@@ -12,6 +12,7 @@ import mimetypes
 import os
 import re
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -19,14 +20,15 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from blinkercode import access, claude, config, delegate, devices, events, gateway_setup, installer, legacy, mobile_app, notify, oidc, passkeys, preview, projects, routine, schedules, selfupdate, totp, usage, watchdog
+from blinkercode import backup as backup_file
+from blinkercode import access, claude, config, ctl, delegate, desk, devices, events, gateway_setup, installer, legacy, mobile_app, notify, oidc, passkeys, preview, projects, routine, schedules, selfupdate, totp, usage, watchdog
 from blinkercode.i18n import _, lang
 from blinkercode.mobile_routes import MAX_BODY, PUBLIC, allowed, api_path
 from blinkercode.util import ApiError, from_phone, log_activity, log_login
 from blinkercode.web.auth import COOKIE, OLD_COOKIE, SESSION_DAYS, begin_attempt, end_attempt, make_token, note_failure, session_of, token_exp, too_many_failures
 from blinkercode.web.routing import ROUTES, STATIC
 # Chaque module inscrit ses routes en se chargeant
-from blinkercode.web import account, backup, live, files, git, agents, automation, mobile, terminals, deploy, settings, setup, routine as routine_routes  # noqa: F401
+from blinkercode.web import account, backup, live, files, git, agents, automation, mobile, terminals, deploy, settings, setup, desk as desk_routes, routine as routine_routes  # noqa: F401
 
 # Bibliothèques servies par BlinkerCode (static/vendor) : aucun script externe autorisé.
 CSP = ("default-src 'self'; script-src 'self'; worker-src 'self'; "
@@ -62,7 +64,8 @@ def static_file(f, gz):
 
 class Handler(BaseHTTPRequestHandler):
     disable_nagle_algorithm = True  # sinon chaque réponse attend 40 ms : en-tête et contenu partent en deux fois
-    mobile = False  # vrai pour les requêtes de l'application, relayées par la passerelle
+    app = False     # une application (téléphone ou PC), pas un navigateur
+    mobile = False  # droits réduits du téléphone : requêtes relayées par la passerelle
     protocol_version = "HTTP/1.1"
     server_version = "BlinkerCode"
     timeout = 30  # socket : une connexion muette (slowloris) libère son thread au bout de 30 s
@@ -70,6 +73,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         if os.environ.get("BLINKERCODE_DEBUG"):
             super().log_message(fmt, *args)
+
+    def may(self, right):
+        """Droit de l'appareil qui demande (devices.py). Un navigateur connecté les a tous."""
+        return True
 
     # utilitaires
     def q(self, key):
@@ -116,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def still_allowed(self):
         """Pour les flux longs : l'accès vaut-il encore ? (tous les appareils déconnectés, réseau retiré, téléphone révoqué)"""
-        return access.evaluate(self.client_address[0], self.headers)["allowed"] and self.authed()
+        return not desk.web.shut and access.evaluate(self.client_address[0], self.headers)["allowed"] and self.authed()
 
     def own_header(self):  # le second : page restée ouverte pendant le changement de nom
         return "1" in (self.headers.get("X-BlinkerCode"), self.headers.get("X-Helmshell"))
@@ -255,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method, path):
         self.access = access.evaluate(self.client_address[0], self.headers)
+        if desk.web.shut:  # interface web fermée : les connexions gardées ouvertes se ferment aussi
+            self.close_connection = True
+            return
         if not self.access["allowed"]:
             body = (_("BlinkerCode n'est pas accessible depuis cette adresse.") + "\n").encode()
             self.send_response(403)
@@ -515,33 +525,57 @@ p{{margin:0 0 20px;white-space:pre-wrap}}button{{font:inherit;font-weight:500;bo
 
 
 class MobileHandler(Handler):
-    mobile = True
-    disable_nagle_algorithm = False  # socket Unix : le réglage n'existe pas
     """Requêtes de l'application mobile, relayées par la passerelle sur un socket Unix. Aucun cookie, aucun mot de
     passe : chaque requête est signée par un appareil validé (blinkercode/devices.py)."""
+    app = mobile = True
+    desk = False
+    disable_nagle_algorithm = False  # socket Unix : le réglage n'existe pas
 
-    def _dispatch(self, method, path):
+    def may(self, right):
+        rights = self.device.get("rights") or ()
+        return right in rights or (right == "files" and self.desk and "edit" in rights)
+
+    def check(self, method, path):
+        """Droits propres à l'entrée, une fois l'appareil reconnu."""
+
+    def caller(self):
         self.close_connection = True
         ip = (self.headers.get("X-Helm-Ip") or "?")[:45]
-        self.access = {"allowed": True, "ip": ip, "rule": "mobile", "via_proxy": True}
+        return {"allowed": True, "ip": ip, "rule": "mobile", "via_proxy": True}
+
+    def permitted(self, method, path):
+        return allowed(method, path)
+
+    def max_body(self):
+        return MAX_BODY
+
+    def open_session(self, data, ip):
+        return devices.open_session(data, ip)
+
+    def _dispatch(self, method, path):
+        self.access = self.caller()
+        ip = self.access["ip"]
         self.session = None
+        stream = self.rfile
         try:
-            if not devices.enabled() or not allowed(method, path):
+            if not devices.enabled(self.desk) or not self.permitted(method, path):
                 raise ApiError("404", 404)
             length = self.body_length()
-            if length > MAX_BODY:
+            if length > self.max_body():
+                self.close_connection = True
                 raise ApiError(_("Requête trop grosse"), 413)
-            body = self.rfile.read(length)
+            body = stream.read(length)
             self.rfile = io.BytesIO(body)
             if (method, path) in PUBLIC:
                 data = self.json()
                 if path == "/m/challenge":
                     return self.send_json(devices.challenge())
-                return self.send_json(devices.pair(data, ip) if path == "/m/pair" else devices.open_session(data, ip))
-            self.session, device = devices.authenticate(self.headers, method, self.path, body)
+                return self.send_json(devices.pair(data, ip, self.desk) if path == "/m/pair" else self.open_session(data, ip))
+            self.session, self.device = devices.authenticate(self.headers, method, self.path, body, self.desk)
             if path == "/m/device":
-                devices.revoke(device["id"])
+                devices.revoke(self.device["id"])
                 return self.send_json({"ok": True})
+            self.check(method, api_path(path))
             self.call_route(method, api_path(path))
         except ApiError as e:
             self.send_json({"error": str(e), **getattr(e, "more", {})}, e.status)
@@ -553,11 +587,59 @@ class MobileHandler(Handler):
                 self.send_json({"error": _("Erreur interne du serveur (détail dans son journal)")}, 500)
             except OSError:
                 pass
+        finally:
+            self.rfile = stream
 
     def still_allowed(self):
         return devices.still_valid(self.session)
 
 
+class DeskHandler(MobileHandler):
+    """Requêtes d'un PC administrateur (blinkercode/desk.py) : mêmes signatures, les routes de l'interface web
+    selon les droits de ce PC. Les actions sensibles y demandent le mot de passe, comme sur le web."""
+    mobile = False
+    desk = True
+    disable_nagle_algorithm = True
+
+    def caller(self):
+        return {"allowed": True, "ip": self.client_address[0], "rule": "desk", "via_proxy": False}
+
+    def permitted(self, method, path):
+        return (method, path) in PUBLIC or (method, path) == ("DELETE", "/m/device") or bool(api_path(path))
+
+    def check(self, method, path):
+        right = desk.needed(method, path)
+        if right and not self.may(right):
+            raise ApiError(_("Ce PC n'a pas ce droit : il se donne dans Mon compte › Appareils"), 403)
+        self.mobile = not self.may("terminal")  # sans terminal, les limites du téléphone : ni mode sans garde-fou, ni commande
+
+    def max_body(self):  # gros envoi (sauvegarde) : lu seulement pour une session ouverte
+        return DESK_MAX_BODY if devices.still_valid(self.headers.get("X-Helm-Session") or "") else MAX_BODY
+
+    def open_session(self, data, ip):
+        return desk.session(data, ip)
+
+
+class CtlHandler(Handler):
+    """Commande « blinkercode », lancée sur le serveur par la personne à qui ces fichiers appartiennent (blinkercode/ctl.py)."""
+    disable_nagle_algorithm = False
+
+    def _dispatch(self, method, path):
+        self.close_connection = True
+        try:
+            if method != "POST":
+                raise ApiError("404", 404)
+            self.send_json(ctl.call(path.strip("/"), self.json(100_000)) or {"ok": True})
+        except ApiError as e:
+            self.send_json({"error": str(e)}, e.status)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            self.send_json({"error": _("Erreur interne du serveur (détail dans son journal)")}, 500)
+
+
+DESK_MAX_BODY = backup_file.MAX + 100_000
 MAX_CONNECTIONS = 256
 
 
@@ -600,6 +682,54 @@ class MobileServer(Server):
         return self.socket.accept()[0], ("mobile", 0)
 
 
+class DeskServer(Server):
+    """Port d'administration : adresses privées seulement, puis chiffrement, fait dans le fil de chaque connexion."""
+    _slots = threading.BoundedSemaphore(64)
+
+    def __init__(self, address, handler):
+        self.tls = desk.tls()
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if desk.reachable(client_address[0]):
+            super().process_request(request, client_address)
+        else:
+            self.shutdown_request(request)
+
+    def finish_request(self, request, client_address):
+        try:
+            request.settimeout(10)
+            conn = self.tls.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):  # pas notre application, ou certificat refusé en face
+            return
+        try:
+            self.RequestHandlerClass(conn, client_address, self)
+        finally:
+            try:  # fin annoncée : sans elle, un flux terminé passerait pour une coupure
+                conn.settimeout(1)
+                conn.unwrap()
+            except (ssl.SSLError, OSError, ValueError):
+                pass
+            conn.close()
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ssl.SSLError):
+            super().handle_error(request, client_address)
+
+
+def start_ctl():
+    """Socket de la commande « blinkercode », dans le dossier des réglages : lisible seulement par leur propriétaire."""
+    path = ctl.SOCKET
+    try:
+        path.unlink(missing_ok=True)
+        srv = MobileServer(str(path), CtlHandler)
+        os.chmod(path, 0o600)
+    except OSError as e:
+        print(_("Commande « blinkercode » indisponible : {error}", error=e), flush=True)
+        return
+    threading.Thread(target=srv.serve_forever, daemon=True, name="blinkercode-ctl").start()
+
+
 def start_mobile():
     """Socket lu par la passerelle (gateway.py), dans un dossier à part : c'est tout ce qu'elle voit de BlinkerCode."""
     path = config.DATA_DIR / "mobile" / "api.sock"
@@ -620,8 +750,14 @@ def main():
     port = int(os.environ.get("BLINKERCODE_PORT", "8787"))
     created = config.ensure_initialized()
     projects.root()
-    print(_("BlinkerCode écoute sur http://{host}:{port}  ·  projets : {root}", host=host, port=port,
-            root=config.get("projects_root")), flush=True)
+    desk.web.make = lambda: Server((host, port), Handler)
+    desk.desk.make = lambda: DeskServer((desk.bind(), desk.port()), DeskHandler)
+    with_web = config.get("web_enabled") is not False
+    if with_web:
+        print(_("BlinkerCode écoute sur http://{host}:{port}  ·  projets : {root}", host=host, port=port,
+                root=config.get("projects_root")), flush=True)
+    else:
+        print(_("BlinkerCode démarre sans interface web  ·  projets : {root}", root=config.get("projects_root")), flush=True)
     if os.environ.get("BLINKERCODE_ACCESS_RESET") == "1":
         print(_("BLINKERCODE_ACCESS_RESET=1 : le réglage d'accès réseau est ignoré"), flush=True)
     elif access.current():
@@ -641,13 +777,16 @@ def main():
     routine.start()
     delegate.serve()
     start_mobile()
+    start_ctl()
     gateway_setup.refresh()
     installer.watch()  # installation en cours pendant un redémarrage
     mobile_app.refresh()
-    srv = Server((host, port), Handler)
+    if with_web:
+        desk.web.start()  # port déjà pris : BlinkerCode s'arrête, comme toujours
+    desk.start()
     selfupdate.started()
     try:
-        srv.serve_forever()
+        threading.Event().wait()
     except KeyboardInterrupt:
         pass
 

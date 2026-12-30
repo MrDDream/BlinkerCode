@@ -30,8 +30,10 @@ ENV BLINKERCODE_DOCKER=1 \
     LANG=C.UTF-8
 
 EXPOSE 8787
+# 8789: administration from the desktop app, off by default
+EXPOSE 8789
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \
-  CMD python3 -c "import socket; socket.create_connection(('127.0.0.1', 8787), 5)"
+  CMD python3 -c "import socket; socket.create_connection(('127.0.0.1', 8787), 5)" || python3 -c "import socket; socket.create_connection(('127.0.0.1', 8789), 5)"
 
 ENTRYPOINT ["bash", "/opt/blinkercode/deploy/container-start.sh"]

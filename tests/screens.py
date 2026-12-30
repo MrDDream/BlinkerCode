@@ -92,6 +92,37 @@ TRAPS = r"""(async () => {
 })()"""
 
 
+# Un texte commencé reste quand on change de page ou qu'on recharge ; chaque conversation a le sien ; l'envoi l'efface
+def drafts(tab):
+    def go(page, field, want=None, write=None):
+        tab.js(f"location.hash = {json.dumps(page)}; 1")
+        tab.until(f"!!document.querySelector({json.dumps(field)})")
+        time.sleep(0.4)
+        got = tab.js(f"document.querySelector({json.dumps(field)})?.value")
+        if want is not None and got != want:
+            out.append(f"{page} : « {got} » au lieu de « {want} »")
+        if write is not None:
+            tab.js(f"(() => {{ const x = document.querySelector({json.dumps(field)}); x.value = {json.dumps(write)}; x.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
+    out, claude, codex = [], f"{PROJECT}/claude?agent=claude", f"{PROJECT}/claude?agent=codex"
+    go("#/", "#hc-text", "", "tâche commencée")
+    go(claude, "#chat-text", "", "message pour Claude")
+    go(codex, "#chat-text", "", "message pour Codex")
+    go(f"{PROJECT}/git", "#commit-msg", "", "commit commencé")
+    go("#/projets", "#main")
+    go(claude, "#chat-text", "message pour Claude")
+    tab("Page.reload")
+    tab.until(READY, 15)
+    go("#/", "#hc-text", "tâche commencée")
+    go(f"{PROJECT}/git", "#commit-msg", "commit commencé")
+    go(codex, "#chat-text", "message pour Codex")
+    go(claude, "#chat-text", "message pour Claude")
+    tab.js("document.querySelector('#chat-form').requestSubmit(); new Promise((r) => setTimeout(r, 900))")
+    go("#/projets", "#main")
+    go(claude, "#chat-text", "")
+    go(codex, "#chat-text", "message pour Codex")
+    return out
+
+
 class Chrome:
     """Un Chrome sans affichage et ses onglets, un par fil d'exécution."""
 
@@ -203,6 +234,8 @@ def visit(chrome, base, screen, routes, shots):
     traps = tab.js(TRAPS)
     if traps:
         out["contenu piégé"] = traps
+    if screen == "ordinateur" and any(PROJECT in r for r in routes):
+        out["brouillons"] = drafts(tab)
     for route in routes:
         tab.errors.clear()
         page, _sep, section = route.partition(">")
