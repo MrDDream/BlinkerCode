@@ -79,7 +79,7 @@ def r_history_all(req, m):
     agent = req.q("agent") or None
     if agent is not None and agent not in agents.AGENTS:
         raise ApiError(_("Agent inconnu"))
-    return projects.recent_conversations(req.number("limit", 20, 1, 60), agent)
+    return projects.recent_conversations(req.number("limit", 20, 1, 100), agent, req.q("project") or None)
 
 
 @route("POST", r"/api/projects/" + S + r"/claude/repo/send")

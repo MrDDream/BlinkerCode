@@ -701,6 +701,12 @@ def main():
                     both = c.call("GET", "/api/claude/history?limit=40")
                     assert all(x.get("agent") in ("claude", "codex") for x in both), both
                     c.call("GET", "/api/claude/history?agent=bidon", expect=400)
+                    # Un seul projet : tout ce qu'il a, même hors des dernières toutes confondues ; jamais un autre dossier
+                    for p in {x["slug"] for x in both}:
+                        one = c.call("GET", f"/api/claude/history?limit=100&project={p}")
+                        assert one and all(x["slug"] == p for x in one) and {x["id"] for x in both if x["slug"] == p} <= {x["id"] for x in one}, one
+                    c.call("GET", "/api/claude/history?project=..%2Fsecret", expect=404)
+                    c.call("GET", "/api/claude/history?project=absent", expect=404)
                     assert isinstance(c.call("GET", "/api/codex/usage")["limits"], list)
                     # Réponse de account/rateLimits/read (serveur d'application de Codex 0.171, camelCase)
                     live = CX._limits_out({"limitId": "codex", "planType": "plus", "secondary": {"usedPercent": 40,

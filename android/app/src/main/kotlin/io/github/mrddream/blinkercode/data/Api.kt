@@ -208,7 +208,10 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     }
     suspend fun icon(slug: String): ByteArray = bytes("m/api/projects/$slug/icon")
     suspend fun agents(): AgentsInfo = kept("agents", "m/api/agents")
-    suspend fun recent(): List<Conversation> = kept("recent", "m/api/claude/history", mapOf("limit" to "60"))
+    suspend fun recent(limit: Int): List<Conversation> = kept("recent", "m/api/claude/history", mapOf("limit" to "${limit.coerceAtLeast(60)}"))
+    /** Celles d'un projet ; un serveur plus ancien les renvoie toutes. */
+    suspend fun recentOf(slug: String, limit: Int): List<Conversation> =
+        kept<List<Conversation>>("recent-of", "m/api/claude/history", mapOf("limit" to "$limit", "project" to slug)).filter { it.slug == slug }
     suspend fun transcript(c: Conversation): Transcript =
         kept<Transcript>("past-" + name(c.agent + c.id), "m/api/projects/${c.slug}/agents/history/${c.id}", mapOf("agent" to c.agent)).also { trim("past-") }
     fun lastTranscript(c: Conversation): Transcript? = last("past-" + name(c.agent + c.id))

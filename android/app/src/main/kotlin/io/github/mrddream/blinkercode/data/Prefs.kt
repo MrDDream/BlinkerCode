@@ -61,6 +61,10 @@ class Prefs(context: Context) : DeviceStore {
     var codeWrap: Boolean               // lignes longues repliées, sinon elles défilent
         get() = p.getBoolean("codeWrap", true)
         set(v) = p.edit { putBoolean("codeWrap", v) }
+    var pastCount: Int                  // conversations passées à montrer
+        get() = p.getInt("pastCount", 50)
+        set(v) = p.edit { putInt("pastCount", v) }
+    var pastProject by text("pastProject") // et leur projet, vide pour tous
     var textSize: Float                 // taille du texte des conversations, en plus de celle du téléphone
         get() = p.getFloat("textSize", 1f)
         set(v) = p.edit { putFloat("textSize", v) }

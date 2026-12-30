@@ -1750,10 +1750,23 @@ def transcripts(slug, limit=8):
     return out
 
 
-def recent_conversations(limit=20, agent=None):
-    """Dernières conversations de tous les projets, de tous les agents (`agent` pour n'en garder qu'un)."""
+def recent_conversations(limit=20, agent=None, project=None):
+    """Dernières conversations de tous les projets, de tous les agents (`agent`, `project` : d'un seul)."""
     from . import agents
     out = []
+    if project:
+        if project == config.FREE and project not in slugs():
+            return []  # jamais servi : son dossier n'existe pas encore
+        project_dir(project)
+        name, icon = config.project_meta(project).get("name") or project, icon_version(project)
+        for ag in [agents.get("claude"), *agents.others()]:
+            if agent in (None, "", ag.id):
+                try:
+                    out += [{**c, "agent": ag.id, "slug": project, "project": name, "icon": icon} for c in ag.history(project, limit) if c["prompts"]]
+                except (ApiError, OSError):
+                    continue
+        out.sort(key=lambda c: c["mtime"], reverse=True)
+        return [config.titled(c["agent"], c) for c in out[:limit]]
     if agent in (None, "", "claude"):
         for slug in slugs():
             meta = config.project_meta(slug)

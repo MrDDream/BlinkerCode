@@ -56,7 +56,7 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
     // Refermé, il revient en haut : il s'ouvre toujours sur les conversations les plus récentes
     LaunchedEffect(closed) { if (closed) list.requestScrollToItem(0) }
     // En haut, il y reste quand une ligne arrive au-dessus (sinon la liste suit l'ancienne première ligne)
-    DisposableEffect(vm.sessions, vm.recent, vm.delegations, vm.archived, vm.pins, vm.update) {
+    DisposableEffect(vm.sessions, vm.listed, vm.delegations, vm.archived, vm.pins, vm.update) {
         if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
         onDispose { }
     }
@@ -155,10 +155,18 @@ fun LazyListScope.openSessions(vm: AppViewModel, q: String, onDone: () -> Unit, 
 /** Conversations passées, rangées par date. Appui long : renommer, archiver ou ressortir. Renvoie leur nombre. */
 fun LazyListScope.pastConversations(vm: AppViewModel, q: String, onDone: () -> Unit, slug: String?, archives: Boolean): Int {
     val drawer = q.isEmpty() && slug == null && vm.tab != Tab.Sessions // les épinglées y sont déjà, plus haut
-    val all = vm.recent
+    // Le nombre et le projet choisis valent pour la liste entière, pas pour une recherche ni pour la page d'un projet
+    val chosen = q.isEmpty() && slug == null && !archives
+    val all = if (chosen) vm.listed else vm.recent
     if (all == null) { if (!archives) item { if (!vm.offline) Skeleton(8, Modifier.padding(16.dp)) }; return 0 }
     val list = all.shelf(vm.archived, archives).filter { (slug == null || it.slug == slug) && found(q, it.title, it.project, agentName(it.agent)) && (!drawer || vm.pins.none { p -> p.key == it.key }) }
-    if (list.isEmpty()) return 0
+        .let { if (chosen) it.take(vm.pastCount) else it }
+    if (chosen && (list.isNotEmpty() || vm.pastFilter.isNotEmpty())) item("filter") { PastFilter(vm) }
+    if (list.isEmpty()) {
+        if (!chosen || vm.pastFilter.isEmpty()) return 0
+        item("nopast") { Text(stringResource(R.string.no_past_project), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        return 1
+    }
     if (archives && vm.tab != Tab.Sessions) item("kept") { Section(stringResource(R.string.archived)) }
     for ((a, some) in list.groupBy { age(it.mtime, LocalDate.now(), ZoneId.systemDefault()) }.toSortedMap()) {
         item("$archives$a") { Section(stringResource(when (a) { Age.Today -> R.string.today; Age.Yesterday -> R.string.yesterday; Age.Week -> R.string.week; else -> R.string.older })) }
@@ -167,6 +175,30 @@ fun LazyListScope.pastConversations(vm: AppViewModel, q: String, onDone: () -> U
         }
     }
     return list.size
+}
+
+/** Titre de l'historique, et son filtre : combien en montrer, et de quel projet. */
+@Composable
+private fun PastFilter(vm: AppViewModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val slug = vm.pastFilter
+    val name = when (slug) { "" -> ""; FREE -> stringResource(R.string.no_project_choice); else -> vm.projects?.firstOrNull { it.slug == slug }?.name?.ifEmpty { null } ?: slug }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name.ifEmpty { stringResource(R.string.history) }, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+        IconButton({ open = true }) {
+            Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.filter_past), Modifier.size(20.dp), if (slug.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+        }
+    }
+    if (open) Sheet(stringResource(R.string.filter_past), { open = false }) {
+        SheetLabel(stringResource(R.string.past_count))
+        Segments(listOf(5, 10, 20, 50, 100).map { "$it" to "$it" }, "${vm.pastCount}") { vm.filterPast(it.toInt(), slug) }
+        SheetLabel(stringResource(R.string.project))
+        Column {
+            Choice(stringResource(R.string.all_projects), slug.isEmpty(), icon = { Box(Modifier.size(32.dp), Alignment.Center) { Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(22.dp)) } }) { vm.filterPast(vm.pastCount, "") }
+            Choice(stringResource(R.string.no_project_choice), slug == FREE, icon = { ProjectLogo(vm, FREE, 32.dp) }) { vm.filterPast(vm.pastCount, FREE) }
+            for (p in vm.projects.orEmpty()) Choice(p.name.ifEmpty { p.slug }, slug == p.slug, icon = { ProjectLogo(vm, p.slug, 32.dp) }) { vm.filterPast(vm.pastCount, p.slug) }
+        }
+    }
 }
 
 /** Session en cours : logo du projet et de l'agent, état en couleur, question si elle attend une réponse. */

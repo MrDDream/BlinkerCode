@@ -141,6 +141,9 @@
     <string name="swap_text">%1$s is open on another conversation in this project. It will be closed; you can resume it later.</string>
     <string name="archive">Archive</string>
     <string name="unarchive">Unarchive</string>
+    <string name="filter_past">Filter conversations</string>
+    <string name="past_count">How many to show</string>
+    <string name="no_past_project">No other conversation in this project</string>
     <string name="archived">Archived</string>
     <string name="history">History</string>
     <string name="no_archive">Nothing archived. Press and hold a conversation in the history to archive it.</string>

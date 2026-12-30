@@ -950,6 +950,13 @@ dialog .cfilter, dialog .cfiles, dialog .quote { flex: none; }
 .fopt .fic img, .fopt .fic svg { width: 20px; height: 20px; }
 .fopt .fcount { min-width: 24px; height: 22px; padding: 0 7px; border-radius: calc(11px * var(--rs)); background: var(--m-s-highest); color: var(--m-on-surface-variant); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .fopt:has(input:checked) .fcount { background: color-mix(in srgb, var(--m-on-secondary-container) 12%, transparent); color: inherit; }
+.pastpop .flabel { padding: 14px 18px 8px; font-size: 13px; font-weight: 500; color: var(--m-on-surface-variant); }
+.pastpop > .seg.seg.seg { display: flex; flex-wrap: nowrap; gap: 0; width: auto; margin: 0 14px; }
+.pastpop > .seg.seg.seg button { flex: 1; min-width: 0; padding: 0; }
+.hist-head { display: flex; align-items: center; gap: 8px; min-width: 0; & .searchbox { flex: 1; min-width: 0; } }
+.pastpop .fopt > svg:last-child { visibility: hidden; }
+.pastpop .fopt[aria-selected="true"] > svg:last-child { visibility: visible; }
+[data-past][aria-pressed="true"] { color: var(--m-primary); }
 .fpop-empty { padding: 14px 10px; text-align: center; }
 .fpop-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--m-outline-variant); }
 /* Fenêtre « Nettoyer » : choix sous forme de cartes */

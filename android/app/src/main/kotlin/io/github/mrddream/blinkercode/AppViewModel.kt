@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var recent by mutableStateOf<List<Conversation>?>(null)
         internal set
+    /** Conversations passées à montrer : combien, et de quel projet (vide : tous). Propre à ce téléphone. */
+    var pastCount by mutableIntStateOf(prefs.pastCount)
+        private set
+    private var pastProject by mutableStateOf(prefs.pastProject)
+    private var pastOf by mutableStateOf<List<Conversation>?>(null)
+    /** Projet supprimé depuis : le filtre ne cache pas tout. */
+    val pastFilter get() = pastProject.takeIf { s -> s == FREE || projects?.any { it.slug == s } != false }.orEmpty()
+    val listed get() = if (pastFilter.isEmpty()) recent else (pastOf ?: recent)?.filter { it.slug == pastFilter }
     var projects by mutableStateOf<List<Project>?>(null)
         internal set
     var agents by mutableStateOf<List<Agent>>(emptyList())
@@ -332,8 +341,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Archives : un rangement propre à ce téléphone, rien ne change sur le serveur. */
     fun rename(c: Conversation, title: String) = action {
         api.rename(ChatTarget(c.slug, c.agent), c.id, title)
-        val list = api.recent()
-        recent = list
+        val list = readRecent()
         val open = place as? Place.Past
         if (open?.conversation?.key == c.key) list.firstOrNull { it.key == c.key }?.let { place = Place.Past(it) }
     }
@@ -341,7 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(s: Session, title: String) = action {
         api.rename(ChatTarget(s.slug, s.agent, s.branch), null, title)
         sessions = sessions.map { if (it.slug == s.slug && it.agent == s.agent && it.branch == s.branch) it.copy(title = title.trim()) else it }
-        recent = api.recent()
+        readRecent()
     }
 
     fun archive(c: Conversation, on: Boolean) {
@@ -387,10 +395,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 val p = async { api.projects() }
                 val a = async { api.agents() }
-                val r = async { api.recent() }
                 // Chacun s'affiche dès qu'il arrive : les projets sont les plus longs à lire
                 launch { show(a.await()); loadUsage() }
-                launch { recent = r.await(); quietly { syncShared() } }
+                launch { readRecent(); quietly { syncShared() } }
                 launch { checkUpdate() }
                 launch { loadMe() }
                 projects = p.await().sortedBy { it.name.lowercase() }
@@ -417,7 +424,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshRecent() {
-        viewModelScope.launch { try { recent = api.recent() } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
+        viewModelScope.launch { try { readRecent() } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
+    }
+
+    private suspend fun readRecent(): List<Conversation> {
+        val list = api.recent(pastCount)
+        recent = list
+        val slug = pastFilter
+        if (slug.isNotEmpty()) { val of = api.recentOf(slug, pastCount); if (slug == pastFilter) pastOf = of }
+        return list
+    }
+
+    fun filterPast(count: Int, project: String) {
+        if (project != pastProject) pastOf = null
+        pastCount = count
+        pastProject = project
+        prefs.pastCount = count
+        prefs.pastProject = project
+        refreshRecent()
     }
 
     internal fun pickMode() {

@@ -1011,10 +1011,11 @@
   route('GET', '/api/codex/usage', () => agentUsage('codex'));
   route('GET', '/api/agents/(?<agent>[a-z]+)/usage', (q, b, m) => (m.agent === 'claude' ? usage() : OTHER[m.agent] ? agentUsage(m.agent) : err(L('Agent inconnu', 'Unknown agent'))));
   route('GET', '/api/claude/history', (q) => {
-    const limit = Math.min(Number(q.get('limit') || 20), 60);
+    const limit = Math.min(Number(q.get('limit') || 20), 100);
     const out = [];
     const only = q.get('agent');
     for (const p of S.projects.values()) {
+      if (q.get('project') && q.get('project') !== p.slug) continue;
       for (const agent of AGENT_IDS) {
         if (only && only !== agent) continue;
         for (const h of p.history[agent]) if (h.prompts) out.push({ ...h, agent, slug: p.slug, project: p.name, icon: p.icon });
