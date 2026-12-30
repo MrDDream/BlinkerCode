@@ -13,9 +13,15 @@ import { claudeHash, repoStatus } from './common.js';
 // Claude Code, Codex et Antigravity côte à côte : /api/agents dit lesquels sont installés, et leurs modes de permission.
 // Claude Code est l'agent de référence (Remote Control, hooks) ; les autres ont leur état lu à l'écran du TUI.
 export let agentsInfo = null;
+let asking = null; // une seule demande quand plusieurs parties de la page l'attendent
 export async function loadAgents(force = false) {
   if (!agentsInfo || force) {
-    try { agentsInfo = await api('GET', '/api/agents'); } catch (_) { agentsInfo = agentsInfo || { default_agent: 'claude', setting: '', agents: [] }; }
+    if (force || !asking) {
+      const mine = api('GET', '/api/agents').then((r) => { agentsInfo = r; }, () => { agentsInfo = agentsInfo || { default_agent: 'claude', setting: '', agents: [] }; });
+      asking = mine;
+      mine.then(() => { if (asking === mine) asking = null; });
+    }
+    await asking;
   }
   return agentsInfo;
 }

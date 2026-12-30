@@ -21,7 +21,7 @@ export async function openPalette() {
   const d = document.createElement('dialog'), groups = GROUPS(), kinds = [['', t('Tout')], ...groups.filter((g) => g[2])];
   d.id = 'palette';
   d.className = 'palette';
-  d.innerHTML = `<div class="pal-in">${ic('search', 18)}<input id="pal-q" placeholder="${t('Rechercher une conversation, un projet, un réglage')}" autocomplete="off" aria-label="${t('Rechercher')}" aria-controls="pal-list"></div>
+  d.innerHTML = `<div class="pal-in">${ic('search', 18)}<input id="pal-q" role="combobox" aria-expanded="true" aria-autocomplete="list" placeholder="${t('Rechercher une conversation, un projet, un réglage')}" autocomplete="off" aria-label="${t('Rechercher')}" aria-controls="pal-list"></div>
     <div class="pal-kinds" role="group" aria-label="${t('Filtrer')}">${kinds.map(([k, l, i]) => `<button type="button" tabindex="-1" data-k="${k}" aria-pressed="${!k}">${i ? ic(i, 16, 2) : ''}${l}</button>`).join('')}</div>
     <ul id="pal-list" role="listbox" aria-label="${t('Résultats')}"></ul>
     <div class="pal-foot small muted"><span><kbd>↑</kbd><kbd>↓</kbd> ${t('choisir')}</span><span><kbd>Tab</kbd> ${t('changer de filtre')}</span><span><kbd>${t('Entrée')}</kbd> ${t('valider')}</span><span><kbd>${t('Échap')}</kbd> ${t('fermer')}</span></div>`;

@@ -95,8 +95,8 @@ export function filesPart(page) {
   function drawTree() {
     if (S.left || !$('#tree')) return;
     const items = flat('', 0, []);
-    setHTML($('#tree'), items.length ? items.map((n) => `<li role="treeitem" ${n.dir ? `aria-expanded="${S.expanded.has(n.path)}"` : ''} class="${n.heavy ? 'heavy' : ''}">
-      <button type="button" data-act="pick" data-path="${esc(n.path)}" data-dir="${n.dir ? 1 : ''}" aria-selected="${n.path === S.sel}" style="padding-left:${8 + n.depth * 16}px">
+    setHTML($('#tree'), items.length ? items.map((n) => `<li role="treeitem" aria-selected="${n.path === S.sel}" ${n.dir ? `aria-expanded="${S.expanded.has(n.path)}"` : ''} class="${n.heavy ? 'heavy' : ''}">
+      <button type="button" data-act="pick" data-path="${esc(n.path)}" data-dir="${n.dir ? 1 : ''}" style="padding-left:${8 + n.depth * 16}px">
         ${n.dir ? `<span style="color:var(--muted);display:flex">${ic(S.expanded.has(n.path) ? 'chevronDown' : 'chevron', 14)}</span><span style="color:var(--accent);display:flex">${ic(S.expanded.has(n.path) ? 'folderOpen' : 'folder', 16)}</span>`
     : `<span style="width:14px"></span><span style="color:var(--muted);display:flex">${ic('file', 16)}</span>`}
         <span class="name">${esc(n.name)}</span>${n.modified ? `<span class="m" title="${t('Modifié (Git)')}">M</span>` : ''}
@@ -273,7 +273,7 @@ export function filesPart(page) {
     const d = document.createElement('dialog');
     d.id = 'finder';
     d.className = 'palette';
-    d.innerHTML = `<div class="pal-in">${ic('file', 18)}<input id="fd-q" placeholder="${t('Nom du fichier dans {name}', { name: esc(info.name) })}" autocomplete="off" aria-label="${t('Fichier')}" aria-controls="fd-list"></div>
+    d.innerHTML = `<div class="pal-in">${ic('file', 18)}<input id="fd-q" role="combobox" aria-expanded="true" aria-autocomplete="list" placeholder="${t('Nom du fichier dans {name}', { name: esc(info.name) })}" autocomplete="off" aria-label="${t('Fichier')}" aria-controls="fd-list"></div>
       <ul id="fd-list" role="listbox" aria-label="${t('Fichiers')}"><li class="muted">${t('Chargement…')}</li></ul>
       <div class="pal-foot small muted"><span><kbd>↑</kbd><kbd>↓</kbd> ${t('choisir')}</span><span><kbd>${t('Entrée')}</kbd> ${t('ouvrir')}</span><span><kbd>${t('Échap')}</kbd> ${t('fermer')}</span></div>`;
     document.body.append(d);

@@ -19,12 +19,12 @@ export async function viewTerminal(main) {
   main.innerHTML = `${pageHeader(t('Terminal'), t('Sessions tmux persistantes : ferme la page, elles continuent de tourner.'))}
     <section class="twin" id="twin" aria-label="${t('Terminal')}">
       <div class="twin-bar">
-        <div class="ttabs" role="tablist" aria-label="${t('Sessions ouvertes')}" id="ttabs"></div>
+        <div class="ttabs" role="group" aria-label="${t('Sessions ouvertes')}" id="ttabs"></div>
         <button type="button" class="twin-btn" data-act="new" aria-haspopup="menu" aria-label="${t('Nouveau terminal')}" title="${t('Nouveau terminal')}">${ic('plus', 18, 2)}</button>
         <span class="grow"></span>
-        <button type="button" class="twin-btn" data-act="font" data-d="-1" aria-label="${t('Texte plus petit')}" title="${t('Texte plus petit')}">A−</button>
+        <button type="button" class="twin-btn" data-act="font" data-d="-1" aria-label="A− · ${t('Texte plus petit')}" title="${t('Texte plus petit')}">A−</button>
         <span class="twin-size" id="tfont"></span>
-        <button type="button" class="twin-btn" data-act="font" data-d="1" aria-label="${t('Texte plus grand')}" title="${t('Texte plus grand')}">A+</button>
+        <button type="button" class="twin-btn" data-act="font" data-d="1" aria-label="A+ · ${t('Texte plus grand')}" title="${t('Texte plus grand')}">A+</button>
         <button type="button" class="twin-btn" data-act="attach" aria-label="${t('Copier la commande pour s’attacher en SSH')}" title="${t('Copier la commande pour s’attacher en SSH')}">${ic('copy', 16, 2)}</button>
         <button type="button" class="twin-btn" data-act="full" aria-label="${t('Plein écran')}" title="${t('Plein écran')}">${ic('external', 16, 2)}</button>
       </div>
@@ -45,8 +45,8 @@ export async function viewTerminal(main) {
   const draw = () => {
     setHTML($('#ttabs'), list.length ? list.map((tm) => {
       const l = label(tm);
-      return `<div class="ttab" role="tab" aria-selected="${tm.name === current}" title="${t('Session tmux « {name} »', { name: esc(tm.name) })} · ${esc(tm.path)}">
-        <button type="button" class="go" data-act="pick" data-n="${esc(tm.name)}">${l.icon}${esc(l.text)}${l.sub ? `<span class="sub">${esc(l.sub)}</span>` : ''}</button>
+      return `<div class="ttab${tm.name === current ? ' on' : ''}" title="${t('Session tmux « {name} »', { name: esc(tm.name) })} · ${esc(tm.path)}">
+        <button type="button" class="go" aria-pressed="${tm.name === current}" data-act="pick" data-n="${esc(tm.name)}">${l.icon}${esc(l.text)}${l.sub ? `<span class="sub">${esc(l.sub)}</span>` : ''}</button>
         <button type="button" class="x" data-act="close" data-n="${esc(tm.name)}" aria-label="${t('Fermer {name}', { name: esc(l.text) })}">${ic('x', 16, 2)}</button></div>`;
     }).join('') : `<span class="twin-empty">${t('Aucune session')}</span>`);
   };

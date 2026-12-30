@@ -389,12 +389,12 @@ iframe.pdf { width: 100%; height: 72vh; border: 0; display: block; background: #
 .tree { list-style: none; margin: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px; max-height: 62vh; overflow: auto; }
 .tree button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: calc(18px * var(--rs)); border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--m-on-surface); }
 .tree button:hover { background: color-mix(in srgb, var(--m-on-surface) 6%, transparent); }
-.tree button[aria-selected="true"] { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
+.tree li[aria-selected="true"] > button { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
 .tree button span[style*="accent"] { color: var(--m-primary) !important; }
 .tree .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree .heavy .name { color: var(--muted); }
 .tree .m { font: 600 11px var(--mono); color: var(--m-warn); }
-.tree button[aria-selected="true"] .m { color: inherit; }
+.tree li[aria-selected="true"] > button .m { color: inherit; }
 .drop { margin: 6px 12px 12px; padding: 12px; border: 1px dashed var(--m-outline-variant); border-radius: calc(12px * var(--rs)); text-align: center; font-size: 12px; color: var(--muted); }
 .drop.over { border-color: var(--m-primary); color: var(--m-primary); background: var(--m-secondary-container); }
 .content-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 24px; border-bottom: 1px solid var(--m-outline-variant); flex-wrap: wrap; }
@@ -510,7 +510,7 @@ dialog.palette ul li.pal-h { min-height: 0; padding: 14px 20px 6px; font-size: 1
 dialog.palette ul { list-style: none; margin: 0; padding: 8px 0; max-height: 50vh; overflow: auto; }
 dialog.palette ul li { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 20px; cursor: pointer; }
 dialog.palette ul li svg { color: var(--m-on-surface-variant); }
-dialog.palette ul li[aria-selected="true"] { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
+dialog.palette ul li[aria-selected="true"] { background: var(--m-secondary-container); color: var(--m-on-secondary-container); & .muted { color: inherit; } }
 .pal-foot { display: flex; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--m-outline-variant); }
 table.keys td { padding: 8px 6px; }
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 100; width: min(560px, calc(100vw - 32px)); }
@@ -668,7 +668,7 @@ table.keys td { padding: 8px 6px; }
 .ttab .go { padding: 0 6px 0 14px; border-radius: calc(12px * var(--rs)) 0 0 calc(12px * var(--rs)); }
 .ttab .x { width: 32px; justify-content: center; border-radius: 0 calc(12px * var(--rs)) calc(12px * var(--rs)) 0; }
 .ttab .x:hover { color: var(--m-error); background: color-mix(in srgb, var(--m-error) 10%, transparent); }
-.ttab[aria-selected="true"] { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
+.ttab.on { background: var(--m-secondary-container); color: var(--m-on-secondary-container); }
 .ttab .sub { font: 11px var(--mono); }
 .termbox.full { height: calc(100vh - 250px); }
 
@@ -778,11 +778,11 @@ dialog .cfilter, dialog .cfiles, dialog .quote { flex: none; }
 .twin-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0; background: #18211F; min-height: 46px; }
 .twin-bar .ttabs { gap: 2px; padding: 0; flex: 0 1 auto; min-width: 0; }
 .twin-bar .ttab { background: transparent; color: #8FA29C; border-radius: calc(10px * var(--rs)) calc(10px * var(--rs)) 0 0; height: 40px; }
-.twin-bar .ttab[aria-selected="true"] { background: var(--term-bg); color: #E6EEEB; }
+.twin-bar .ttab.on { background: var(--term-bg); color: #E6EEEB; }
 .twin-bar .ttab .go { height: 40px; border-radius: calc(10px * var(--rs)) 0 0 0; }
 .twin-bar .ttab .x { height: 40px; border-radius: 0 calc(10px * var(--rs)) 0 0; color: inherit; opacity: .6; }
 .twin-bar .ttab .x:hover { opacity: 1; color: #F2B8B5; background: transparent; }
-.twin-bar .ttab:not([aria-selected="true"]):hover { background: #222D2A; }
+.twin-bar .ttab:not(.on):hover { background: #222D2A; }
 .tlogo { width: 16px; height: 16px; border-radius: calc(4px * var(--rs)); object-fit: contain; flex: none; }
 .twin-btn { height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: calc(8px * var(--rs)); background: transparent; color: #A9B8B3; font: 500 13px var(--ui); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .twin-btn:hover { background: #26312E; color: #E6EEEB; }

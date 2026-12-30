@@ -295,7 +295,7 @@ export const techGroup = (t) => Object.keys(TECH_GROUPS).find((g) => t in TECH_G
 export const techIcon = (t) => (TECH_LOGOS[t] ? techImg(t, 18) : '');
 export const platIcon = (t) => (PLATFORM_LOGOS[t] ? `<img src="/logos/platform/${PLATFORM_LOGOS[t]}" alt="" width="18" height="18"${['macOS', 'iOS', 'Linux'].includes(t) ? ' class="inv-dark"' : ''}>` : ic('globe', 18, 2));
 const techBadge = (t) => (TECH_LOGOS[t]
-  ? `<span class="tech" title="${esc(t)}" aria-label="${esc(t)}">${techImg(t, 22)}</span>`
+  ? `<span class="tech" role="img" title="${esc(t)}" aria-label="${esc(t)}">${techImg(t, 22)}</span>`
   : `<span class="tag">${esc(t)}</span>`);
 // Au-delà de `max`, les premières (les plus importantes, triées par le serveur) puis « +N » qui déplie le reste
 // `max` places en tout : au-delà, les max−1 premières puis « +N » (la ligne garde sa largeur)

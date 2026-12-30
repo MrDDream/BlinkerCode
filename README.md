@@ -79,6 +79,7 @@ the server, and BlinkerCode notifies you when an agent is done or waiting for yo
 - [Updating](#updating)
 - [AI agents](#ai-agents)
 - [Android app](#android-app)
+- [Windows app](#windows-app)
 - [Working with several AIs](#working-with-several-ais)
 - [Configuration](#configuration)
 - [Environment variables](#environment-variables)
@@ -583,6 +584,26 @@ it is signed with the official key, and offers it to your phones; the previous f
 updates** in Settings stops this. You can also put `BlinkerCode-Android-v<version>.apk` yourself in the `app/` folder of BlinkerCode's data (`~/.config/blinkercode/app/` by
 default). Android rejects a file signed with another key: to replace the official app with one you built, uninstall it first, then
 pair the phone again. BlinkerCode never replaces an APK signed with your own key.
+
+## Windows app
+
+An app for Windows 10 and 11, connected to your server: the same pages as the web interface, plus an icon next to the clock,
+notifications you can answer, and a small window that opens anywhere with `Ctrl+Alt+B`. Nothing else runs on the PC. It installs
+without administrator rights; as it is not signed, Windows asks you to confirm (**More info › Run anyway**).
+
+**Pair the PC.** In BlinkerCode: **My account › Devices › Add**, copy the link, paste it in the app, then check that both sides
+show the same code. Without a web interface, `blinkercode pair` prints this link on the server.
+
+**What the PC can do.** At first, the same as a phone. With an **A PC** link, or later with the shield icon of the device, you
+give it administration rights one by one: edit files, deploy, terminal, server settings. They only work through your local
+network, your VPN or an SSH tunnel, never through the gateway, and sensitive actions ask for the BlinkerCode password again.
+
+**Rented server, no VPN.** The app opens a tunnel by itself with the `ssh` program of Windows, using your SSH key or password,
+after showing you the server's fingerprint. Nothing more to open than the SSH port.
+
+**On the PC.** The keys stay in Windows and are never shown to the interface. **Settings** lets you ask for Windows Hello when
+the app opens, and change the shortcut, the start with Windows and the notifications. **Sign out** also removes the PC from the
+server.
 
 ## Working with several AIs
 
