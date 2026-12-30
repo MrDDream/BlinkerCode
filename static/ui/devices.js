@@ -61,7 +61,7 @@ export function mountDevices(box, totp, toMobile) {
   };
   const act = async (method, path, body) => { try { dev = await api(method, path, body); draw(); } catch (e) { fail(e); } };
   const one = (id) => dev.devices.find((d) => d.id === id);
-  const addPc = () => formDialog(`<h2 class="row" style="gap:10px">${kindIcon('pc')}${t('Ajouter un PC')}</h2><p class="hint">${t('L’application pour Windows, par ton réseau local ou ton VPN. Choisis ce que ce PC pourra faire ; tu pourras le changer ensuite.')}</p>${boxes(Object.keys(RIGHTS()), Object.keys(RIGHTS()))}${confirmFields(totp())}`, async (f) => {
+  const addPc = () => formDialog(`<h2 class="row" style="gap:10px">${kindIcon('pc')}${t('Ajouter un PC')}</h2><p class="hint">${t('L’application pour Windows, par ton réseau local ou ton VPN. Choisis ce que ce PC pourra faire ; tu pourras le changer ensuite.')} <a href="https://github.com/MrDDream/BlinkerCode/releases/latest" target="_blank" rel="noopener">${t('Télécharger l’application pour Windows')}</a></p>${boxes(Object.keys(RIGHTS()), Object.keys(RIGHTS()))}${confirmFields(totp())}`, async (f) => {
     const r = await api('POST', '/api/desk/pair', { rights: chosen(f), start: true, ...pass(f) });
     pairing = { link: r.link, desk: true };
     [dev, desk] = await Promise.all([api('GET', '/api/devices'), api('GET', '/api/desk')]);

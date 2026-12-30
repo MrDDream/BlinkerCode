@@ -400,7 +400,6 @@ td.app-acts { width: 1%; }
   & .btn.danger { color: var(--m-error); }
   & .btn.icon.cadd { background: var(--m-s-high); }
   & .btn.icon.csend, & .btn.icon.csend:hover { background: var(--m-on-surface); color: var(--m-surface); }
-  & .btn.fab { position: sticky; bottom: 20px; align-self: flex-end; right: auto; height: 48px; border-radius: 24px; background: var(--m-on-surface); color: var(--m-surface); font-size: 15px; box-shadow: var(--elev2); }
   & .chip { height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--m-s-high); color: var(--m-on-surface); font-size: 14px; &:hover { background: var(--m-s-highest); } }
   & .chip.sm { height: 34px; padding: 0 12px; }
   & .chip[aria-pressed="true"] { padding-left: 16px; background: var(--m-on-surface); color: var(--m-surface); &::before { display: none; } }
@@ -580,7 +579,6 @@ td.app-acts { width: 1%; }
     & .ctermbox { margin: 4px 12px 10px; } & .cterm-n { display: none; }
     & #settings { display: block; & > .stabs { position: static; flex-direction: row; overflow-x: auto; margin: 0 -16px 20px; padding: 0 16px; & :is(button, a) { width: auto; flex: none; background: var(--m-s-high); & svg { display: none; } &:is([aria-selected="true"], [aria-current="page"]) { background: var(--m-on-surface); color: var(--m-surface); } } } }
     & .drawer { left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; }
-    & .btn.fab { bottom: 12px; }
   }
 }
 @media (max-width: 700px) {

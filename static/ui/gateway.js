@@ -34,7 +34,7 @@ export function mountGateway(box) {
   const entryHelp = () => {
     const ips = gw.addresses.map((u) => new URL(u).hostname.replace(/^\[|\]$/g, ''));
     return `<div class="stack" style="gap:8px"><p class="hint">${t('Connexion chiffrée, sur le port de BlinkerCode. Le téléphone essaie ces adresses :')}</p>${addressRows(ips.map((ip) => { const a = nets?.addresses.find((x) => x.ip === ip); return [ip, a ? netName(a) : '']; }))}
-      <p class="hint">${t('Il faut l’application 0.4.7 ou plus récente.')}</p></div>`;
+      <p class="hint">${t('Il faut l’application 0.5.0 ou plus récente.')}</p></div>`;
   };
   const localHelp = (g) => {
     const vpn = nets?.addresses.find((x) => x.ip === g.host)?.kind === 'vpn';

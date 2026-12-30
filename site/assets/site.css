@@ -60,6 +60,9 @@ main > section + section::before { content: ""; position: absolute; inset: 0 24p
 figure { margin: 0; }
 .frame { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--soft); }
 .frame img { width: 100%; aspect-ratio: 16 / 10; }
+.wide-app .frame { margin-top: 40px; }
+.wide-app .frame + p { margin-top: 32px; max-width: 65ch; color: var(--muted); }
+.wide-app kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font: 0.86em var(--mono, monospace); white-space: nowrap; }
 figcaption { margin-top: 16px; font-size: 15px; color: var(--muted); }
 
 /* Lists */
@@ -128,6 +131,8 @@ footer p:first-child { max-width: 48em; }
   .top .wrap { gap: 12px; }
   .frame { max-width: 300px; margin-inline: auto; border-radius: 24px; }
   .frame img { aspect-ratio: 390 / 844; }
+  .wide-app .frame { max-width: none; border-radius: 12px; }
+  .wide-app .frame img { aspect-ratio: 16 / 10; }
   figcaption { max-width: 300px; margin-inline: auto; }
   table { min-width: 0; font-size: 15px; }
   th, td { padding: 12px 4px; }

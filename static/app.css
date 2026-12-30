@@ -226,8 +226,6 @@ button.list-row { width: 100%; border: 0; background: transparent; font: inherit
 .btn.icon.sm { width: 36px; height: 36px; }
 .btn.icon.sm > svg { width: 18px; height: 18px; }
 .btn.icon.danger { color: var(--m-error); }
-.btn.fab { position: fixed; right: 24px; bottom: 24px; z-index: 25; height: 56px; padding: 0 20px 0 16px !important; gap: 12px; border-radius: calc(16px * var(--rs)); border: 0; background: var(--m-primary-container); color: var(--m-on-primary-container); font-size: 16px; box-shadow: var(--elev3); }
-.btn.fab:hover { background: color-mix(in srgb, var(--m-on-primary-container) 8%, var(--m-primary-container)); color: var(--m-on-primary-container); }
 .btn[aria-pressed="true"]:not(.icon) { background: var(--m-secondary-container); border-color: transparent; color: var(--m-on-secondary-container); }
 
 /* --- Puces (filtres, statuts) ------------------------------------------------ */
@@ -597,7 +595,6 @@ table.keys td { padding: 8px 6px; }
   .health { margin-left: 0; }
   h1 { font-size: 32px; line-height: 40px; }
   .drawer { left: 0; bottom: 80px; height: 55vh; }
-  .btn.fab { bottom: 96px; right: 16px; }
   .main.with-drawer { padding-bottom: calc(55vh + 24px); }
 }
 @media (max-width: 700px) {
@@ -688,7 +685,6 @@ table.keys td { padding: 8px 6px; }
 .kpi b { font-size: 28px; line-height: 36px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .kpi small { font-size: 12px; color: var(--m-on-surface-variant); }
 .ch-peak { fill: none; stroke: var(--m-tertiary, var(--m-primary)); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .7; vector-effect: non-scaling-stroke; }
-.btn.fab > svg { width: 24px; height: 24px; }
 dialog .cfilter, dialog .cfiles, dialog .quote { flex: none; }
 /* Paramètres : onglets, puis la rubrique choisie sur toute la largeur */
 #settings > .stabs { margin-bottom: 16px; }
@@ -1130,9 +1126,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .appfoot .gh-link img { width: 16px; height: 16px; flex: none; }
 .appfoot .upd-pill { height: 24px; font-size: 12px; cursor: pointer; }
 /* Bouton flottant (Accueil, Paramètres) : le pied de page reste au-dessus ; volet de terminal ouvert : caché */
-.content:has(.btn.fab) .appfoot { padding-bottom: 88px; }
 .content:has(.main.with-drawer) .appfoot { display: none; }
-@media (max-width: 900px) { .appfoot { padding: 0 0 8px; } .content:has(.btn.fab) .appfoot { padding-bottom: 72px; } }
+@media (max-width: 900px) { .appfoot { padding: 0 0 8px; } }
 
 .upd-notes { max-height: 40vh; overflow: auto; padding: 12px 16px; border-radius: calc(12px * var(--rs)); background: var(--m-s-cont); }
 .upd-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: calc(12px * var(--rs)); background: var(--term-bg); color: #DDE4E1; }
@@ -1152,5 +1147,4 @@ dialog.agentdlg h2 { font-size: 22px; line-height: 28px; }
 .agent-tile:hover, .agent-tile:focus-visible { background: color-mix(in srgb, var(--m-primary) 8%, var(--m-s-low, var(--m-surface))); border-color: var(--m-primary); }
 .agent-tile .two { min-width: 0; }
 .agent-tile .dot { position: absolute; top: 12px; right: 12px; }
-.amini { display: inline-flex; align-items: center; gap: 4px; }
 

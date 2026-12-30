@@ -16,7 +16,7 @@
 </div>
 
 BlinkerCode is a **self-hosted web console** for **Claude Code**, **OpenAI Codex** and **Google Antigravity**. From a
-browser or the [Android app](#android-app), you get your agents' conversations, your projects, their files and Git
+browser, the [Android app](#android-app) or the [Windows app](#windows-app), you get your agents' conversations, your projects, their files and Git
 history, terminals, and your **Coolify** or **Dokploy** deployments, in one place.
 
 Start an agent on a project, close the tab, and pick it up later from your phone: sessions live in tmux on
@@ -118,6 +118,12 @@ the server, and BlinkerCode notifies you when an agent is done or waiting for yo
 - Installable app (PWA) with a layout designed for small screens.
 - Native [Android app](#android-app) made for conversations with your agents.
 - **ntfy**, **Gotify** or **Discord** notifications, with **Yes / No** buttons that answer an agent's question.
+
+### On your PC
+
+- [Windows app](#windows-app) with the same pages as the browser, an icon next to the clock, notifications you can answer, and a
+  small window that opens anywhere with `Ctrl+Alt+B`.
+- A server can do **without a web interface**: everything is then set up from this app.
 
 ### Made for a private network
 
@@ -278,7 +284,7 @@ HOST_USER=alice
 HOST_UID=1000
 HOST_GID=1000
 
-# Optional: image version ("latest" or a release such as 0.4.0), language (en or fr), port
+# Optional: image version ("latest" or a release such as 0.5.0), language (en or fr), port
 BLINKERCODE_VERSION=latest
 BLINKERCODE_LANG=en
 BLINKERCODE_PORT=8787
@@ -560,7 +566,7 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
    devices**: without it, Android blocks servers on the local network.
 
 The QR code holds the server's address: if you change the gateway's, link your phones again. The direct connection needs version
-0.4.7 of the app. A local gateway installed by an earlier version keeps working on its own port (8788): remove it in **Settings ›
+0.5.0 of the app. A local gateway installed by an earlier version keeps working on its own port (8788): remove it in **Settings ›
 Mobile access** to switch to the direct connection.
 
 The gateway follows BlinkerCode's updates. With Docker Compose you can also start it by hand:
@@ -587,9 +593,18 @@ pair the phone again. BlinkerCode never replaces an APK signed with your own key
 
 ## Windows app
 
-An app for Windows 10 and 11, connected to your server: the same pages as the web interface, plus an icon next to the clock,
+**[Download the installer](https://github.com/MrDDream/BlinkerCode/releases/latest)** (`BlinkerCode-Windows-v<version>.exe`)
+
+An app for Windows 11 (not tested yet on Windows 10), connected to your server: the same pages as the web interface, plus an icon next to the clock,
 notifications you can answer, and a small window that opens anywhere with `Ctrl+Alt+B`. Nothing else runs on the PC. It installs
 without administrator rights; as it is not signed, Windows asks you to confirm (**More info › Run anyway**).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/assets/windows-chat-dark.webp">
+    <img src="https://mrddream.github.io/BlinkerCode/assets/windows-chat-light.webp" alt="BlinkerCode for Windows: a conversation, with the Git panel open next to it" width="100%">
+  </picture>
+</p>
 
 **Pair the PC.** In BlinkerCode: **My account › Devices › Add**, copy the link, paste it in the app, then check that both sides
 show the same code. Without a web interface, `blinkercode pair` prints this link on the server.
@@ -604,6 +619,8 @@ after showing you the server's fingerprint. Nothing more to open than the SSH po
 **On the PC.** The keys stay in Windows and are never shown to the interface. **Settings** lets you ask for Windows Hello when
 the app opens, and change the shortcut, the start with Windows and the notifications. **Sign out** also removes the PC from the
 server.
+
+**Updates.** The app does not update itself yet: install the new version over the old one, your PC stays paired.
 
 ## Working with several AIs
 
@@ -784,6 +801,7 @@ gateway.py     gateway for the Android app
 blinkercode/   API routes, authentication, projects, Git, agents (tmux), terminals, tasks, access, OIDC, TOTP,
                notifications, Git forges, Coolify / Dokploy, server stats, update check
 android/       Android app (Kotlin, Jetpack Compose)
+desktop/       Windows app (Rust, Tauri), its interface is built from static/: see desktop/README.md
 static/        interface (vanilla JS, no build step), vendor/, icons, locales
 deploy/        docker-compose.yml, .env.example, container script, systemd services
 site/          website (GitHub Pages): landing page, live demo
@@ -800,9 +818,10 @@ python3 tools/fetch_platform_logos.py   # platform logos
 python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.1:8799/BlinkerCode/
 ```
 
-Releases: bump [`VERSION`](VERSION), tag `vX.Y.Z` and push the tag; the
-[Docker workflow](.github/workflows/docker.yml) publishes the image. The APK is attached to the release by hand, after
-`./gradlew :app:assembleRelease` with your own key in `android/keystore.properties`.
+Releases: set the same number in [`VERSION`](VERSION), `android/app/build.gradle.kts` and `desktop/Cargo.toml`, tag `vX.Y.Z` and push the tag; the
+[Docker workflow](.github/workflows/docker.yml) publishes the image. The APK and the Windows installer are attached
+to the release by hand, after `./gradlew :app:assembleRelease` with your own key in `android/keystore.properties`, and
+`desktop/tools/installeur.sh`.
 
 </details>
 

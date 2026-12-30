@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.mrddream.blinkercode"
         minSdk = 26
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.4.8"
+        versionCode = 34
+        versionName = "0.5.0"
     }
 
     base.archivesName.set("BlinkerCode-Android-v${defaultConfig.versionName}")

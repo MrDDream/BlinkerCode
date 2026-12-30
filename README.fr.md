@@ -16,7 +16,7 @@
 </div>
 
 BlinkerCode est une **console web auto-hébergée** pour **Claude Code**, **OpenAI Codex** et **Google Antigravity**. Depuis un
-navigateur ou l'[app Android](#app-android), tu retrouves les conversations de tes agents, tes projets, leurs fichiers et
+navigateur, l'[app Android](#app-android) ou l'[application Windows](#application-windows), tu retrouves les conversations de tes agents, tes projets, leurs fichiers et
 leur historique Git, des terminaux, et tes déploiements **Coolify** ou **Dokploy**, au même endroit.
 
 Lance un agent sur un projet, ferme l'onglet, reprends plus tard depuis ton téléphone : les sessions vivent
@@ -119,6 +119,12 @@ dans tmux sur le serveur, et BlinkerCode te prévient quand un agent a fini ou a
 - [App Android](#app-android) native, faite pour les conversations avec tes agents.
 - Notifications **ntfy**, **Gotify** ou **Discord**, avec des boutons **Oui / Non** qui répondent à la
   question d'un agent.
+
+### Sur ton PC
+
+- [Application Windows](#application-windows) avec les mêmes pages que le navigateur, une icône près de l'horloge, des
+  notifications auxquelles tu peux répondre, et une petite fenêtre qui s'ouvre partout avec `Ctrl+Alt+B`.
+- Un serveur peut se passer **d'interface web** : tout se règle alors depuis cette application.
 
 ### Fait pour un réseau privé
 
@@ -279,7 +285,7 @@ HOST_USER=alice
 HOST_UID=1000
 HOST_GID=1000
 
-# Facultatif : version de l'image ("latest" ou une version comme 0.4.0), langue (en ou fr), port
+# Facultatif : version de l'image ("latest" ou une version comme 0.5.0), langue (en ou fr), port
 BLINKERCODE_VERSION=latest
 BLINKERCODE_LANG=fr
 BLINKERCODE_PORT=8787
@@ -568,7 +574,7 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
    aux **appareils à proximité** : sans lui, Android bloque les serveurs du réseau local.
 
 Le QR code contient l'adresse du serveur : si tu changes celle de la passerelle, relie de nouveau tes téléphones. La connexion
-directe demande la version 0.4.7 de l'app. Une passerelle locale installée par une version précédente marche toujours, sur son
+directe demande la version 0.5.0 de l'app. Une passerelle locale installée par une version précédente marche toujours, sur son
 propre port (8788) : retire-la dans **Paramètres › Accès mobile** pour passer à la connexion directe.
 
 La passerelle suit les mises à jour de BlinkerCode. Avec Docker Compose, tu peux aussi la lancer à la main :
@@ -596,10 +602,19 @@ remplace jamais un APK signé avec ta propre clé.
 
 ## Application Windows
 
-Une application pour Windows 10 et 11, reliée à ton serveur : les mêmes pages que l'interface web, plus une icône près de
+**[Télécharger l'installeur](https://github.com/MrDDream/BlinkerCode/releases/latest)** (`BlinkerCode-Windows-v<version>.exe`)
+
+Une application pour Windows 11 (pas encore essayée sous Windows 10), reliée à ton serveur : les mêmes pages que l'interface web, plus une icône près de
 l'horloge, des notifications auxquelles tu peux répondre, et une petite fenêtre qui s'ouvre partout avec `Ctrl+Alt+B`. Rien ne
 tourne sur le PC à part elle. Elle s'installe sans droits administrateur ; comme elle n'est pas signée, Windows demande de
 confirmer (**Informations complémentaires › Exécuter quand même**).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://mrddream.github.io/BlinkerCode/assets/windows-chat-dark.webp">
+    <img src="https://mrddream.github.io/BlinkerCode/assets/windows-chat-light.webp" alt="BlinkerCode pour Windows : une conversation, avec le panneau Git ouvert à côté" width="100%">
+  </picture>
+</p>
 
 **Relier le PC.** Dans BlinkerCode : **Mon compte › Appareils › Ajouter**, copie le lien, colle-le dans l'application, puis
 vérifie que les deux côtés montrent le même code. Sans interface web, `blinkercode pair` donne ce lien sur le serveur.
@@ -615,6 +630,9 @@ de passe SSH, après t'avoir montré l'empreinte du serveur. Rien de plus à ouv
 **Sur le PC.** Les clés restent dans Windows et ne sont jamais montrées à l'interface. **Paramètres** permet de demander Windows
 Hello à l'ouverture, de changer le raccourci, le démarrage avec Windows et les notifications. **Se déconnecter** retire aussi le
 PC du serveur.
+
+**Mises à jour.** L'application ne se met pas encore à jour toute seule : installe la nouvelle version par-dessus l'ancienne, ton
+PC reste associé.
 
 ## Travailler avec plusieurs IA
 
@@ -799,6 +817,7 @@ gateway.py     passerelle de l'app Android
 blinkercode/   routes de l'API, authentification, projets, Git, agents (tmux), terminaux, tâches, accès, OIDC, TOTP,
                notifications, forges Git, Coolify / Dokploy, statistiques, mises à jour
 android/       app Android (Kotlin, Jetpack Compose)
+desktop/       application Windows (Rust, Tauri), dont l'interface est assemblée depuis static/ : voir desktop/README.md
 static/        interface (JS sans framework ni compilation), vendor/, icônes, traductions
 deploy/        docker-compose.yml, .env.example, script du conteneur, services systemd
 site/          site web (GitHub Pages) : page d'accueil, démo en ligne
@@ -815,9 +834,10 @@ python3 tools/fetch_platform_logos.py   # logos des plateformes
 python3 tools/build_site.py --serve 8799   # site et démo sur http://127.0.0.1:8799/BlinkerCode/
 ```
 
-Publier une version : augmente [`VERSION`](VERSION), crée le tag `vX.Y.Z` et pousse-le ; le
-[workflow Docker](.github/workflows/docker.yml) publie l'image. L'APK est joint à la main à la version publiée, après
-`./gradlew :app:assembleRelease` avec ta propre clé dans `android/keystore.properties`.
+Publier une version : mets le même numéro dans [`VERSION`](VERSION), `android/app/build.gradle.kts` et `desktop/Cargo.toml`, crée le tag `vX.Y.Z` et pousse-le ; le
+[workflow Docker](.github/workflows/docker.yml) publie l'image. L'APK et l'installeur Windows sont
+joints à la main à la version publiée, après `./gradlew :app:assembleRelease` avec ta propre clé dans
+`android/keystore.properties`, et `desktop/tools/installeur.sh`.
 
 </details>
 

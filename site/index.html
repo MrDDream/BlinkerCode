@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BlinkerCode · Your coding agents, on your own server</title>
-<meta name="description" content="BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity: conversations, files, Git, terminals and deployments on your own Linux server, from a browser or an Android phone.">
+<meta name="description" content="BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity: conversations, files, Git, terminals and deployments on your own Linux server, from a browser, a Windows PC or an Android phone.">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://mrddream.github.io/BlinkerCode/">
@@ -15,7 +15,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BlinkerCode">
 <meta property="og:title" content="BlinkerCode · Your coding agents, on your own server">
-<meta property="og:description" content="BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity: conversations, files, Git, terminals and deployments on your own Linux server, from a browser or an Android phone.">
+<meta property="og:description" content="BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity: conversations, files, Git, terminals and deployments on your own Linux server, from a browser, a Windows PC or an Android phone.">
 <meta property="og:url" content="https://mrddream.github.io/BlinkerCode/">
 <meta property="og:image" content="https://mrddream.github.io/BlinkerCode/screens/social.png">
 <meta property="og:image:width" content="1200">
@@ -44,6 +44,7 @@
     <a class="brand" href="#main" aria-label="BlinkerCode"><svg viewBox="8 10 88 80" width="26" height="24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 14h20v22h20l14 12v26L52 86H12zM32 53v16h10l4-4v-8l-4-4z"/><path class="spot" d="M74 68h18v18H74z"/></svg>BlinkerCode</a>
     <nav data-t-aria-label="Sections|Sections" aria-label="Sections">
       <a href="#features"><span lang="en">Features</span><span lang="fr">Fonctions</span></a>
+      <a href="#windows">Windows</a>
       <a href="#android">Android</a>
       <a href="#security"><span lang="en">Security</span><span lang="fr">Sécurité</span></a>
       <a href="#install"><span lang="en">Install</span><span lang="fr">Installer</span></a>
@@ -59,7 +60,7 @@
 <main id="main">
 <section class="hero wrap">
   <h1><span lang="en">Your coding agents, on your own server</span><span lang="fr">Tes agents de code, sur ton propre serveur</span></h1>
-  <p class="lede"><span lang="en">BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity. Give an agent a task, close the tab, and pick it up from your phone.</span><span lang="fr">BlinkerCode est une console web auto-hébergée pour Claude Code, Codex et Antigravity. Confie une tâche à un agent, ferme l’onglet, et reprends-la depuis ton téléphone.</span></p>
+  <p class="lede"><span lang="en">BlinkerCode is a self-hosted web console for Claude Code, Codex and Antigravity. Give an agent a task, close the tab, and pick it up from your phone or your PC.</span><span lang="fr">BlinkerCode est une console web auto-hébergée pour Claude Code, Codex et Antigravity. Confie une tâche à un agent, ferme l’onglet, et reprends-la depuis ton téléphone ou ton PC.</span></p>
   <p class="cta"><a class="btn main" data-demo href="demo/?lang=en&amp;theme=light"><span lang="en">Open the demo</span><span lang="fr">Ouvrir la démo</span></a><a class="btn" href="#install"><span lang="en">Install</span><span lang="fr">Installer</span></a></p>
   <p class="note"><span lang="en">The demo runs in your browser with sample data. Free to use, with public source code.</span><span lang="fr">La démo tourne dans ton navigateur avec des données d’exemple. Gratuit, avec un code source public.</span></p>
 
@@ -114,6 +115,15 @@
   </div>
 </section>
 
+<section class="wrap wide-app" id="windows">
+  <h2><span lang="en">A Windows app on your desk</span><span lang="fr">Une application Windows sur ton bureau</span></h2>
+  <p class="intro"><span lang="en">The same pages as the browser, in a window of their own. An icon next to the clock shows what is waiting, notifications take your answer, and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>B</kbd> opens a small window from any program.</span><span lang="fr">Les mêmes pages que le navigateur, dans leur propre fenêtre. Une icône près de l’horloge montre ce qui attend, les notifications prennent ta réponse, et <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>B</kbd> ouvre une petite fenêtre depuis n’importe quel programme.</span></p>
+  <div class="frame"><picture><source data-dark srcset="assets/windows-chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/windows-chat-light.webp" width="1280" height="800" data-t-alt="Windows app: a conversation with an agent, and the changes to commit|Application Windows : une conversation avec un agent, et les modifications à valider" alt="Windows app: a conversation with an agent, and the changes to commit" loading="lazy"></picture></div>
+  <p><span lang="en">It can also manage a server installed without a web interface, over your local network, your VPN or an SSH tunnel it opens by itself. You choose what each PC may do.</span><span lang="fr">Elle peut aussi gérer un serveur installé sans interface web, par ton réseau local, ton VPN ou un tunnel SSH qu’elle ouvre elle-même. Tu choisis ce que chaque PC peut faire.</span></p>
+  <p class="cta"><a class="btn main" href="https://github.com/MrDDream/BlinkerCode/releases/latest"><span lang="en">Download for Windows</span><span lang="fr">Télécharger pour Windows</span></a><a class="btn" href="https://github.com/MrDDream/BlinkerCode#windows-app" data-readme="#windows-app|#application-windows"><span lang="en">Set it up</span><span lang="fr">La configurer</span></a></p>
+  <p class="note"><span lang="en">Windows 11, not tested yet on Windows 10. Needs BlinkerCode on your server. The installer is not signed yet, so Windows asks you to confirm.</span><span lang="fr">Windows 11, pas encore essayée sous Windows 10. Nécessite BlinkerCode sur ton serveur. L’installeur n’est pas encore signé : Windows te demande de confirmer.</span></p>
+</section>
+
 <section class="wrap split" id="android">
   <div>
     <h2><span lang="en">An Android app for the conversation</span><span lang="fr">Une application Android pour la conversation</span></h2>
@@ -134,7 +144,7 @@
   <dl class="list">
       <div><dt><span lang="en">Closed by default</span><span lang="fr">Fermé par défaut</span></dt><dd><span lang="en">It answers only to your local network, your VPN or a domain behind a trusted proxy. Other addresses are refused before the login page.</span><span lang="fr">Il ne répond qu’à ton réseau local, ton VPN ou un domaine derrière un proxy de confiance. Les autres adresses sont refusées avant la page de connexion.</span></dd></div>
       <div><dt><span lang="en">Sign-in</span><span lang="fr">Connexion</span></dt><dd><span lang="en">Password with two-factor authentication, passkeys, or your own OIDC provider.</span><span lang="fr">Mot de passe avec double authentification, passkeys, ou ton propre fournisseur OIDC.</span></dd></div>
-      <div><dt><span lang="en">Phones</span><span lang="fr">Téléphones</span></dt><dd><span lang="en">Each phone has its own key, approved by you and revocable at any time. A small gateway relays a short list of actions, never a terminal.</span><span lang="fr">Chaque téléphone a sa propre clé, approuvée par toi et révocable à tout moment. Une petite passerelle relaie une courte liste d’actions, jamais un terminal.</span></dd></div>
+      <div><dt><span lang="en">Phones and PCs</span><span lang="fr">Téléphones et PC</span></dt><dd><span lang="en">Each device has its own key and its own rights, given by you and taken back at any time. From outside, a small gateway relays a short list of actions, never a terminal.</span><span lang="fr">Chaque appareil a sa propre clé et ses propres droits, donnés par toi et repris à tout moment. De l’extérieur, une petite passerelle relaie une courte liste d’actions, jamais un terminal.</span></dd></div>
       <div><dt><span lang="en">Untrusted code</span><span lang="fr">Code non fiable</span></dt><dd><span lang="en">What a repository or an agent writes is never executed by the interface. Hidden characters in a command are shown before you approve it.</span><span lang="fr">Ce qu’écrit un dépôt ou un agent n’est jamais exécuté par l’interface. Les caractères cachés d’une commande sont montrés avant que tu l’approuves.</span></dd></div>
   </dl>
 </section>
@@ -146,7 +156,7 @@
   <ol class="steps">
     <li><span lang="en">The installer says what it will do and asks for your agreement once.</span><span lang="fr">L’installateur dit ce qu’il va faire et demande ton accord une seule fois.</span></li>
     <li><span lang="en">It prints an address and a password. Open that address from your computer.</span><span lang="fr">Il affiche une adresse et un mot de passe. Ouvre cette adresse depuis ton ordinateur.</span></li>
-    <li><span lang="en">Connect your AI account, your deployment tool and your phone from the browser.</span><span lang="fr">Connecte ton compte d’IA, ton outil de déploiement et ton téléphone depuis le navigateur.</span></li>
+    <li><span lang="en">Connect your AI account, your deployment tool, your PC and your phone from the browser.</span><span lang="fr">Connecte ton compte d’IA, ton outil de déploiement, ton PC et ton téléphone depuis le navigateur.</span></li>
   </ol>
   <p><span lang="en">The same line updates BlinkerCode later and keeps your settings.</span><span lang="fr">La même ligne met BlinkerCode à jour plus tard et garde tes réglages.</span></p>
   <details>
