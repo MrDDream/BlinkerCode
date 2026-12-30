@@ -352,6 +352,8 @@ def main():
                 r = ph.call("PUT", "/api/personal", {"snippets": ["Relis"], "pins": [{"slug": slug, "agent": "claude", "id": "abc", "title": "T"}], "home": [{"id": "todo", "on": False}]})
                 assert c.call("GET", "/api/personal")["snippets"] == ["Relis"] and r["pins"][0]["title"] == "T" and r["home"] == before
                 assert "settings" in ph.call("GET", "/api/digest")
+                assert len(ph.call("GET", "/api/usage/history?days=7&per=day&tz=UTC")["series"]) == 7
+                ph.call("POST", "/api/usage/history", {}, expect=404)
                 g = ph.call("PUT", "/api/digest", {"on": True, "time": "07:30", "days": [0, 2], "parts": ["failed"], "tz": "Europe/Paris"})["settings"]
                 assert (g["on"], g["time"], g["days"], g["parts"]) == (True, "07:30", [0, 2], ["failed"]), g
                 refus("PUT", "/api/digest", {"time": "25:00"}, 400)

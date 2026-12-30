@@ -21,6 +21,7 @@ _API = [
     ("POST", r"/api/deploy/deploy"),
     ("POST", r"/api/deploy/apps/[\w-]+/restart"),
     ("GET", r"/api/agents/[a-z]+/usage"),
+    ("GET", r"/api/usage/history"),  # jetons par jour, projet et modèle : des nombres, aucun contenu
     ("GET", r"/api/tasks/[0-9]{10}-[a-z0-9]{6}"),
     # Une commande planifiée ne se crée ni ne se modifie d'ici (schedules.py) : le terminal reste fermé au téléphone
     ("(?:GET|POST)", r"/api/(?:skills|schedules)"),
