@@ -72,19 +72,21 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
             }
             Text("BlinkerCode", Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall, fontFamily = Brand, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em)
         }
+        Surface(onSearch, Modifier.fillMaxWidth().padding(bottom = 8.dp).height(48.dp), shape = FieldShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, null, Modifier.size(20.dp))
+                Text(stringResource(R.string.search), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Entry(stringResource(R.string.new_chat), "", { vm.newChat(); onDone() }, vm.tab == Tab.Chat && vm.place is Place.New) { Icon(painterResource(R.drawable.ic_new_chat), null, Modifier.size(22.dp)) }
         LazyColumn(Modifier.weight(1f), list) { news(vm); subtasks(vm, onDone); pinned(vm, onDone); conversations(vm, "", onDone) }
-        // En bas, à portée de pouce
+        // En bas : le compte, et la roue des réglages au bout
+        val settings = { vm.tab = Tab.Settings; onDone() }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Surface(onSearch, Modifier.weight(1f).height(48.dp), shape = FieldShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, Modifier.size(20.dp))
-                    Text(stringResource(R.string.search), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (vm.me == null) Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() })
+            val me = vm.me
+            if (me == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f)) { Entry(me.user, "", settings) { Avatar(vm, me, 36.dp) } }
+            Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), settings)
         }
-        vm.me?.let { me -> Box(Modifier.padding(bottom = 10.dp)) { Entry(me.user, stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() }, vm.tab == Tab.Settings) { Avatar(vm, me, 36.dp) } } }
     }
 }
 

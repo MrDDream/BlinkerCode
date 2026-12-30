@@ -32,9 +32,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -65,6 +65,7 @@ fun TokenHistory(vm: AppViewModel) = Column(Modifier.fillMaxWidth(), Arrangement
     val locale = LocalConfiguration.current.locales[0]
     var days by rememberSaveable { mutableIntStateOf(30) }
     var only by rememberSaveable { mutableStateOf("") }
+    var view by rememberSaveable { mutableStateOf("") }
     var missing by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<Pair<Int, Tokens>?>(null) }
     WhileVisible(days) {
@@ -75,55 +76,63 @@ fun TokenHistory(vm: AppViewModel) = Column(Modifier.fillMaxWidth(), Arrangement
             delay(if (d?.scanning == true) 2_000 else 120_000)
         }
     }
-    Part(stringResource(R.string.tokens))
-    Text(stringResource(R.string.tokens_help), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     if (missing) { Panel { Text(stringResource(R.string.tokens_old), style = MaterialTheme.typography.bodyMedium) }; return@Column }
-    Segments(listOf(7, 30, 90, 365).map { "$it" to if (it == 365) stringResource(R.string.months_12) else stringResource(R.string.days_n, it) }, "$days") { days = it.toInt() }
+    val tabs = listOf("" to stringResource(if (days > 30) R.string.per_week else R.string.per_day), "p" to stringResource(R.string.projects), "m" to stringResource(R.string.models))
+    SecondaryTabRow(tabs.indexOfFirst { it.first == view }, containerColor = Color.Transparent, divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }) {
+        for ((id, label) in tabs) Tab(id == view, { view = id }, selectedContentColor = MaterialTheme.colorScheme.onSurface, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+    }
     val d = data?.takeIf { it.first == days }?.second
-    if (d == null) { Panel { Skeleton(4) }; return@Column }
-    if (d.agents.isEmpty()) { Panel { Text(stringResource(if (d.scanning) R.string.tokens_scan else R.string.tokens_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }; return@Column }
-    val shown = d.agents.filter { it == only }.ifEmpty { d.agents }
-    val sum = { f: (List<Long>) -> Long -> shown.sumOf { a -> d.total[a]?.takeIf { it.size >= 4 }?.let(f) ?: 0 } }
+    val shown = d?.agents.orEmpty().filter { it == only && view == "" }.ifEmpty { d?.agents.orEmpty() }
+    val sum = { f: (List<Long>) -> Long -> shown.sumOf { a -> d?.total?.get(a)?.takeIf { it.size >= 4 }?.let(f) ?: 0 } }
+    Panel {
+        // Le total et la période valent pour les trois onglets
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Figure(stringResource(R.string.tokens_new), if (d == null) "…" else short(sum(::fresh), locale), Modifier.weight(1f), MaterialTheme.typography.headlineMedium)
+            Period(days) { days = it }
+        }
+        when {
+            d == null -> Skeleton(4)
+            d.agents.isEmpty() -> Text(stringResource(if (d.scanning) R.string.tokens_scan else R.string.tokens_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            view == "" -> {
+                Bars(d.series, shown, d.agents, days > 30, locale) { only = if (only == it) "" else it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Figure(stringResource(R.string.tokens_out), short(sum { it[3] }, locale), Modifier.weight(1f))
+                    Figure(stringResource(R.string.tokens_cache), short(sum { it[2] }, locale), Modifier.weight(1f))
+                }
+            }
+            view == "p" -> {
+                val l = d.projects.filter { it.agent in shown }.grouped { it.slug }.take(20)
+                for ((p, v) in l) Share(p.name.ifEmpty { stringResource(if (p.slug == FREE) R.string.no_project else R.string.outside) }, v, l.first().second, MaterialTheme.colorScheme.onSurfaceVariant, locale) {
+                    if (p.slug.isEmpty()) Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant) else ProjectLogo(vm, p.slug, 32.dp)
+                }
+            }
+            else -> {
+                val l = d.models.filter { it.agent in shown }.grouped { it.agent + "|" + it.model }
+                for ((m, v) in l) Share(m.model.ifEmpty { stringResource(R.string.unknown) }, v, l.first().second, tint(m.agent), locale) { NamedLogo(m.agent, 22.dp) }
+            }
+        }
+    }
+    Text(stringResource(R.string.tokens_help), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
 
-    Panel {
-        Column {
-            Text(stringResource(R.string.tokens_new), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(short(sum(::fresh), locale), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.tokens_new_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Figure(stringResource(R.string.tokens_out), short(sum { it[3] }, locale), "", Modifier.weight(1f))
-            Figure(stringResource(R.string.tokens_cache), short(sum { it[2] }, locale), stringResource(R.string.tokens_cache_help), Modifier.weight(1f))
-        }
-    }
-    Panel {
-        Title(stringResource(if (days > 30) R.string.per_week else R.string.per_day))
-        Bars(d.series, shown, d.agents, days > 30, locale) { only = if (only == it) "" else it }
-    }
-    val rows = { l: List<TokenRow> -> l.filter { it.agent in shown } }
-    Panel {
-        Title(stringResource(R.string.per_project))
-        val l = rows(d.projects).grouped { it.slug }.take(12)
-        for ((p, v) in l) Share(p.name.ifEmpty { stringResource(if (p.slug == FREE) R.string.no_project else R.string.outside) }, v, l.first().second, MaterialTheme.colorScheme.onSurfaceVariant, locale) {
-            if (p.slug.isEmpty()) Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant) else ProjectLogo(vm, p.slug, 32.dp)
-        }
-    }
-    Panel {
-        Title(stringResource(R.string.per_model))
-        val l = rows(d.models).grouped { it.agent + "|" + it.model }
-        for ((m, v) in l) Share(m.model.ifEmpty { stringResource(R.string.unknown) }, v, l.first().second, tint(m.agent), locale) { NamedLogo(m.agent, 22.dp) }
+@Composable
+private fun periodName(days: Int) = if (days == 365) stringResource(R.string.months_12) else stringResource(R.string.days_n, days)
+
+@Composable
+private fun Period(days: Int, onPick: (Int) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    Pill(periodName(days), { open = true }, arrow = true)
+    DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp)) {
+        for (n in listOf(7, 30, 90, 365)) DropdownMenuItem({ Text(periodName(n), fontWeight = if (n == days) FontWeight.SemiBold else null) }, { open = false; onPick(n) }, Modifier.semantics { selected = n == days })
     }
 }
 
 @Composable
-private fun Title(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-
-@Composable
-private fun Figure(label: String, value: String, hint: String, modifier: Modifier) = Column(modifier) {
+private fun Figure(label: String, value: String, modifier: Modifier, style: TextStyle = MaterialTheme.typography.titleLarge) = Column(modifier) {
     Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MaterialTheme.typography.titleLarge)
-    if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = style)
 }
 
 /** Part d'un projet ou d'un modèle. */

@@ -81,8 +81,12 @@ private fun Limits(u: Usage?) {
 fun UsageScreen(vm: AppViewModel, onMenu: (() -> Unit)?) = Screen(vm, stringResource(R.string.usage), onMenu) {
     WhileVisible("usage") { while (true) { vm.loadUsage(); delay(60_000) } }
     Offline(vm.offline)
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item("limits") { Part(stringResource(R.string.limits)) }
+    var history by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) {
+        Segments(listOf("" to stringResource(R.string.limits), "h" to stringResource(R.string.tokens)), if (history) "h" else "") { history = it == "h" }
+    }
+    if (history) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 12.dp, 16.dp, 16.dp)) { TokenHistory(vm) }
+    else LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(vm.agents, { it.id }) { a ->
             val u = vm.usages[a.id]
             Panel {
@@ -95,12 +99,8 @@ fun UsageScreen(vm: AppViewModel, onMenu: (() -> Unit)?) = Screen(vm, stringReso
                 if (u != null && u.updated > 0) Text(stringResource(R.string.updated, ago(u.updated)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item("tokens") { TokenHistory(vm) }
     }
 }
-
-@Composable
-internal fun Part(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 /** Bouton de l'en-tête : quota de l'agent en anneau. */
 @Composable
