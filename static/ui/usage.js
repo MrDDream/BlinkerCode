@@ -15,6 +15,10 @@ const sum = (rows, f) => rows.reduce((a, b) => a + f(b), 0);
 const nice = (max) => { const p = 10 ** Math.floor(Math.log10(max || 1)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((v) => v >= max) || max; };
 const dayText = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(`${d}T12:00`).toLocaleDateString(LOCALE, o);
 
+// Logo seul ; le nom reste au survol et pour les lecteurs d'écran
+export const named = (a, size) => `<span class="row nowrap" title="${agentShort(a)}">${agentLogo(a, size)}<span class="sr">${agentShort(a)}</span></span>`;
+export const tabs = (list, on, label, act = 'utab') => `<div class="tktabs" role="tablist" aria-label="${label}">${list.map(([id, l]) => `<button type="button" role="tab" data-act="${act}" data-t="${id}" aria-selected="${id === on}">${l}</button>`).join('')}</div>`;
+
 function bars(series, agents, width, per) {
   const W = Math.max(280, width), H = 220, top = 12, bottom = 26, left = 44, right = 4;
   const max = nice(Math.max(1, ...series.map((s) => sum(agents, (a) => fresh(s.agents[a])))));
@@ -37,7 +41,7 @@ function bars(series, agents, width, per) {
 
 export async function viewUsage(main) {
   const gen = routeGen;
-  let days = 30, per = 'day', data = null, only = '';
+  let days = 30, per = 'day', data = null, only = '', view = '';
   try { const s = JSON.parse(localStorage.getItem('blinkercode.usage') || '{}'); if (RANGES().some((r) => r[0] === s.days)) days = s.days; if (s.per === 'week') per = 'week'; } catch (_) { /* défaut */ }
   main.innerHTML = `${pageHeader(t('Utilisation'), t('Jetons comptés dans les conversations de Claude et Codex gardées sur ce serveur. Antigravity ne donne pas les siens.'), `<div class="row" style="gap:8px">
       <label class="rangesel">${ic('calendar', 18, 2)}<span class="sr">${t('Période')}</span><select data-act="days">${RANGES().map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}</select>${ic('chevronDown', 16, 2)}</label>
@@ -51,7 +55,7 @@ export async function viewUsage(main) {
     const tip = $('.tktip', box);
     const show = (g) => {
       const s = data.series[+g.dataset.i], b = $('.hit', g).getBoundingClientRect(), o = box.getBoundingClientRect();
-      tip.innerHTML = `<b>${esc(per === 'week' ? t('Semaine du {day}', { day: dayText(s.day, { day: 'numeric', month: 'long' }) }) : dayText(s.day))}</b>${agents.map((a) => `<span><i class="tk-${a}"></i>${agentShort(a)}<b>${fmtTok(fresh(s.agents[a]))}</b></span>`).join('')}`;
+      tip.innerHTML = `<b>${esc(per === 'week' ? t('Semaine du {day}', { day: dayText(s.day, { day: 'numeric', month: 'long' }) }) : dayText(s.day))}</b>${agents.map((a) => `<span><i class="tk-${a}"></i>${named(a, 16)}<b>${fmtTok(fresh(s.agents[a]))}</b></span>`).join('')}`;
       tip.hidden = false;
       tip.style.left = `${Math.min(Math.max(0, b.left - o.left + b.width / 2 - tip.offsetWidth / 2), o.width - tip.offsetWidth)}px`;
     };
@@ -67,14 +71,14 @@ export async function viewUsage(main) {
     const bar = (v, max, cls) => `<span class="tkbar"><i class="${cls}" style="width:${Math.max(1, (100 * v) / max)}%"></i></span>`;
     setHTML($('#tk'), `<div class="kpis">${[[t('Jetons neufs'), col(0) + col(1) + col(3), t('envoyés et écrits, hors relecture')], [t('Écrits par l’IA'), col(3), ''], [t('Relus du cache'), col(2), t('comptent peu dans les limites')]]
       .map(([l, v, s]) => `<div class="kpi"><span>${l}</span><b>${fmtTok(v)}</b><small>${s}</small></div>`).join('')}</div>
-      <section class="card card-pad stack"><div class="row" style="justify-content:space-between"><h2>${per === 'week' ? t('Par semaine') : t('Par jour')}</h2>
-        ${all.length > 1 ? `<div class="row tkleg" style="gap:8px">${all.map((a) => `<button type="button" class="cchip" data-act="only" data-a="${a}" aria-pressed="${only === a}"><i class="tk-${a}"></i>${agentShort(a)}</button>`).join('')}</div>` : ''}</div>
-        <div id="tk-c"></div>
-        <details><summary>${t('Voir en tableau')}</summary><div class="tbl-wrap"><table class="tktab"><thead><tr><th>${per === 'week' ? t('Semaine') : t('Jour')}</th>${all.filter(on).map((a) => `<th>${agentShort(a)}</th>`).join('')}</tr></thead>
-          <tbody>${[...data.series].reverse().filter((s) => Object.keys(s.agents).length).map((s) => `<tr><td>${esc(dayText(s.day))}</td>${all.filter(on).map((a) => `<td>${fmtNum(fresh(s.agents[a]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></section>
-      <div class="split"><section class="card card-pad stack"><h2>${t('Par projet')}</h2>${proj.slice(0, 12).map((p) => `<div class="tkrow">${p.slug ? projectIcon(projIndex.get(p.slug) || { slug: p.slug, icon: 0 }) : `<span class="picon">${ic('folder', 20, 2)}</span>`}
-          <span class="two" style="min-width:0;flex:1"><span class="row nowrap" style="justify-content:space-between">${projIndex.get(p.slug) ? `<a class="ellipsis" href="#/projets/${enc(p.slug)}">${esc(p.name)}</a>` : `<span class="ellipsis">${esc(p.name || t('Hors des projets'))}</span>`}<b>${fmtTok(p.v)}</b></span>${bar(p.v, proj[0].v, 'tk-one')}</span></div>`).join('')}</section>
-      <section class="card card-pad stack"><h2>${t('Par modèle')}</h2>${models.map((m) => `<div class="tkrow"><span class="picon">${agentLogo(m.agent, 20)}</span><span class="two" style="min-width:0;flex:1"><span class="row nowrap" style="justify-content:space-between"><span class="ellipsis">${esc(m.model || t('Inconnu'))}</span><b>${fmtTok(m.v)}</b></span>${bar(m.v, models[0].v, `tk-${m.agent}`)}</span></div>`).join('')}</section></div>`);
+      <div class="row tkhead">${tabs([['', per === 'week' ? t('Par semaine') : t('Par jour')], ['p', t('Projets')], ['m', t('Modèles')]], view, t('Détail des jetons'))}
+        ${all.length > 1 ? `<div class="row tkleg" style="gap:8px">${all.map((a) => `<button type="button" class="cchip" data-act="only" data-a="${a}" aria-pressed="${only === a}" aria-label="${agentShort(a)}" title="${agentShort(a)}"><i class="tk-${a}"></i>${agentLogo(a, 20)}</button>`).join('')}</div>` : ''}</div>
+      <section class="card card-pad stack" role="tabpanel">${view === 'p' ? proj.slice(0, 20).map((p) => `<div class="tkrow">${p.slug ? projectIcon(projIndex.get(p.slug) || { slug: p.slug, icon: 0 }) : `<span class="picon">${ic('folder', 20, 2)}</span>`}
+          <span class="two" style="min-width:0;flex:1"><span class="row nowrap" style="justify-content:space-between">${projIndex.get(p.slug) ? `<a class="ellipsis" href="#/projets/${enc(p.slug)}">${esc(p.name)}</a>` : `<span class="ellipsis">${esc(p.name || t('Hors des projets'))}</span>`}<b>${fmtTok(p.v)}</b></span>${bar(p.v, proj[0].v, 'tk-one')}</span></div>`).join('')
+        : view === 'm' ? models.map((m) => `<div class="tkrow"><span class="picon" title="${agentShort(m.agent)}">${agentLogo(m.agent, 20)}<span class="sr">${agentShort(m.agent)}</span></span><span class="two" style="min-width:0;flex:1"><span class="row nowrap" style="justify-content:space-between"><span class="ellipsis">${esc(m.model || t('Inconnu'))}</span><b>${fmtTok(m.v)}</b></span>${bar(m.v, models[0].v, `tk-${m.agent}`)}</span></div>`).join('')
+        : `<div id="tk-c"></div>
+        <details><summary>${t('Voir en tableau')}</summary><div class="tbl-wrap"><table class="tktab"><thead><tr><th>${per === 'week' ? t('Semaine') : t('Jour')}</th>${all.filter(on).map((a) => `<th>${named(a, 18)}</th>`).join('')}</tr></thead>
+          <tbody>${[...data.series].reverse().filter((s) => Object.keys(s.agents).length).map((s) => `<tr><td>${esc(dayText(s.day))}</td>${all.filter(on).map((a) => `<td>${fmtNum(fresh(s.agents[a]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`}</section>`);
     chart();
   };
   const load = async () => {
@@ -90,6 +94,7 @@ export async function viewUsage(main) {
   bind(main, {
     days: (el) => { days = +el.value; keep(); },
     per: (el) => { per = el.value; keep(); },
+    utab: (el) => { view = el.dataset.t; draw(); $(`[data-act=utab][data-t="${view}"]`, main)?.focus(); },
     only: (el) => { only = only === el.dataset.a ? '' : el.dataset.a; draw(); },
   });
   let rsz = 0;

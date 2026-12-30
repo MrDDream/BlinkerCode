@@ -642,7 +642,12 @@ dialog.zoom { width: fit-content; min-width: min(420px, calc(100vw - 32px)); max
 .tkchart { display: block; max-width: 100%; & text { font-size: 12px; fill: var(--m-on-surface-variant); } & .ch-grid { stroke: var(--line); } & .hit { fill: transparent; } & g:hover .hit { fill: var(--m-on-surface); fill-opacity: .06; } }
 .tktip { position: absolute; top: 0; pointer-events: none; background: var(--m-on-surface); color: var(--m-surface); border-radius: 12px; padding: 8px 12px; font-size: 13px; display: grid; gap: 4px; white-space: nowrap; &[hidden] { display: none; } & span { display: flex; align-items: center; gap: 8px; & b { margin-left: auto; padding-left: 12px; } } }
 :is(.tktip, .tkleg) i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.tkleg [aria-pressed="true"] { background: var(--m-on-surface); color: var(--m-surface); }
+.tkleg [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--m-on-surface); }
+.tkhead { justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
+.tktabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; & button { height: 44px; padding: 0 16px; border: 0; background: none; color: var(--m-on-surface-variant); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; box-shadow: inset 0 -1px 0 var(--line); &:focus-visible { outline-offset: -3px; border-radius: 8px; } &:hover { color: var(--m-on-surface); } &[aria-selected="true"] { color: var(--m-on-surface); box-shadow: inset 0 -3px 0 var(--m-on-surface); } } }
+/* Fond inversé de l'infobulle : le logo noir de Codex aussi */
+.tktip .alogo-codex { filter: invert(1); } :root[data-theme="dark"] .tktip .alogo-codex { filter: none; }
+.tktab th .row { justify-content: flex-end; }
 .tkrow { display: flex; align-items: center; gap: 12px; }
 .tkbar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--m-s-high); overflow: hidden; & i { display: block; height: 100%; border-radius: 0 3px 3px 0; } }
 .tktab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; & :is(th, td) { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); } & :is(th, td):first-child { text-align: left; } }
