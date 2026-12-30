@@ -240,7 +240,8 @@ Then `~/blinkercode/install.sh`, choice "Custom": folder, port, networks, passwo
 | `--mode systemd\|docker` | Installation mode |
 | `--dir PATH` | Where to clone BlinkerCode |
 | `--projects PATH` | Projects folder |
-| `--port N` | Port of the web interface |
+| `--headless` | Without a web interface: everything is set up from the desktop app (systemd) |
+| `--port N` | Port of the web interface, or of the desktop app with `--headless` |
 | `--networks CIDRs` | Networks allowed to connect |
 | `--quick` | Quick installation, without the first menu |
 | `--admin`, `--no-admin` | Give the administrator permission or not (only effect on an existing installation) |
@@ -387,6 +388,20 @@ systemctl --user restart blinkercode
 3. Add the variables of the `.env` above in the resource's environment variables, then deploy.
    No domain needed: access is through port 8787.
 
+### Without a web interface
+
+`install.sh --headless` (or **Without a web page** in the menu) installs BlinkerCode without opening any page: you set it up from
+the Windows app. At the end, the installer asks for a password, then prints a link. Paste it in the app and check that both
+sides show the same code. The first PC gets every right, since nothing else could set the server up.
+
+- The app uses a separate port (8789), encrypted, with a certificate your server creates and the link identifies. It answers
+  only your local network and VPN, never a public address. On a rented server without a VPN, it listens to the server alone:
+  the installer shows the SSH command to run on your PC.
+- The `blinkercode` command on the server works without your PC: `pair`, `devices`, `password`, `2fa off`, `web on|off`,
+  `desk on|off`, `status`. It is also the way back in if you lose the PC.
+- An installation with a web interface can do both: **My account › Devices › Computers**, off by default. With Docker, also
+  uncomment port 8789 in `docker-compose.yml`.
+
 ### First login
 
 Open `http://<server-IP>:8787` from a device on your local network or VPN. The initial password is printed
@@ -500,11 +515,11 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
   Environment variables, domains and deletions stay in the web interface.
 - **Versions**: go back to your files as they were before a message, or give several AIs the same request (attached files, permissions of your choice) and keep the best.
 - **Handover and summary**: pass a conversation to another AI when the quota runs low, read the daily summary and set it up.
-- **Project files**: browse and read them, with coloured code, search and adjustable text size. **Off by default**: turn it on in **Settings › Mobile access**.
+- **Project files**: browse and read them, with coloured code, search and adjustable text size. **Off by default**: give this right to the phone in **My account › Devices**.
   Read only; `.env`, keys and other secret files recognised by name stay closed, including in Git
   changes and comparisons.
-- **Site preview**: see a project's site, start it and stop it. **Off by default**: turn it on in **Settings › Mobile
-  access**. Read only (a form sends nothing there), and only sites started from the project.
+- **Site preview**: see a project's site, start it and stop it. **Off by default**: give this right to the phone in **My
+  account › Devices**. Read only (a form sends nothing there), and only sites started from the project.
 - **Home screen**: a widget shows current sessions and the ones waiting for you; the app icon has shortcuts.
 - **Shared with the web**: pinned conversations and saved messages.
 
@@ -541,7 +556,7 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
    - **On this server**: a systemd service of your user, without Docker. BlinkerCode shows the target for your reverse proxy,
      with an example for Caddy and one for Nginx. Never expose port 8787.
 3. The status under the address tells whether it really leads to BlinkerCode. Turn access on if it is not on yet.
-4. In **My account › Devices**, **Add a device** and scan the QR code. On Android 17 and later, allow access to **nearby
+4. In **My account › Devices**, **Add a phone** and scan the QR code. On Android 17 and later, allow access to **nearby
    devices**: without it, Android blocks servers on the local network.
 
 The QR code holds the gateway's address: if you change it, link your phones again.
@@ -682,6 +697,8 @@ All optional. systemd: `~/.config/blinkercode/blinkercode.env`; container: `depl
 | Variable | Purpose |
 | --- | --- |
 | `BLINKERCODE_HOST`, `BLINKERCODE_PORT` | Listening address and port (`0.0.0.0`, `8787`) |
+| `BLINKERCODE_HEADLESS=1` | First start without a web interface |
+| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | Port and listening address of the desktop app (`8789`, same address as the web) |
 | `BLINKERCODE_LANGUAGE` | Initial interface language: `en` or `fr` |
 | `BLINKERCODE_PASSWORD` | Fixed password (otherwise generated, changeable in Settings) |
 | `BLINKERCODE_ALLOWED_NETWORKS` | Allowed networks until network access is configured in Settings |
@@ -701,6 +718,8 @@ All optional. systemd: `~/.config/blinkercode/blinkercode.env`; container: `depl
 
 ## Security
 
+- Every phone and PC has its own rights, given in **My account › Devices** and taken back at once. A phone can never get those of
+  a PC, and a PC that comes through the mobile gateway has only those of a phone.
 - Signed `HttpOnly` + `SameSite=Strict` session cookie, anti-CSRF header, login attempt limits, login log.
 - Strict CSP (no external script), `nosniff`, `frame-ancestors 'none'`, host name check.
 - File paths confined to the project; repository content treated as untrusted (sanitized Markdown, bounded
@@ -722,6 +741,7 @@ python3 tests/access.py                  # encrypted backup and passkeys
 python3 tests/versions.py                # going back, AI comparison and site preview
 python3 tests/setup.py                   # first start wizard and installer
 python3 tests/mobile.py                  # phone gateway: pairing, signatures, allowed routes
+python3 tests/desk.py                    # administration from a PC, server without a web interface
 python3 tests/gardefous.py               # booby-trapped repositories, prompts and messages
 python3 tests/legacy.py                  # installation made under the former name (Helmshell)
 python3 tests/routine.py                 # handover between AIs, automatic backup and daily summary

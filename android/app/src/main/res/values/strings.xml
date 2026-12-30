@@ -24,7 +24,7 @@
     <string name="unpaired_local">Device removed here. BlinkerCode was unreachable: revoke it there too.</string>
     <string name="pair_title">Link this phone</string>
     <string name="pair_intro">Your AI agents, on your own server, from your phone.</string>
-    <string name="pair_step1">In BlinkerCode on your computer, open My account › Devices, then “Add a device”.</string>
+    <string name="pair_step1">In BlinkerCode on your computer, open My account › Devices, then “Add a phone”.</string>
     <string name="pair_step2">Scan the QR code with this phone’s camera and open the link.</string>
     <string name="pair_step3">Compare the 6-digit code, then approve on your computer.</string>
     <string name="pair_manual">Or paste the link</string>

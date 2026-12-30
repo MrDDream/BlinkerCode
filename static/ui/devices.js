@@ -7,7 +7,7 @@ import { confirmFields, formDialog } from './dialogs.js';
 
 const PHONE = ['files', 'preview'];
 // Fonction : textes traduits à l'affichage
-const RIGHTS = () => ({
+export const RIGHTS = () => ({
   files: [t('Lire les fichiers'), t('Parcourir et lire les fichiers des projets. Les fichiers de secrets (.env, clés) restent fermés.')],
   preview: [t('Aperçu des sites'), t('Afficher le site d’un projet, le lancer et l’arrêter.')],
   edit: [t('Modifier les projets'), t('Fichiers, Git, branches, création et suppression de projets.')],

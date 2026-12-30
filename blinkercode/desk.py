@@ -33,23 +33,39 @@ class Entry:
         self.name, self.make, self.srv, self.error = name, None, None, ""
         self.shut = False  # fermée en cours de route : les connexions gardées ouvertes ne servent plus
 
+        self.ops, self.turn = threading.RLock(), 0  # ouvrir et fermer ne se croisent pas
+
     def on(self):
         return self.srv is not None
 
     def start(self):
-        with _lock:
+        with self.ops:
+            self.turn += 1  # annule une fermeture qui attendait
             if self.srv or not self.make:
                 return
             self.error = ""
             self.srv, self.shut = self.make(), False
             threading.Thread(target=self.srv.serve_forever, daemon=True, name=f"blinkercode-{self.name}").start()
 
-    def stop(self):
-        with _lock:
+    def stop(self, turn=None):
+        with self.ops:
+            if turn not in (None, self.turn):
+                return
             srv, self.srv, self.shut = self.srv, None, True
-        if srv:
-            srv.shutdown()
-            srv.server_close()
+            if srv:
+                srv.shutdown()
+                srv.server_close()
+
+    def stop_soon(self):
+        """Ferme une fois la réponse en cours partie : la demande arrive souvent par cette entrée même."""
+        with self.ops:
+            self.turn += 1
+            turn = self.turn
+
+        def run():
+            time.sleep(0.5)
+            self.stop(turn)
+        threading.Thread(target=run, daemon=True).start()
 
 
 web, desk = Entry("web"), Entry("desk")
@@ -194,7 +210,7 @@ def configure(on, new_port=None, hosts=None):
                 _open_desk()
             raise e
     else:
-        _later(desk.stop)
+        desk.stop_soon()
         devices.close_sessions(desk=True)
     if before != bool(on):
         log_login(_("Administration depuis un PC activée") if on else _("Administration depuis un PC désactivée"))
@@ -213,18 +229,10 @@ def set_web(on, force=False):
     before = config.get("web_enabled") is not False
     config.update(web_enabled=bool(on))
     if not on:
-        _later(web.stop)
+        web.stop_soon()
     if before != bool(on):
         log_login(_("Interface web activée") if on else _("Interface web désactivée"))
     return info()
-
-
-def _later(stop):
-    """Après la réponse en cours, qui passe peut-être par l'entrée que l'on ferme."""
-    def run():
-        time.sleep(0.5)
-        stop()
-    threading.Thread(target=run, daemon=True).start()
 
 
 def pair(rights=()):

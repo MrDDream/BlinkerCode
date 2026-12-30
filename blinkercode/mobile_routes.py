@@ -49,9 +49,9 @@ _API = [
     ("(?:GET|DELETE)", r"/api/versus/[0-9a-f]{10}"),
     ("GET", r"/api/versus/[0-9a-f]{10}/diff"),
     ("POST", r"/api/versus/[0-9a-f]{10}/keep"),
-    # Fichiers d'un projet, en lecture : refusé tant que ce n'est pas activé dans Paramètres › Accès mobile (web/files.py)
+    # Fichiers d'un projet, en lecture : selon le droit de l'appareil (web/files.py)
     ("GET", _S + r"/(?:tree|file)"),
-    # Aperçu du site : refusé tant qu'il n'est pas activé dans Paramètres › Accès mobile (web/files.py)
+    # Aperçu du site : selon le droit de l'appareil (web/files.py)
     ("(?:GET|POST)", _S + r"/site"),
     ("GET", _S + r"/site/page"),
     ("(?:POST|DELETE)", _S + r"/site/server"),

@@ -553,6 +553,9 @@ class MobileHandler(Handler):
         return devices.open_session(data, ip)
 
     def _dispatch(self, method, path):
+        if self.desk and (desk.desk.shut or not devices.enabled(True)):  # entrée fermée : le PC doit le voir comme un serveur injoignable, et passer par la passerelle
+            self.close_connection = True
+            return
         self.access = self.caller()
         ip = self.access["ip"]
         self.session = None

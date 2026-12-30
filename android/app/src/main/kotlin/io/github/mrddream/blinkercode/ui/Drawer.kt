@@ -24,14 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -80,12 +78,12 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
         }
         Entry(stringResource(R.string.new_chat), "", { vm.newChat(); onDone() }, vm.tab == Tab.Chat && vm.place is Place.New) { Icon(painterResource(R.drawable.ic_new_chat), null, Modifier.size(22.dp)) }
         LazyColumn(Modifier.weight(1f), list) { news(vm); subtasks(vm, onDone); pinned(vm, onDone); conversations(vm, "", onDone) }
-        // En bas : le compte, et la roue des réglages au bout
+        // En bas : le compte, et les réglages au bout, avec la même icône que sur le web
         val settings = { vm.tab = Tab.Settings; onDone() }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val me = vm.me
             if (me == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f)) { Entry(me.user, "", settings) { Avatar(vm, me, 36.dp) } }
-            Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), settings)
+            Round(painterResource(R.drawable.ic_sliders), stringResource(R.string.settings), settings)
         }
     }
 }

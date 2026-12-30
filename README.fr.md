@@ -241,7 +241,8 @@ Puis `~/blinkercode/install.sh`, choix « Personnalisé » : dossier, port, rés
 | `--mode systemd\|docker` | Mode d'installation |
 | `--dir CHEMIN` | Où cloner BlinkerCode |
 | `--projects CHEMIN` | Dossier des projets |
-| `--port N` | Port de l'interface web |
+| `--headless` | Sans interface web : tout se règle depuis l'application de bureau (systemd) |
+| `--port N` | Port de l'interface web, ou de l'application de bureau avec `--headless` |
 | `--networks CIDR` | Réseaux autorisés à se connecter |
 | `--quick` | Installation rapide, sans le premier menu |
 | `--admin`, `--no-admin` | Donner ou non l'autorisation d'administrateur (seul effet sur une installation existante) |
@@ -389,6 +390,20 @@ systemctl --user restart blinkercode
 3. Ajoute les variables du `.env` ci-dessus dans les variables d'environnement de la ressource, puis
    déploie. Pas besoin de domaine : l'accès se fait par le port 8787.
 
+### Sans interface web
+
+`install.sh --headless` (ou **Sans page web** dans le menu) installe BlinkerCode sans ouvrir aucune page : tout se règle depuis
+l'application Windows. À la fin, l'installeur demande un mot de passe, puis affiche un lien. Colle-le dans l'application et vérifie
+que les deux côtés montrent le même code. Le premier PC reçoit tous les droits : rien d'autre ne permettrait de régler le serveur.
+
+- L'application passe par un port à part (8789), chiffré, avec un certificat créé par ton serveur et reconnu grâce au lien. Il ne
+  répond qu'à ton réseau local et à ton VPN, jamais à une adresse publique. Sur un serveur loué sans VPN, il n'écoute que le
+  serveur lui-même : l'installeur donne la commande SSH à lancer sur ton PC.
+- La commande `blinkercode`, sur le serveur, marche sans ton PC : `pair`, `devices`, `password`, `2fa off`, `web on|off`,
+  `desk on|off`, `status`. C'est aussi la sortie de secours si tu perds le PC.
+- Une installation avec interface web peut faire les deux : **Mon compte › Appareils › Ordinateurs**, désactivé par défaut. Avec
+  Docker, décommente aussi le port 8789 dans `docker-compose.yml`.
+
 ### Première connexion
 
 Ouvre `http://<IP-du-serveur>:8787` depuis un appareil du réseau local ou du VPN. Le mot de passe initial est
@@ -507,11 +522,11 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
   Coolify ou Dokploy. Les variables d'environnement, les domaines et les suppressions restent dans l'interface web.
 - **Versions** : revenir aux fichiers d'avant un message, ou donner la même demande à plusieurs IA (fichiers joints et permissions au choix) et garder la meilleure version.
 - **Relais et résumé** : passer une conversation à une autre IA quand le quota s'épuise, lire le résumé du jour et le régler.
-- **Fichiers des projets** : parcourir et lire, avec le code en couleurs, la recherche et la taille du texte au choix. **Désactivé par défaut** : active-le dans
-  **Paramètres › Accès mobile**. Lecture seule ; `.env`, clés et autres fichiers de secrets reconnus à leur nom restent fermés, y compris
+- **Fichiers des projets** : parcourir et lire, avec le code en couleurs, la recherche et la taille du texte au choix. **Désactivé par défaut** : donne ce droit au téléphone dans
+  **Mon compte › Appareils**. Lecture seule ; `.env`, clés et autres fichiers de secrets reconnus à leur nom restent fermés, y compris
   dans les changements Git et les comparaisons.
-- **Aperçu du site** : voir le site d'un projet, le lancer et l'arrêter. **Désactivé par défaut** : active-le dans
-  **Paramètres › Accès mobile**. Lecture seule (un formulaire n'y envoie rien), et seulement les sites lancés depuis le projet.
+- **Aperçu du site** : voir le site d'un projet, le lancer et l'arrêter. **Désactivé par défaut** : donne ce droit au téléphone dans
+  **Mon compte › Appareils**. Lecture seule (un formulaire n'y envoie rien), et seulement les sites lancés depuis le projet.
 - **Écran d'accueil** : un widget montre les sessions en cours et celles qui t'attendent ; l'icône de l'app a ses raccourcis.
 - **Partagé avec le web** : conversations épinglées et messages enregistrés.
 
@@ -549,7 +564,7 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
    - **Sur ce serveur** : un service systemd de ton utilisateur, sans Docker. BlinkerCode affiche la cible à donner à ton
      reverse proxy, avec un exemple pour Caddy et pour Nginx. N'expose jamais le port 8787.
 3. L'état sous l'adresse dit si elle mène bien à BlinkerCode. Active l'accès si ce n'est pas déjà fait.
-4. Dans **Mon compte › Appareils**, **Ajouter un appareil** et scanne le QR code. Sur Android 17 et suivants, accepte l'accès
+4. Dans **Mon compte › Appareils**, **Ajouter un téléphone** et scanne le QR code. Sur Android 17 et suivants, accepte l'accès
    aux **appareils à proximité** : sans lui, Android bloque les serveurs du réseau local.
 
 Le QR code contient l'adresse de la passerelle : si tu en changes, relie de nouveau tes téléphones.
@@ -693,6 +708,8 @@ Toutes facultatives. systemd : `~/.config/blinkercode/blinkercode.env` ; contene
 | Variable | Rôle |
 | --- | --- |
 | `BLINKERCODE_HOST`, `BLINKERCODE_PORT` | Adresse et port d'écoute (`0.0.0.0`, `8787`) |
+| `BLINKERCODE_HEADLESS=1` | Premier démarrage sans interface web |
+| `BLINKERCODE_DESK_PORT`, `BLINKERCODE_DESK_HOST` | Port et adresse d'écoute de l'application de bureau (`8789`, même adresse que le web) |
 | `BLINKERCODE_LANGUAGE` | Langue initiale de l'interface : `en` ou `fr` |
 | `BLINKERCODE_PASSWORD` | Mot de passe fixe (sinon généré, modifiable dans les Paramètres) |
 | `BLINKERCODE_ALLOWED_NETWORKS` | Réseaux autorisés tant que l'accès réseau n'est pas réglé dans les Paramètres |
@@ -712,6 +729,8 @@ Toutes facultatives. systemd : `~/.config/blinkercode/blinkercode.env` ; contene
 
 ## Sécurité
 
+- Chaque téléphone et chaque PC a ses propres droits, donnés dans **Mon compte › Appareils** et retirés aussitôt. Un téléphone ne peut
+  jamais recevoir ceux d'un PC, et un PC qui passe par la passerelle mobile n'a que ceux d'un téléphone.
 - Cookie de session signé `HttpOnly` + `SameSite=Strict`, en-tête anti-CSRF, limite des tentatives de
   connexion, journal des connexions.
 - CSP stricte (aucun script externe), `nosniff`, `frame-ancestors 'none'`, contrôle du nom d'hôte.
@@ -735,6 +754,7 @@ python3 tests/access.py                  # sauvegarde chiffrée et clés d'accè
 python3 tests/versions.py                # retour en arrière, comparaison d'IA et aperçu du site
 python3 tests/setup.py                   # assistant de premier démarrage et installateur
 python3 tests/mobile.py                  # passerelle du téléphone : association, signatures, routes permises
+python3 tests/desk.py                    # administration depuis un PC, serveur sans interface web
 python3 tests/gardefous.py               # dépôts, consignes et messages piégés
 python3 tests/legacy.py                  # installation faite sous l’ancien nom (Helmshell)
 python3 tests/routine.py                 # relais entre IA, sauvegarde automatique et résumé du jour

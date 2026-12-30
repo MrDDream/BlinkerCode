@@ -23,7 +23,7 @@
     <string name="unpaired_local">Appareil retiré ici. BlinkerCode était injoignable : révoque-le aussi là-bas.</string>
     <string name="pair_title">Relier ce téléphone</string>
     <string name="pair_intro">Tes agents IA, sur ton propre serveur, depuis ton téléphone.</string>
-    <string name="pair_step1">Dans BlinkerCode sur ton ordinateur, ouvre Mon compte › Appareils, puis « Ajouter un appareil ».</string>
+    <string name="pair_step1">Dans BlinkerCode sur ton ordinateur, ouvre Mon compte › Appareils, puis « Ajouter un téléphone ».</string>
     <string name="pair_step2">Scanne le QR code avec l’appareil photo de ce téléphone et ouvre le lien.</string>
     <string name="pair_step3">Compare le code à 6 chiffres, puis valide sur ton ordinateur.</string>
     <string name="pair_manual">Ou colle le lien</string>
