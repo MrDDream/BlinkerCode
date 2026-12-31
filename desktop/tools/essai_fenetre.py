@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """La vraie fenêtre (version Linux) sur un écran virtuel, dans le conteneur : association au clavier, liste, instance unique.
 
-    python3 tools/essai_fenetre.py <dossier des captures>      # après : tools/dk cargo build -p blinkercode-desktop --features custom-protocol"""
+    python3 tools/essai_fenetre.py <dossier des captures> [detacher]      # après : tools/dk cargo build -p blinkercode-desktop --features custom-protocol"""
 import subprocess
 import sys
 import time
@@ -15,6 +15,9 @@ GLOBE = (325, 133)  # onglet « Aperçu du site » du panneau, depuis le coin ha
 
 out = Path(sys.argv[1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
+DETACH = sys.argv[2:] == ["detacher"]  # seconde partie, à part : une conversation dans sa propre fenêtre
+SCREEN = 78 if DETACH else 77
+OUT = (110, 72)  # bouton « Détacher », depuis le coin haut droit
 bad = 0
 
 
@@ -29,12 +32,64 @@ with isolated(fake=TALKS) as s:
     (s.tmp / "passwd").write_text("root:x:0:0::/root:/bin/sh\nessai:x:1000:1000::/tmp/h:/bin/sh\n")  # dbus veut connaître l'utilisateur
     name = f"bc-fenetre-{s.gport}"
     subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--network", "host", "--memory", "2g", "-v", f"{DESKTOP}:/work:ro", "-v", f"{out}:/out", "-v", f"{s.tmp / 'passwd'}:/etc/passwd:ro", "-u", "1000:1000",
-                    "-e", "HOME=/tmp/h", "-e", "DISPLAY=:77", "-e", "LIBGL_ALWAYS_SOFTWARE=1", "-e", "WEBKIT_DISABLE_COMPOSITING_MODE=1", "blinkercode-desktop-build", "sh", "-c",
-                    "mkdir -p /tmp/h; Xvfb :77 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; openbox & dbus-run-session /work/target/debug/BlinkerCode >/out/fenetre.log 2>&1; exec sleep 120"],
+                    "-e", "HOME=/tmp/h", "-e", f"DISPLAY=:{SCREEN}", "-e", "LIBGL_ALWAYS_SOFTWARE=1", "-e", "WEBKIT_DISABLE_COMPOSITING_MODE=1", "blinkercode-desktop-build", "sh", "-c",
+                    f"mkdir -p /tmp/h; Xvfb :{SCREEN} -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; openbox & dbus-run-session /work/target/debug/BlinkerCode >/out/fenetre.log 2>&1; exec sleep 120"],
                    check=True, stdout=subprocess.DEVNULL)
 
     def x(cmd):
         return subprocess.run(["docker", "exec", name, "sh", "-c", cmd], capture_output=True, text=True).stdout.strip()
+
+    def detach():
+        def geo(w):
+            return [int(v) for v in x(f"xdotool getwindowgeometry --shell {w} | grep -E '^(X|Y|WIDTH|HEIGHT)=' | cut -d= -f2").split()]
+
+        def click(w, right, y):
+            left, top, wide, _h = geo(w)
+            x(f"xdotool mousemove {left + wide - right} {top + y} click 1")
+
+        def seen(name, there=True, tries=40):
+            for _ in range(tries):
+                w = x(f"xdotool search --onlyvisible --name '{name}' | tail -1")
+                if bool(w) == there:
+                    break
+                time.sleep(0.25)
+            return w
+        talk = "Bonjour de la fenetre .*BlinkerCode"
+        click(win, *OUT)
+        w = seen(talk)
+        time.sleep(1.5)
+        x("import -window root /out/d1.png")
+        expect(w not in ("", win) and seen("^BlinkerCode$") == win, "détachée : deux fenêtres à l'écran, la nouvelle porte le nom de la conversation")
+        x(f"xdotool windowactivate --sync {w}; xdotool windowmove {w} 600 60; sleep 0.5")
+        left, top, wide, high = geo(w)
+        x(f"xdotool mousemove {left + wide // 2} {top + high - 85} click 1; xdotool type --delay 15 'Ecrit a cote'; sleep 0.3; xdotool key Return")
+        for _ in range(60):
+            if "Reçu : Ecrit a cote" in "".join(f.read_text() for f in logs.rglob("*.jsonl")):
+                break
+            time.sleep(0.25)
+        else:
+            expect(False, "message écrit dans la fenêtre détachée")
+        was = geo(w)
+        x(f"xdotool mousemove {was[0] + 260} {was[1] + 8} mousedown 1; for i in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- -8 6; sleep 0.05; done; xdotool mouseup 1; sleep 0.5; import -window root /out/d2.png")
+        placed = geo(w)
+        expect(placed[:2] != was[:2] and placed[2:] == was[2:], f"déplacée par son en-tête {was} {placed}")
+        # La grande fenêtre se ferme : la conversation reste
+        x(f"xdotool windowactivate --sync {win}")
+        click(win, 23, 16)
+        expect(seen("^BlinkerCode$", False) == "" and seen(talk) == w, "grande fenêtre fermée : la conversation reste à l'écran")
+        click(w, 23, 16)
+        expect(seen(talk, False) == "" and x("pgrep -x BlinkerCode") != "", "sa croix la ferme, l'application continue")
+        env = "export $(tr '\\0' '\\n' < /proc/$(pgrep -x BlinkerCode | head -1)/environ | grep DBUS_SESSION)"
+        x(f"{env}; timeout 10 /work/target/debug/BlinkerCode >/dev/null 2>&1")
+        big = seen("^BlinkerCode$")
+        time.sleep(1.5)
+        x("import -window root /out/d3.png")
+        click(big, *OUT)
+        w = seen(talk)
+        time.sleep(1.5)
+        x("import -window root /out/d4.png")
+        now = geo(w) if w else []
+        expect(bool(w) and abs(now[0] - placed[0]) < 12 and abs(now[1] - placed[1]) < 40, f"rouverte là où on l'avait mise {placed} {now}")
     try:
         for _ in range(40):
             if x("xdotool search --onlyvisible --name '^BlinkerCode$'"):
@@ -68,6 +123,9 @@ with isolated(fake=TALKS) as s:
         expect(said.count('"content":"Bonjour de la fenetre"') == 1 and "Reçu : Bonjour de la fenetre" in said, "message tapé dans la fenêtre, reçu une fois par l'IA")
         time.sleep(3)
         x("import -window root /out/f4b.png")
+        if DETACH:
+            detach()
+            sys.exit(bool(bad))
         # Aperçu d'un site dans le panneau : l'autre protocole de la fenêtre, sous sa propre adresse
         s.rights("files", "preview")
         port, folder = free_port(), s.tmp / "projets/atlas"

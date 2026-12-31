@@ -181,12 +181,12 @@ class Chrome:
 
 
 class Tab:
-    def __init__(self, chrome, screen):
+    def __init__(self, chrome, screen, beside=None):
         w, h, self.touch, theme, _lang = SCREENS[screen]
         self.chrome, self.errors = chrome, []
-        # Un contexte par écran : réglages et mémoire du navigateur séparés
-        context = chrome.call("Target.createBrowserContext")["browserContextId"]
-        target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context, "width": w, "height": h})["targetId"]
+        # Un contexte par écran : réglages et mémoire du navigateur séparés, sauf à côté d'un autre onglet
+        self.context = context = beside.context if beside else chrome.call("Target.createBrowserContext")["browserContextId"]
+        target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context, **({} if beside else {"width": w, "height": h})})["targetId"]
         self.id = chrome.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
         chrome.tabs[self.id] = self._event
         for x in ("Page", "Runtime", "Log"):

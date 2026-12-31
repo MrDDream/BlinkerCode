@@ -1,5 +1,6 @@
 //! Ce que l'interface demande : ses fichiers, « /api/… » (signé puis envoyé à la passerelle) et « /app/… » (le PC lui-même).
 //! La même fonction sert la fenêtre (protocole privé de Tauri) et Chrome pendant les essais.
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +9,7 @@ use http::{Method, Request, Response, StatusCode, header};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::alerts::{Alerts, Note, tag};
+use crate::alerts::{Alerts, Note, page, tag};
 use crate::client::{Client, Way};
 use crate::link::PairLink;
 use crate::live::Live;
@@ -25,6 +26,17 @@ const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsa
 /// Réponse du serveur ouverte seule (logo SVG d'un projet…) : jamais une page de l'application.
 const INERT: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
+/// Fenêtre d'où vient une demande : posée par l'application, jamais par la page.
+#[derive(Clone)]
+pub struct Caller(pub String);
+pub const MAIN: &str = "main";
+/// Début du nom d'une fenêtre qui ne montre qu'une conversation, et leur nombre au plus.
+pub const TALK: &str = "talk-";
+const TALKS: usize = 8;
+
+/// Conversation : projet, branche (vide : la principale), IA.
+type Talk = (String, String, String);
+
 /// Ce que seule l'application peut faire.
 pub trait Host: Send + Sync {
     /// Fichier de l'interface et son type.
@@ -34,8 +46,14 @@ pub trait Host: Send + Sync {
     /// Montre une notification, à la place de celle qui a la même étiquette.
     fn notify(&self, n: &Note);
     fn dismiss(&self, tag: &str);
-    /// La fenêtre principale a le clavier.
-    fn focused(&self) -> bool;
+    /// Fenêtre qui a le clavier.
+    fn focused(&self) -> Option<String>;
+    /// Ouvre une fenêtre qui ne montre que cette page.
+    fn detach(&self, label: &str, page: &str) -> Result<(), String>;
+    /// La ramène devant, la ferme, la nomme dans la barre des tâches.
+    fn raise(&self, label: &str);
+    fn close(&self, label: &str);
+    fn title(&self, label: &str, text: &str);
     /// Rend effectifs les choix de la personne ; une erreur les annule.
     fn apply(&self, before: &Settings, after: &Settings) -> Result<(), String>;
     /// Ce que l'interface doit savoir du système : Windows Hello (« ready », « absent », « unknown »), notifications coupées, raccourci déjà pris.
@@ -47,9 +65,9 @@ pub trait Host: Send + Sync {
     /// Nom du PC et système, montrés dans BlinkerCode.
     fn machine(&self) -> (String, String);
     fn copy(&self, text: &str) -> Result<(), String>;
-    /// Boutons dessinés par l'interface : « minimize », « maximize », « close », « drag » ; « state » ne change rien. Vrai si agrandie.
+    /// Boutons dessinés par l'interface, pour la fenêtre `from` : « minimize », « maximize », « close », « drag » ; « state » ne change rien. Vrai si agrandie.
     /// Petite fenêtre : « quick-hide », « quick-show », « quick-drag » ; « main » montre la grande.
-    fn window(&self, act: &str) -> Result<bool, String>;
+    fn window(&self, from: &str, act: &str) -> Result<bool, String>;
     /// Dossier Téléchargements.
     fn downloads(&self) -> Result<PathBuf, String>;
     /// Montre un fichier dans l'explorateur, sans l'ouvrir.
@@ -68,6 +86,8 @@ pub struct Bridge {
     csp: String,
     sites: Sites,
     terms: Terms,
+    /// Conversations détachées, par fenêtre. Rien : la fenêtre se ferme, son nom n'est pas encore libre.
+    talks: Mutex<BTreeMap<String, Option<Talk>>>,
     /// Fichiers enregistrés depuis l'ouverture : les seuls que l'interface puisse montrer.
     saved: Mutex<Vec<PathBuf>>,
 }
@@ -110,7 +130,7 @@ impl Bridge {
         let s = client.store.get();
         live.lock(s.lock);
         live.always(s.tray);
-        Self { client, live, host, alerts: Alerts::default(), changed: watch::Sender::new(0), origin: origin.into(), csp: CSP.replace("{site}", frames), sites: Sites::new(site), terms: Terms::default(), saved: Mutex::default() }
+        Self { client, live, host, alerts: Alerts::default(), changed: watch::Sender::new(0), origin: origin.into(), csp: CSP.replace("{site}", frames), sites: Sites::new(site), terms: Terms::default(), talks: Mutex::default(), saved: Mutex::default() }
     }
 
     pub fn locked(&self) -> bool {
@@ -124,6 +144,32 @@ impl Bridge {
 
     pub fn french(&self) -> bool {
         self.client.store.get().lang != "en"
+    }
+
+    /// Change la liste des conversations détachées, et le dit aux fenêtres.
+    fn talks<T>(&self, f: impl FnOnce(&mut BTreeMap<String, Option<Talk>>) -> T) -> T {
+        let mut all = self.talks.lock().expect("liste");
+        let before = all.clone();
+        let out = f(&mut all);
+        if *all != before { self.live.talks(all.values().flatten().map(|(s, b, a)| json!({ "slug": s, "branch": b, "agent": a })).collect()); }
+        out
+    }
+
+    fn window_of(&self, t: &Talk) -> Option<String> {
+        self.talks.lock().expect("liste").iter().find(|(_, x)| x.as_ref() == Some(t)).map(|(l, _)| l.clone())
+    }
+
+    /// Montre la fenêtre de cette conversation ; faux si elle n'est pas détachée.
+    pub fn raise(&self, slug: &str, branch: &str, agent: &str) -> bool {
+        let label = self.window_of(&(slug.into(), branch.into(), agent.into()));
+        if let Some(l) = &label { self.host.raise(l); }
+        label.is_some()
+    }
+
+    /// La fenêtre d'une conversation n'existe plus.
+    pub fn closed(&self, label: &str) {
+        self.alerts.at(label, String::new());
+        self.talks(|all| all.remove(label));
     }
 
     /// Nouvelle association, ou plus aucune : le direct et les alertes repartent de zéro.
@@ -163,7 +209,7 @@ impl Bridge {
             return reply(423, "application/json", json!({ "error": "", "code": "locked" }).to_string().into_bytes());
         }
         let done = if path.starts_with("/api/") { self.api(parts.method.clone(), target, head("content-type"), body).await }
-            else { self.app(&parts.method, path, parts.uri.query().unwrap_or_default(), &body).await };
+            else { self.app(parts.extensions.get::<Caller>().map_or(MAIN, |c| &c.0), &parts.method, path, parts.uri.query().unwrap_or_default(), &body).await };
         done.unwrap_or_else(|e| failure(&e))
     }
 
@@ -189,7 +235,7 @@ impl Bridge {
         Ok(out.body(r.bytes().await?.to_vec()).expect("réponse"))
     }
 
-    async fn app(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Result<Reply, Error> {
+    async fn app(&self, from: &str, method: &Method, path: &str, query: &str, body: &[u8]) -> Result<Reply, Error> {
         let data: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
         let text = |k: &str| data[k].as_str().unwrap_or_default().trim().to_owned();
         let link = || PairLink::parse(&text("link")).map_err(Error::Link);
@@ -286,8 +332,45 @@ impl Bridge {
             ("POST", "/app/prefs") => self.choose(&data).await?,
             // Conversation à l'écran : ses notifications n'ont plus lieu d'être
             ("POST", "/app/where") => {
-                self.alerts.at(if text("slug").is_empty() { String::new() } else { tag(&text("slug"), &text("branch"), &text("agent")) });
-                if self.host.focused() { self.alerts.seen(self); }
+                self.alerts.at(from, if text("slug").is_empty() { String::new() } else { tag(&text("slug"), &text("branch"), &text("agent")) });
+                if self.host.focused().as_deref() == Some(from) { self.alerts.seen(self, from); }
+                // Une fenêtre détachée peut passer à une autre conversation (relais à une autre IA)
+                if let (true, Some(t)) = (from.starts_with(TALK), talk(&data)) { self.talks(|all| if let Some(Some(x)) = all.get_mut(from) { *x = t; }); }
+                ok(&json!({ "ok": true }))
+            }
+            ("POST", "/app/detach") => {
+                let t = talk(&data).ok_or(Error::Closed)?;
+                if self.raise(&t.0, &t.1, &t.2) { return Ok(ok(&json!({ "ok": true }))); }
+                let at = page(&t.0, &t.1, &t.2);
+                let free = self.talks(|all| {
+                    let l = (1..=TALKS).map(|n| format!("{TALK}{n}")).find(|l| !all.contains_key(l))?;
+                    all.insert(l.clone(), Some(t));
+                    Some(l)
+                });
+                let Some(label) = free else { return Ok(reply(409, "application/json", json!({ "error": "", "code": "talks" }).to_string().into_bytes())) };
+                let r = self.host.detach(&label, &at);
+                if r.is_err() { self.closed(&label); }
+                done(r)
+            }
+            // Ramène une conversation détachée dans la grande fenêtre
+            ("POST", "/app/attach") => {
+                let t = talk(&data).ok_or(Error::Closed)?;
+                if let Some(l) = self.window_of(&t) {
+                    self.talks(|all| all.insert(l.clone(), None));
+                    self.host.close(&l);
+                }
+                self.live.go(&page(&t.0, &t.1, &t.2));
+                done(self.host.window(MAIN, "main").map(|_| ()))
+            }
+            // Autre page demandée depuis une fenêtre détachée : elle s'ouvre dans la grande
+            ("POST", "/app/show") => {
+                let to = text("page");
+                if !to.starts_with("#/") || to.len() > 2000 { return Err(Error::Closed); }
+                self.live.go(&to);
+                done(self.host.window(MAIN, "main").map(|_| ()))
+            }
+            ("POST", "/app/title") => {
+                if from.starts_with(TALK) { self.host.title(from, &text("text").chars().filter(|c| !c.is_control()).take(120).collect::<String>()); }
                 ok(&json!({ "ok": true }))
             }
             ("POST", "/app/unlock") => {
@@ -303,7 +386,7 @@ impl Bridge {
                     Err(e) => done(Err(e)),
                 }
             }
-            ("POST", "/app/window") => match self.host.window(&text("do")) {
+            ("POST", "/app/window") => match self.host.window(from, &text("do")) {
                 Ok(maximized) => ok(&json!({ "maximized": maximized })),
                 Err(e) => done(Err(e)),
             },
@@ -398,6 +481,15 @@ impl Bridge {
     }
 }
 
+/// Conversation nommée par l'interface ; rien si elle ne peut pas exister.
+fn talk(v: &Value) -> Option<Talk> {
+    let get = |k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    let (slug, branch, agent) = (get("slug"), get("branch"), get("agent"));
+    let good = !slug.is_empty() && slug.len() <= 200 && slug.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        && branch.len() <= 250 && !branch.contains(char::is_control) && (1..=20).contains(&agent.len()) && agent.bytes().all(|b| b.is_ascii_lowercase());
+    good.then_some((slug, branch, agent))
+}
+
 fn answers(v: &Value) -> Answers {
     let get = |k: &str| v[k].as_str().filter(|s| !s.is_empty() && s.len() <= 1024 && !s.contains(['\n', '\r', '\0'])).map(str::to_owned);
     Answers { secret: Secret { password: get("password").unwrap_or_default(), passphrase: get("passphrase").unwrap_or_default() }, code: get("code"), accept: get("accept") }
@@ -439,7 +531,15 @@ pub fn kind(path: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::shortcut_ok;
+    use super::{shortcut_ok, talk};
+
+    #[test]
+    fn talks() {
+        let t = |s: &str, b: serde_json::Value, a: &str| talk(&serde_json::json!({ "slug": s, "branch": b, "agent": a }));
+        assert_eq!(t("atlas", serde_json::Value::Null, "claude"), Some(("atlas".into(), String::new(), "claude".into())));
+        assert!(t("atlas", "essai/é & x".into(), "codex").is_some());
+        for (s, b, a) in [("", "", "claude"), ("a/b", "", "claude"), ("a#b", "", "claude"), ("atlas", "", ""), ("atlas", "", "Claude"), ("atlas", "a\nb", "claude"), ("atlas", "", "x&y")] { assert!(t(s, b.into(), a).is_none(), "{s} {b} {a}"); }
+    }
 
     #[test]
     fn shortcuts() {

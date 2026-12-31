@@ -35,6 +35,7 @@ tools/dk cargo build -p blinkercode-core --example dev # once, and after each ch
 python3 tools/essai_noyau.py                           # core against a real server
 python3 tools/ecrans.py shots/                         # every page, light, dark, black, English, small window
 python3 tools/essai_conversation.py 1 shots/           # 1, 2: write, attach, answer, resume
+python3 tools/essai_detacher.py shots/                 # terminal of a conversation, detached window
 python3 tools/essai_projets.py shots/                  # projects, files, Git, preview, tasks, deployments (fake Coolify)
 python3 tools/essai_reglages.py 1 shots/               # 1, 2: administration from the app
 python3 tools/essai_admin.py 1                         # 1, 2, 3: rights and encrypted connection
@@ -50,6 +51,7 @@ python3 tools/essai_ssh.py 1 shots/                    # 1, 2: SSH tunnel, with 
 
 tools/dk cargo build -p blinkercode-desktop --features custom-protocol
 python3 tools/essai_fenetre.py shots/                  # the real window, on Linux
+python3 tools/essai_fenetre.py shots/ detacher         # a conversation in its own window
 ```
 
 What only exists on Windows (notifications, Windows Hello, tray, shortcut, `ssh.exe`) has to be tried on a real PC.

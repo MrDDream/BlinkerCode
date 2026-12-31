@@ -26,6 +26,8 @@ pub struct Snapshot {
     pub why: String,
     /// Page à ouvrir (clic sur une notification) et son numéro.
     pub go: Option<(u64, String)>,
+    /// Conversations détachées, chacune dans sa fenêtre : la grande ne les montre pas en double.
+    pub talks: Arc<Vec<Value>>,
     /// Application verrouillée : rien de ce qui vient du serveur n'est donné à l'interface.
     pub locked: bool,
 }
@@ -68,6 +70,10 @@ impl Live {
     /// L'interface a reçu la page à ouvrir : la recharger ne doit pas y ramener.
     pub fn went(&self, n: u64) {
         self.tx.send_if_modified(|s| { if s.go.as_ref().is_some_and(|g| g.0 == n) { s.go = None; } false });
+    }
+
+    pub fn talks(&self, list: Vec<Value>) {
+        self.put(|s| s.talks = Arc::new(list));
     }
 
     pub fn lock(&self, on: bool) {
@@ -176,7 +182,7 @@ impl Snapshot {
 
     pub fn json(&self) -> Value {
         if self.locked { return serde_json::json!({ "v": self.v, "link": "wait", "why": "", "locked": true }); }
-        serde_json::json!({ "v": self.v, "link": self.link, "why": self.why, "go": self.go,
+        serde_json::json!({ "v": self.v, "link": self.link, "why": self.why, "go": self.go, "talks": *self.talks,
             "state": self.state.as_ref().and_then(|s| serde_json::from_str::<Value>(s.get()).ok()) })
     }
 }

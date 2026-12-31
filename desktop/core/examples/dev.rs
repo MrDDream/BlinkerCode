@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Host}, client::Client, identity::FileIdentity, live::Live, store::{Settings, Store}};
+use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Caller, Host}, client::Client, identity::FileIdentity, live::Live, store::{Settings, Store}};
 use serde_json::{Value, json};
 
 struct Dev { dist: PathBuf, log: PathBuf }
@@ -25,13 +25,17 @@ impl Host for Dev {
     fn notify(&self, n: &Note) { let _ = self.note(&format!("notify {}", json!({ "tag": n.tag, "title": n.title, "text": n.text, "name": n.name, "buttons": n.buttons, "reply": n.reply.is_some() }))); }
     fn dismiss(&self, tag: &str) { let _ = self.note(&format!("dismiss {tag}")); }
     // Des fichiers posés par l'essai tiennent lieu de système
-    fn focused(&self) -> bool { self.has("devant") }
+    fn focused(&self) -> Option<String> { std::fs::read_to_string(self.log.with_file_name("devant")).ok().map(|s| if s.trim().is_empty() { "main".into() } else { s.trim().into() }) }
+    fn detach(&self, label: &str, page: &str) -> Result<(), String> { self.note(&format!("detach {label} {page}")) }
+    fn raise(&self, label: &str) { let _ = self.note(&format!("raise {label}")); }
+    fn close(&self, label: &str) { let _ = self.note(&format!("close {label}")); }
+    fn title(&self, label: &str, text: &str) { let _ = self.note(&format!("title {label} {text}")); }
     fn apply(&self, _before: &Settings, s: &Settings) -> Result<(), String> { if s.shortcut == "Ctrl+Alt+X" { Err("pris".into()) } else { self.note(&format!("apply {} {} {}", s.tray, s.autostart, s.shortcut)) } }
     fn status(&self) -> Value { json!({ "hello": if self.has("sans-hello") { "absent" } else { "ready" }, "blocked": false, "shortcut": "" }) }
     fn verify(&self) -> Result<bool, String> { self.note("verify")?; Ok(!self.has("refuse")) }
     fn shot(&self) -> Result<Vec<u8>, String> { self.note("shot")?; std::fs::read(self.log.with_file_name("ecran.png")).map_err(|e| e.to_string()) }
     fn machine(&self) -> (String, String) { ("PC-Essai".into(), "Windows 11".into()) }
-    fn window(&self, act: &str) -> Result<bool, String> { if act != "state" { self.note(&format!("window {act}"))?; } Ok(false) }
+    fn window(&self, from: &str, act: &str) -> Result<bool, String> { if act != "state" { self.note(&if from == "main" { format!("window {act}") } else { format!("window {from} {act}") })?; } Ok(false) }
     fn copy(&self, text: &str) -> Result<(), String> { self.note(&format!("copy {text}")) }
     fn downloads(&self) -> Result<PathBuf, String> { Ok(self.log.with_file_name("Telechargements")) }
     fn reveal(&self, path: &std::path::Path) -> Result<(), String> { self.note(&format!("reveal {}", path.file_name().unwrap().to_string_lossy())) }
@@ -68,11 +72,15 @@ fn serve(port: &str, rt: &tokio::runtime::Handle, bridge: Arc<Bridge>, site: boo
             if !site && q.url().starts_with("/essai/") {
                 let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 let s = |k: &str| v[k].as_str().unwrap_or_default();
+                if q.url() == "/essai/fermee" { bridge.closed(s("label")); let _ = q.respond(tiny_http::Response::from_string("{}")); return; }
                 let shown = if q.url() == "/essai/clic" { h.block_on(bridge.alerts.act(&bridge, s("tag"), s("arg"), s("text"))) } else { bridge.lock(); bridge.locked() };
                 let _ = q.respond(tiny_http::Response::from_string(json!({ "shown": shown, "waiting": bridge.live.peek().waiting() }).to_string()));
                 return;
             }
-            let r = r.body(body).unwrap();
+            // Fenêtre d'où vient la demande : dite ici par l'essai, par l'application sous Windows
+            let from = q.headers().iter().find(|h| h.field.equiv("X-Essai-Fenetre")).map(|h| h.value.to_string());
+            let mut r = r.body(body).unwrap();
+            if let Some(l) = from { r.extensions_mut().insert(Caller(l)); }
             let out = h.block_on(async { if site { bridge.site(r).await } else { bridge.handle(r).await } });
             let mut back = tiny_http::Response::from_data(out.body().clone()).with_status_code(out.status().as_u16());
             for (k, v) in out.headers() { back.add_header(tiny_http::Header::from_bytes(k.as_str(), v.as_bytes()).unwrap()); }

@@ -86,13 +86,8 @@ export function renderShell() {
   connectLive();
   if (window.__desk) return;
   window.__desk = true;
-  // Conversation qui vient de commencer : son titre est dans l'historique
-  let ids = '';
-  onLive((st) => {
-    drawSide(); loadProjIndex();
-    const now = (st.repos || []).map((r) => (r.id && !pastTitle(r.id) ? `${r.id} ${r.status}` : '')).join();
-    if (now !== ids) { ids = now; if (now.replaceAll(',', '')) loadHistory(); }
-  });
+  followTitles();
+  onLive(() => { drawSide(); loadProjIndex(); });
   let was = '';
   onLink((l) => { drawLink(l); if (l.link === 'up' && was === 'down') { loadProjIndex(true); loadHistory(); loadMe(); loadRights(); } was = l.link; });
   setInterval(() => { if (!document.hidden && $('#side-agents')) { loadHistory(); loadRights(); } }, 60000);
@@ -131,7 +126,7 @@ export async function loadProjIndex(force = false) {
 export const setProjIndexAt = (v) => { projIndexAt = v; };
 
 /* --- conversations --- */
-async function loadHistory() {
+export async function loadHistory() {
   // Toutes : les titres des agents ouverts ; filtrées : la liste de la barre
   try {
     if (pastPref().slug) [history, past] = await Promise.all([api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)), loadPast()]);
@@ -139,6 +134,14 @@ async function loadHistory() {
   } catch (_) { /* au prochain passage */ }
   drawSide();
   document.dispatchEvent(new CustomEvent('desk-history'));
+}
+/** Conversation qui vient de commencer : son titre est dans l'historique. */
+export function followTitles() {
+  let ids = '';
+  onLive((st) => {
+    const now = (st.repos || []).map((r) => (r.id && !pastTitle(r.id) ? `${r.id} ${r.status}` : '')).join();
+    if (now !== ids) { ids = now; if (now.replaceAll(',', '')) loadHistory(); }
+  });
 }
 // Coolify ou Dokploy : un appareil ne sait pas lequel, seulement s'il répond
 async function loadDeploy() {
