@@ -8,6 +8,7 @@ import shlex
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 
 from . import agents, config, usage
 from .i18n import _
@@ -20,6 +21,9 @@ FLOWS = {
     "codex": {"login": "login --device-auth", "logout": "logout", "status": "login status", "kind": "device", "hosts": ("auth.openai.com",)},
     "antigravity": {"login": "login --no-browser", "logout": "logout", "status": "login --status", "kind": "code", "hosts": ("accounts.google.com",)},
 }
+# Instructions du processeur sans lesquelles l'IA s'arrête au démarrage (Antigravity 1.6 : « compiled with pclmul enabled »)
+NEEDS = {"antigravity": {"pclmulqdq", "sse4_2"}}
+CPUINFO = Path("/proc/cpuinfo")
 END = "@@fin "
 NO_CPU = (132, -4)  # SIGILL : le processeur (souvent celui d'une machine virtuelle) n'a pas les instructions du programme
 TTL = 300
@@ -46,6 +50,17 @@ def _bin(agent):
 def command(agent):
     flow = _flow(agent)
     return f"BROWSER=true {_bin(agent)} {flow['login']}"
+
+
+def processor(agent):
+    """{"lacks": bool, "vm": bool} : manque-t-il à ce serveur de quoi lancer cette IA, et est-ce une machine virtuelle ?
+    Une machine virtuelle cache souvent des instructions que la vraie possède. Processeur non x86 : rien à signaler."""
+    try:
+        m = re.search(r"^flags\s*:\s*(.*)$", CPUINFO.read_text(errors="replace"), re.M)
+    except OSError:
+        m = None
+    flags = set(m.group(1).split()) if m else set()
+    return {"lacks": bool(flags) and not NEEDS.get(agent, set()) <= flags, "vm": "hypervisor" in flags}
 
 
 def _session(agent):

@@ -58,6 +58,9 @@ export function mountSetup(root, { done = null } = {}) {
     if (job?.state === 'running') return progress(job);
     if (job?.state === 'failed') return failed(job);
     const data = `data-agent="${a.id}"`;
+    if (!a.installed && a.cpu?.lacks) {
+      return `<div class="notice warn stack" style="gap:8px">${noCpu(a)}<div class="row" style="gap:8px">${btn('su-recheck', t('Vérifier à nouveau'), 'refresh', 'sm')}${btn('su-install', t('Installer quand même'), '', 'sm ghost', `data-kind="${a.id}" ${st.job?.state === 'running' ? 'disabled' : ''}`)}</div></div>`;
+    }
     if (!a.installed) {
       return `<div class="su-line"><span class="hint grow">${t('Pas encore installé sur ce serveur.')}</span>${btn('su-install', t('Installer'), 'download', 'primary', `data-kind="${a.id}" ${st.job?.state === 'running' ? 'disabled' : ''}`)}</div>`;
     }
@@ -233,9 +236,10 @@ const BOXES = {
 };
 
 /* IA installée que le processeur du serveur ne sait pas exécuter (« Illegal instruction ») */
-const noCpu = (a) => `<b>${t('{agent} est bien installé, mais le processeur de ce serveur ne peut pas le lancer.', { agent: esc(a.label) })}</b>
-  <span>${t('Dans une machine virtuelle : règle le type de processeur sur « host » (dans Proxmox : Matériel › Processeurs › Type), puis éteins la machine et rallume-la.')}</span>
-  <span>${t('Sur un ordinateur réel, son processeur est trop ancien pour cette IA.')}</span>`;
+const noCpu = (a) => `<b>${a.installed ? t('{agent} est bien installé, mais le processeur de ce serveur ne peut pas le lancer.', { agent: esc(a.label) }) : t('Le processeur de ce serveur ne peut pas lancer {agent}.', { agent: esc(a.label) })}</b>
+  ${a.cpu?.vm === false ? `<span>${t('Ce processeur est trop ancien pour cette IA. Les autres IA peuvent marcher.')}</span>` : `<span>${t('Cette machine virtuelle cache une partie du vrai processeur. Ça se règle en trois clics dans la page de Proxmox, sans commande :')}</span>
+  <ol class="su-guide"><li>${t('{a} : arrête la machine.', { a: '<b>Shutdown</b>' })}</li><li>${t('{a} : choisis {b}.', { a: '<b>Hardware › Processors › Type</b>', b: '<b>host</b>' })}</li><li>${t('{a} : redémarre-la, puis reviens ici.', { a: '<b>Start</b>' })}</li></ol>
+  <span class="small">${t('Avec un autre outil, cherche le type de processeur « host » ou « host-passthrough ».')}</span>`}`;
 
 /* Terminal dans une fenêtre, commande déjà lancée */
 async function terminalDialog(kind, title, onClose) {

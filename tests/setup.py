@@ -262,6 +262,13 @@ def screens():
 def old_processor():
     """Une IA que le processeur ne sait pas exécuter : dit clairement, et pas « à connecter »."""
     program("agy", "kill -ILL $$", FAUX)
+    real, agent_login.CPUINFO = agent_login.CPUINFO, BASE / "cpuinfo"
+    for text, want in (("flags\t\t: fpu sse4_2 aes hypervisor\n", (True, True)), ("flags\t\t: fpu sse4_2 pclmulqdq hypervisor\n", (False, True)),
+                       ("flags\t\t: fpu sse2\n", (True, False)), ("Features\t: fp asimd\n", (False, False))):
+        (BASE / "cpuinfo").write_text("processor\t: 0\n" + text)
+        assert tuple(agent_login.processor("antigravity").values()) == want, text
+    assert agent_login.processor("claude")["lacks"] is False
+    agent_login.CPUINFO = real
     before = config.load().get("antigravity_bin", "")
     config.update(antigravity_bin=str(FAUX / "agy"))
     try:

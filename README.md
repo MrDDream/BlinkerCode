@@ -169,6 +169,9 @@ curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.s
 Choose "Quick": the installer says what it is going to do, asks for one agreement, then installs what is missing, starts
 BlinkerCode and prints an address and a password. **Open that address: the rest happens in the browser.**
 
+**In a virtual machine**, pick the processor type `host` when you create it (Proxmox: CPU › Type). Proxmox's default type hides
+instructions Antigravity needs; Claude Code and Codex do without them.
+
 1. Choose your password.
 2. Install your AI (Claude Code, Codex, Antigravity) and connect it to your account, without a terminal.
 3. To put projects online, install Coolify or Dokploy: the account and the connection are made for you.
