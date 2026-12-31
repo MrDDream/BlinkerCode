@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=BlinkerCode
+Comment=Follow your coding agents
+Comment[fr]=Suivre tes agents de code
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories={{categories}}
+Keywords=claude;codex;antigravity;agent;git;
+StartupWMClass={{exec}}
+StartupNotify=true

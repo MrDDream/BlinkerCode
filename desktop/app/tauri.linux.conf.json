@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "blinkercode-desktop",
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "category": "DeveloperTool",
+    "shortDescription": "Follow your coding agents from your desktop",
+    "longDescription": "Window connected to your own BlinkerCode server: Claude Code, Codex and Antigravity conversations, projects, Git and deployments.",
+    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "linux": {
+      "deb": { "depends": ["ca-certificates"], "section": "devel", "recommends": ["polkitd | policykit-1", "pkexec | policykit-1", "xdg-desktop-portal", "openssh-client", "gnome-keyring | kwalletmanager | keepassxc"], "desktopTemplate": "linux/blinkercode.desktop", "files": { "/usr/share/polkit-1/actions/io.github.mrddream.blinkercode.policy": "linux/io.github.mrddream.blinkercode.policy" } },
+      "rpm": { "depends": ["ca-certificates"], "recommends": ["polkit", "xdg-desktop-portal", "openssh-clients"], "desktopTemplate": "linux/blinkercode.desktop", "files": { "/usr/share/polkit-1/actions/io.github.mrddream.blinkercode.policy": "linux/io.github.mrddream.blinkercode.policy" } }
+    }
+  }
+}

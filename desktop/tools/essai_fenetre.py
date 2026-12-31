@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """La vraie fenêtre (version Linux) sur un écran virtuel, dans le conteneur : association au clavier, liste, instance unique.
 
-    python3 tools/essai_fenetre.py <dossier des captures> [detacher]      # après : tools/dk cargo build -p blinkercode-desktop --features custom-protocol"""
+    python3 tools/essai_fenetre.py <dossier des captures> [detacher|bureau|sans-icones]
+    # avant : tools/dk sh -c 'cargo build -p blinkercode-desktop --features custom-protocol --bins --example bureau'"""
 import subprocess
 import sys
 import time
@@ -16,7 +17,10 @@ GLOBE = (325, 133)  # onglet « Aperçu du site » du panneau, depuis le coin ha
 out = Path(sys.argv[1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 DETACH = sys.argv[2:] == ["detacher"]  # seconde partie, à part : une conversation dans sa propre fenêtre
-SCREEN = 78 if DETACH else 77
+LINUX = sys.argv[2:] == ["bureau"]  # ce qui passe par le bureau : notifications, icône, compteur
+BARE = sys.argv[2:] == ["sans-icones"]  # un bureau sans place pour les icônes (GNOME seul)
+SCREEN = 78 if DETACH else 79 if LINUX else 80 if BARE else 77
+APP, DESK = "/work/target/debug/BlinkerCode", "/work/target/debug/examples/bureau"
 OUT = (110, 72)  # bouton « Détacher », depuis le coin haut droit
 bad = 0
 
@@ -33,11 +37,73 @@ with isolated(fake=TALKS) as s:
     name = f"bc-fenetre-{s.gport}"
     subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--network", "host", "--memory", "2g", "-v", f"{DESKTOP}:/work:ro", "-v", f"{out}:/out", "-v", f"{s.tmp / 'passwd'}:/etc/passwd:ro", "-u", "1000:1000",
                     "-e", "HOME=/tmp/h", "-e", f"DISPLAY=:{SCREEN}", "-e", "LIBGL_ALWAYS_SOFTWARE=1", "-e", "WEBKIT_DISABLE_COMPOSITING_MODE=1", "blinkercode-desktop-build", "sh", "-c",
-                    f"mkdir -p /tmp/h; Xvfb :{SCREEN} -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; openbox & dbus-run-session /work/target/debug/BlinkerCode >/out/fenetre.log 2>&1; exec sleep 120"],
+                    f"mkdir -p /tmp/h; Xvfb :{SCREEN} -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & sleep 1; openbox & dbus-run-session sh -c '{DESK} /tmp/ordres >/out/bureau.log 2>&1 & sleep 0.5; exec {APP}' >/out/fenetre.log 2>&1; exec sleep 120"],
                    check=True, stdout=subprocess.DEVNULL)
 
     def x(cmd):
         return subprocess.run(["docker", "exec", name, "sh", "-c", cmd], capture_output=True, text=True).stdout.strip()
+
+    def told():
+        return (out / "bureau.log").read_text()
+
+    def order(line):
+        x(f"echo '{line}' >> /tmp/ordres")
+
+    def until(test, tries=60):
+        for _ in range(tries):
+            if test():
+                return True
+            time.sleep(0.25)
+        return False
+
+    def desktop():
+        big = "xdotool search --onlyvisible --name '^BlinkerCode$'"
+        said = lambda: "".join(f.read_text() for f in (s.tmp / "home/.claude/projects").rglob("*.jsonl"))
+        send = lambda text, key: s.web.call("POST", "/api/projects/atlas/chat/send", {"text": text, "files": [], "key": key})
+        close = lambda: x(f"xdotool windowactivate --sync $({big} | tail -1); xdotool key alt+F4")
+        expect("icône posée" in told(), "icône posée")
+        close()
+        expect(until(lambda: x(big) == ""), "fenêtre fermée, cachée")
+        order("icône")
+        expect(until(lambda: x(big) != ""), "clic sur l'icône : la fenêtre revient")
+        close()
+        until(lambda: x(big) == "")
+        send("lance la commande", "k1")
+        expect(until(lambda: "'o0'" in told() or '"o0"' in told()), "question : notification avec ses réponses")
+        expect(until(lambda: "compteur Some(I64(1))" in told()), "compteur du dock à 1")
+        order("clic o0")
+        expect(until(lambda: told().count("compteur Some(I64(0))") > 1), "réponse donnée depuis la notification : plus rien n'attend")
+        expect(x(big) == "", "sans ouvrir la fenêtre")
+        time.sleep(2)
+        send("réfléchis longtemps", "k2")
+        expect(until(lambda: '"inline-reply"' in told()), "fin du travail : notification avec un champ de réponse")
+        order("réponse Merci depuis la notification")
+        expect(until(lambda: "Reçu : Merci depuis la notification" in said()), "réponse écrite dans la notification, reçue par l'IA")
+        time.sleep(2)
+        send("encore longtemps", "k3")
+        until(lambda: told().count('"inline-reply"') > 1)
+        order("clic default")
+        expect(until(lambda: x(big) != ""), "clic sur la notification : la fenêtre s'ouvre")
+        time.sleep(1.5)
+        x("import -window root /out/b1.png")
+        order("menu")
+        expect(until(lambda: "Ctrl+Alt+B)" in told()), "menu de l'icône")
+        order("menu Quit")
+        order("menu Quitter")
+        expect(until(lambda: x("pgrep -x BlinkerCode") == ""), "Quitter arrête tout")
+
+    def bare():
+        """Fermer arrête, et rien ne reste caché sans moyen de revenir."""
+        big = "xdotool search --onlyvisible --name '^BlinkerCode$'"
+        run = lambda more="": subprocess.run(["docker", "exec", "-d", name, "sh", "-c", f"exec dbus-run-session {APP} {more} >/out/fenetre2.log 2>&1"], check=True)
+        x("pkill -x BlinkerCode; sleep 1")
+        run("--hidden")
+        time.sleep(4)
+        expect(x(big) == "" and x("pgrep -x BlinkerCode") != "", "démarrage discret : cachée d'abord")
+        expect(until(lambda: x(big) != "", 100), "puis montrée, faute d'icône")
+        time.sleep(1)
+        x(f"xdotool windowactivate --sync $({big} | tail -1); xdotool key alt+F4")
+        expect(until(lambda: x("pgrep -x BlinkerCode") == ""), "fermer arrête l'application")
 
     def detach():
         def geo(w):
@@ -97,6 +163,9 @@ with isolated(fake=TALKS) as s:
             time.sleep(0.5)
         else:
             sys.exit("la fenêtre ne s'ouvre pas : " + (out / "fenetre.log").read_text()[-1500:])
+        if BARE:
+            bare()
+            sys.exit(bool(bad))
         time.sleep(2)
         x("import -window root /out/f1.png")
         win = x("xdotool search --onlyvisible --name '^BlinkerCode$' | tail -1")
@@ -123,8 +192,8 @@ with isolated(fake=TALKS) as s:
         expect(said.count('"content":"Bonjour de la fenetre"') == 1 and "Reçu : Bonjour de la fenetre" in said, "message tapé dans la fenêtre, reçu une fois par l'IA")
         time.sleep(3)
         x("import -window root /out/f4b.png")
-        if DETACH:
-            detach()
+        if DETACH or LINUX:
+            detach() if DETACH else desktop()
             sys.exit(bool(bad))
         # Aperçu d'un site dans le panneau : l'autre protocole de la fenêtre, sous sa propre adresse
         s.rights("files", "preview")
@@ -169,12 +238,12 @@ fetch('/vu-' + store + '-' + up);</script>""")
         time.sleep(1)
         expect(hidden and code == "0" and x("xdotool search --onlyvisible --name '^BlinkerCode$'") != "", f"une seule instance, fenêtre ramenée devant (code {code}, réduite {hidden})")
         # Fermer : l'application reste, le raccourci clavier ouvre la petite fenêtre
-        log, small, pid = (out / "fenetre.log"), "xdotool search --onlyvisible --name 'nouvelle demande|new request'", x("pgrep -x BlinkerCode")
+        small, pid = "xdotool search --onlyvisible --name 'nouvelle demande|new request'", x("pgrep -x BlinkerCode")
         big = "xdotool search --onlyvisible --name '^BlinkerCode$'"
         x(at(23) + " click 1")
         time.sleep(1)
         expect(x(big) == "" and x("pgrep -x BlinkerCode") == pid != "", "fermer : fenêtre cachée, application toujours là")
-        expect("still running" in log.read_text() or "reste ouvert" in log.read_text(), "la première fois, elle le dit")
+        expect("still running" in told() or "reste ouvert" in told(), "la première fois, elle le dit")
         x("xdotool key ctrl+alt+b; sleep 5; import -window root /out/f6.png")
         expect(x(small) != "", "Ctrl Alt B : petite fenêtre")
         x("xdotool type --delay 15 'Depuis le raccourci'; sleep 0.3; xdotool key Return")
@@ -195,8 +264,8 @@ fetch('/vu-' + store + '-' + up);</script>""")
         # Une question arrive, fenêtre cachée : notification et point sur l'icône
         s.web.call("POST", "/api/projects/atlas/chat/send", {"text": "lance la commande", "files": [], "key": "k9"})
         for _ in range(60):
-            text = log.read_text()
-            if ("attend ta r" in text or "waiting for your answer" in text) and "demandes en attente : 1" in text:
+            text = told()
+            if ("attend ta r" in text or "waiting for your answer" in text) and "compteur Some(I64(1))" in text:
                 break
             time.sleep(0.25)
         else:
@@ -204,7 +273,7 @@ fetch('/vu-' + store + '-' + up);</script>""")
         expect(text != "", "question annoncée, icône marquée")
         # Relancée par Windows à l'ouverture de la session : rien à l'écran, tout de même joignable
         x(f"kill {pid}; sleep 1")
-        subprocess.run(["docker", "exec", "-d", name, "sh", "-c", "exec dbus-run-session /work/target/debug/BlinkerCode --hidden >/out/fenetre2.log 2>&1"], check=True)
+        subprocess.run(["docker", "exec", "-d", name, "sh", "-c", f"exec dbus-run-session sh -c '{DESK} /tmp/rien >/dev/null 2>&1 & exec {APP} --hidden' >/out/fenetre2.log 2>&1"], check=True)
         time.sleep(6)
         expect(x("pgrep -x BlinkerCode") != "" and x(big) == "", "démarrage discret : aucune fenêtre")
         x("xdotool key ctrl+alt+b; sleep 5; import -window root /out/f7.png")

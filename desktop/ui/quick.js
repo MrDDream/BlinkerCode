@@ -3,7 +3,7 @@ import { connectLive, onLink, onLive } from './live.js';
 import { t } from './i18n.js';
 import { esc } from './load.js';
 import { $, fail, ic, setHTML, toast } from './ui/core.js';
-import { app } from './ui/desk.js';
+import { app, LINUX } from './ui/desk.js';
 import { agentDef, agentShort, loadAgents } from './ui/agents.js';
 import { composerActs, composerHtml, drawComposer, pick, recall, wireComposer } from './ui/desk-home.js';
 import { lockedFirst } from './ui/desk-lock.js';
@@ -34,7 +34,7 @@ async function boot() {
   const mode = agentDef('claude')?.default_mode;
   if (mode) setDefaultModeCache(mode);
   box.innerHTML = `<header class="q-top"><b>${t('Nouvelle demande')}</b><span class="grow"></span><button type="button" class="btn sm ghost" data-act="q-main">${t('Ouvrir BlinkerCode')}</button><button type="button" class="btn icon sm" data-act="q-close" aria-label="${t('Fermer')}" title="${t('Fermer')} (${t('Échap')})">${ic('x', 18, 2)}</button></header>
-    <main id="main">${composerHtml(`<button type="button" class="btn icon cadd" data-act="q-shot" aria-label="${t('Joindre une capture de l’écran')}" title="${t('Joindre une capture de l’écran. Pour une partie seulement : Windows + Maj + S, puis Ctrl + V ici.')}">${CAMERA}</button>`)}<section id="q-live" class="q-live"></section></main>`;
+    <main id="main">${composerHtml(`<button type="button" class="btn icon cadd" data-act="q-shot" aria-label="${t('Joindre une capture de l’écran')}" title="${LINUX ? t('Joindre une capture de l’écran') : t('Joindre une capture de l’écran. Pour une partie seulement : Windows + Maj + S, puis Ctrl + V ici.')}">${CAMERA}</button>`)}<section id="q-live" class="q-live"></section></main>`;
   const { ta, addFiles } = wireComposer((key, slug, agent) => { sent = { key, slug, agent }; win('quick-hide'); drawComposer(); ta.value = ''; ta.dispatchEvent(new Event('input')); });
   bind(box, {
     ...composerActs(ta, true),

@@ -9,8 +9,10 @@ import urllib.request
 
 REPO = "https://github.com/MrDDream/BlinkerCode"
 API = "https://api.github.com/repos/MrDDream/BlinkerCode/releases?per_page=30"
-FILES = {"android": r"BlinkerCode-Android-v(\d+\.\d+\.\d+)\.apk", "windows": r"BlinkerCode-Windows-v(\d+\.\d+\.\d+)\.exe"}
-NAMES = {"android": "Android", "windows": "Windows"}
+FILES = {"android": r"BlinkerCode-Android-v(\d+\.\d+\.\d+)\.apk", "windows": r"BlinkerCode-Windows-v(\d+\.\d+\.\d+)\.exe",
+         "deb": r"BlinkerCode-Linux-v(\d+\.\d+\.\d+)\.deb", "rpm": r"BlinkerCode-Linux-v(\d+\.\d+\.\d+)\.rpm"}
+NAMES = {"android": "Android", "windows": "Windows", "deb": "Linux", "rpm": "Linux"}
+NEW = {"deb", "rpm"}  # depuis la 0.5.2 : tant qu'aucune release ne les a, leurs boutons mènent à la page des releases
 
 
 def releases():
@@ -28,6 +30,8 @@ def pick(found):
     for system, name in FILES.items():
         all_ = [(tuple(map(int, m[1].split("."))), m[1], a["browser_download_url"], a["size"])
                 for r in ready for a in r["assets"] if (m := re.fullmatch(name, a["name"]))]
+        if not all_ and system in NEW:
+            continue
         if not all_:
             raise ValueError(f"aucune release avec {name}")
         _, version, url, size = max(all_)
@@ -46,7 +50,7 @@ def fill(html, files):
         mb = f"{size / 1e6:.1f}"
         html = html.replace(f"<!--file:{system}:en-->", f"Version {version}, {mb} MB. ")
         html = html.replace(f"<!--file:{system}:fr-->", f"Version {version}, {mb.replace('.', ',')} Mo. ")
-    return html
+    return re.sub(r"<!--file:\w+:(?:en|fr)-->", "", html)  # fichier pas encore publié
 
 
 def page(system, url):

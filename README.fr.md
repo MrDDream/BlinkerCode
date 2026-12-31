@@ -15,8 +15,8 @@
 
 </div>
 
-**Claude Code**, **Codex** et **Antigravity** travaillent sur ton serveur Linux. Tu les suis depuis un navigateur, un PC Windows ou un
-téléphone Android, avec tes projets, Git, les terminaux et tes déploiements **Coolify** ou **Dokploy** au même endroit.
+**Claude Code**, **Codex**, **Antigravity** ou un **modèle local** comme Qwen travaillent sur ton serveur Linux. Tu les suis depuis un
+navigateur, un PC Windows ou Linux, ou un téléphone Android, avec tes projets, Git, les terminaux et tes déploiements **Coolify** ou **Dokploy** au même endroit.
 
 <p align="center">
   <picture>
@@ -51,8 +51,8 @@ BlinkerCode se met à jour en **un clic**, depuis le badge qui annonce chaque no
 - **Tape `/`** pour choisir une commande de l'agent ou un de tes skills, sur tous les appareils.
 - **Des skills pour les agents de ton choix**, écrits par toi ou importés d'un dépôt Git ou des lignes d'installation d'un plugin.
 - **Modèles locaux** (Qwen, Devstral, gpt-oss…) depuis Ollama, LM Studio ou vLLM, lancés par Codex sans compte OpenAI.
-- **Application Windows**, avec des conversations dans leur propre fenêtre et des mises à jour en un clic.
-- **Serveurs sans page web**, réglés depuis l'application Windows.
+- **Application Windows et Linux**, avec des conversations dans leur propre fenêtre et des mises à jour en un clic.
+- **Serveurs sans page web**, réglés depuis l'application pour PC.
 - **Rien de perdu quand un agent s'arrête** : sa conversation reste, avec un bouton pour la reprendre.
 
 ## Ce qu'il fait
@@ -76,7 +76,7 @@ BlinkerCode se met à jour en **un clic**, depuis le badge qui annonce chaque no
 - **Compare** plusieurs agents sur la même demande, **passe le relais**, **reviens** à tes fichiers d'avant n'importe quel message.
 - **Fichiers et Git** dans le navigateur : modifier, relire, valider, plusieurs branches à la fois.
 - **Déploiements** : état, journaux et redéploiement, et l'aperçu du site d'un projet.
-- **Notifications** auxquelles tu réponds, sur Android, Windows, ntfy, Gotify ou Discord.
+- **Notifications** auxquelles tu réponds, sur Android, Windows, Linux, ntfy, Gotify ou Discord.
 - **Léger** : Python et tmux, sans base de données ni script extérieur. En français ou en anglais.
 
 [Toutes les fonctions](docs/fr/features.md) · [Les agents en détail](docs/fr/agents.md)
@@ -97,7 +97,9 @@ notification. L'application parle directement à ton serveur, sans service tiers
 
 **[Télécharger l'APK](https://mrddream.github.io/BlinkerCode/download/android/)** (Android 8 ou plus récent) · [La configurer](docs/fr/android.md)
 
-## Application Windows
+<a name="application-windows"></a>
+
+## Application Windows et Linux
 
 <p align="center">
   <picture>
@@ -111,6 +113,8 @@ quel programme.
 
 **[Télécharger l'installeur](https://mrddream.github.io/BlinkerCode/download/windows/)** (Windows 11) · [La configurer](docs/fr/windows.md)
 
+**[Télécharger le .deb](https://mrddream.github.io/BlinkerCode/download/deb/)** (Ubuntu 22.04+, Debian 12+) · **[.rpm](https://mrddream.github.io/BlinkerCode/download/rpm/)** (Fedora) · [La configurer](docs/fr/linux.md)
+
 L'installeur n'est pas signé pour Windows, qui te demande de confirmer : **Informations complémentaires › Exécuter quand même**.
 
 ## Documentation
@@ -122,6 +126,7 @@ L'installeur n'est pas signé pour Windows, qui te demande de confirmer : **Info
 | [Agents IA](docs/fr/agents.md) | Claude Code, Codex, Antigravity, modèles locaux, comparer et déléguer |
 | [Application Android](docs/fr/android.md) | Association, accès de l'extérieur, notifications |
 | [Application Windows](docs/fr/windows.md) | Association, droits, tunnel SSH, mises à jour |
+| [Application Linux](docs/fr/linux.md) | Paquets, icône, raccourci, verrou, mises à jour |
 | [Configuration et sécurité](docs/fr/configuration.md) | Accès réseau, connexion, alertes, sauvegardes, variables d'environnement |
 | [Développement](docs/fr/development.md) | Tests, organisation du dépôt, publication |
 

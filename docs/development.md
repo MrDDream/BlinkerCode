@@ -33,7 +33,7 @@ gateway.py     gateway for the Android app
 blinkercode/   API routes, authentication, projects, Git, agents (tmux), terminals, tasks, access, OIDC, TOTP,
                notifications, Git forges, Coolify / Dokploy, server stats, update check
 android/       Android app (Kotlin, Jetpack Compose)
-desktop/       Windows app (Rust, Tauri), its interface is built from static/: see desktop/README.md
+desktop/       Windows and Linux app (Rust, Tauri), its interface is built from static/: see desktop/README.md
 static/        interface (vanilla JS, no build step), vendor/, icons, locales
 deploy/        docker-compose.yml, .env.example, container script, systemd services
 docs/          the guides, in English and in French (fr/)
@@ -55,9 +55,9 @@ python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.
 ```
 
 Releases: set the same number in [`VERSION`](../VERSION), `android/app/build.gradle.kts` and `desktop/Cargo.toml`, tag `vX.Y.Z` and push the tag; the
-[Docker workflow](../.github/workflows/docker.yml) publishes the image. The APK and the Windows installer are attached
+[Docker workflow](../.github/workflows/docker.yml) publishes the image. The APK, the Windows installer and the Linux packages are attached
 to the release by hand, after `./gradlew :app:assembleRelease` with your own key in `android/keystore.properties`, and
-`desktop/tools/installeur.sh`. Next to the installer, attach its `.sig` file, made by `desktop/tools/signer.py`: without it, the
-Windows app offers no update.
+`desktop/tools/installeur.sh` and `desktop/tools/paquets.sh`. Next to the installer and each package, attach its `.sig` file, made by
+`desktop/tools/signer.py`: without it, the app offers no update.
 
 </details>

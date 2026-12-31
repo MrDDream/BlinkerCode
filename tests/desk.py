@@ -340,7 +340,23 @@ def main():
                 ph.pair(dlink, expect=403)                                                        # lien de PC présenté à la passerelle
                 q = urllib.parse.parse_qs(urllib.parse.urlsplit(dlink).query)
                 s = base64.b32decode(q["s"][0])
-                ph.post("/m/pair", {"pub": ph.pub, "name": "x", "model": "y", "mac": ph.mac(s, "blinkercode-desk-pair", ph.pub, "x", "y").hexdigest()}, 403)
+                assert "gate" not in q, q                                                         # passerelle sans HTTPS : pas dans le lien
+                # Un PC loin du réseau présente son lien à la passerelle : accepté, validé comme les autres, sans administration par là
+                far = Phone(t, base)
+                far.post("/m/pair", {"pub": far.pub, "name": "Loin", "model": "y", "mac": far.mac(s, "blinkercode-desk-pair", far.pub, "Loin", "y").hexdigest()})
+                far.root = far.mac(s, "helmshell-key", far.pub).digest()
+                assert far.login().get("status") == "pending"
+                ph.post("/m/pair", {"pub": ph.pub, "name": "x", "model": "y", "mac": ph.mac(s, "blinkercode-desk-pair", ph.pub, "x", "y").hexdigest()}, 403)  # une seule fois
+                c.call("POST", f"/api/devices/{far.id}/approve", {})
+                got = far.login()
+                assert got["admin"]["desk"] == [f"https://127.0.0.1:{w.dport}"], got
+                for p in ("/api/settings", "/api/devices", "/api/terminals"):
+                    far.call("GET", p, expect=404)
+                c.call("DELETE", f"/api/devices/{far.id}")
+                c.call("PUT", "/api/devices", {"enabled": True, "url": "https://code.example.com"})
+                got = c.call("POST", "/api/desk/pair", {**me, "rights": ALL})["link"]
+                assert got.startswith("blinkercode://desk?gate=https%3A%2F%2Fcode.example.com&url="), got
+                c.call("PUT", "/api/devices", {"enabled": True, "url": base})
                 link = c.call("POST", "/api/devices/pair", {})["link"]
                 fake = Pc(t, "Faux PC")
                 fake.pair(link.replace("url=", "url=" + urllib.parse.quote(f"https://127.0.0.1:{w.dport}") + "&u=") + "&fp=" + pc.fp, expect=403)  # et l'inverse

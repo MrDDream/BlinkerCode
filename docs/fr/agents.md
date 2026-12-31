@@ -16,7 +16,7 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
 | Contexte utilisé par chaque session | ✅ | ✅ | ✅ |
 | Conversations passées : lire, reprendre | ✅ | ✅ | ✅ |
 | Modes de permission | 5 modes, de « demander » à « automatique » | Lecture seule, Automatique, Accès complet | Plan d'abord, Accepter les modifications, Automatique, Accès complet |
-| Contrôle à distance par l'application BlinkerCode (Android, Windows) | ✅ | ✅ | ✅ |
+| Contrôle à distance par l'application BlinkerCode (Android, Windows, Linux) | ✅ | ✅ | ✅ |
 | Remote Control de l'éditeur (lien et QR code) | ✅ claude.ai, app Claude | — | ✅ antigravity.google.com |
 
 - **Onglet Agents d'un projet** : un terminal sur la session tmux du projet, créée au besoin avec l'agent

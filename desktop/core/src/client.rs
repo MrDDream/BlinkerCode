@@ -95,6 +95,10 @@ impl Client {
         Ok(c)
     }
 
+    pub fn seals(&self) -> bool {
+        self.identity.seals()
+    }
+
     pub fn key_kind(&self) -> &'static str {
         self.identity.kind()
     }
@@ -105,8 +109,8 @@ impl Client {
     /// Déjà relié : l'ancienne association n'est défaite qu'une fois le nouveau serveur joint. `ssh` : par un tunnel, avec les réponses de la personne.
     pub async fn pair(&self, link: &PairLink, name: &str, model: &str, ssh: Option<(Ssh, Answers, bool)>) -> Result<String> {
         let mut through = None;
-        let (way, http, server, print) = match &link.desk {
-            None => (Way::Gate, self.http.clone(), link.server.clone(), String::new()),
+        let (http, server, print) = match &link.desk {
+            None => (self.http.clone(), link.server.clone(), String::new()),
             Some(d) if ssh.is_some() => {
                 let (mut cfg, a, keep) = ssh.expect("tunnel");
                 cfg.remote = d.urls[0].port_or_known_default().unwrap_or(443);
@@ -115,7 +119,7 @@ impl Client {
                 self.crossed(&http, &base, &open).await?;
                 if keep { cfg.kept = self.sealed(&a)?; }
                 through = Some((cfg, open, a.secret));
-                (Way::Desk, http, base, print)
+                (http, base, print)
             }
             Some(d) => {
                 let print = hex(&d.print);
@@ -125,7 +129,14 @@ impl Client {
                     found = self.plain(&http, u, "m/challenge", &json!({})).await.map(|_| u.clone());
                     if found.is_ok() { break; }
                 }
-                (Way::Desk, http, found?, print)
+                match (&found, &d.gate) {
+                    // Hors du réseau et du VPN : par la passerelle
+                    (Err(Error::Net(_)), Some(g)) => {
+                        self.plain(&self.http, g, "m/challenge", &json!({})).await?;
+                        (self.http.clone(), g.clone(), print)
+                    }
+                    _ => (http, found?, print),
+                }
             }
         };
         if !self.store.get().device.is_empty() {
@@ -140,8 +151,10 @@ impl Client {
             None => None,
         };
         let public = self.identity.create()?;
+        // La preuve dit de quel lien il s'agit, quel que soit le chemin
+        let kind = if link.desk.is_some() { Way::Desk } else { Way::Gate };
         let body = json!({ "pub": public, "name": name, "model": model,
-            "mac": hex(&hmac(&link.secret, &[&format!("{}-pair", way.label()), &public, name, model])) });
+            "mac": hex(&hmac(&link.secret, &[&format!("{}-pair", kind.label()), &public, name, model])) });
         let reply = match self.plain(&http, &server, "m/pair", &body).await {
             Ok(r) => r,
             Err(e) => { self.identity.forget(); self.tunnel.close().await; return Err(e); }
@@ -155,7 +168,7 @@ impl Client {
         self.store.change(|s| {
             match &link.desk {
                 None => s.server = link.server.to_string(),
-                Some(d) => { s.desk = d.urls.iter().map(Url::to_string).collect(); s.print = print; s.ssh = ssh; }
+                Some(d) => { s.desk = d.urls.iter().map(Url::to_string).collect(); s.print = print; s.ssh = ssh; s.server = d.gate.as_ref().map(Url::to_string).unwrap_or_default(); }
             }
             s.device = id.into(); s.code = code.clone(); s.name = name.into();
         }).map_err(disk)?;
@@ -463,7 +476,7 @@ fn local(port: u16) -> Url {
 /// Temps laissé à une requête entière. Aucune limite pour ce qui reste ouvert ou peut être gros : la lecture s'en charge.
 fn patience(method: &Method, path: &str, query: Option<&str>) -> Option<Duration> {
     let api = path.strip_prefix("/m").unwrap_or(path);
-    if api == "/api/events" || (api.starts_with("/api/term/") && api.ends_with("/stream")) || (method == Method::GET && (api.starts_with("/api/attachments/") || api == "/api/app/windows/exe")) { return None; }
+    if api == "/api/events" || (api.starts_with("/api/term/") && api.ends_with("/stream")) || (method == Method::GET && (api.starts_with("/api/attachments/") || ["/api/app/windows/exe", "/api/app/linux/deb/file", "/api/app/linux/rpm/file"].contains(&api))) { return None; }
     if api == "/api/alerts" {
         let wait = query.and_then(|q| q.split('&').find_map(|p| p.strip_prefix("wait="))).and_then(|w| w.parse().ok()).unwrap_or(0);
         return Some(Duration::from_secs(wait + 25));

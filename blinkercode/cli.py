@@ -231,7 +231,7 @@ def usage(code=0):
     print(_("""Utilisation : blinkercode <commande>
 
   status               état du serveur
-  pair                 relier un PC (application BlinkerCode pour Windows)
+  pair                 relier un PC (application BlinkerCode pour Windows ou Linux)
   devices              appareils reliés
   devices remove ID    retirer un appareil
   password             changer le mot de passe de BlinkerCode

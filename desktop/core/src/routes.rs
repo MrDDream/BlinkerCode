@@ -13,7 +13,7 @@ pub const API: &[(&str, &str)] = &[
     ("DELETE", r"/api/me/avatar"),
     ("POST", r"/api/projects"),
     ("GET", r"/api/claude/history"),
-    ("GET", r"/api/app/(?:apk|windows|windows/exe)"),
+    ("GET", r"/api/app/(?:apk|windows|windows/exe|linux/(?:deb|rpm)(?:/file)?)"),
     ("GET", r"{P}/git(?:/diff)?"),
     ("POST", r"{P}/git/(?:commit|suggest)"),
     ("GET", r"/api/deploy/(?:apps|deployments)"),

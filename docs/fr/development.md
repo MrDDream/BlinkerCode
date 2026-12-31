@@ -33,7 +33,7 @@ gateway.py     passerelle de l'app Android
 blinkercode/   routes de l'API, authentification, projets, Git, agents (tmux), terminaux, tâches, accès, OIDC, TOTP,
                notifications, forges Git, Coolify / Dokploy, statistiques, mises à jour
 android/       app Android (Kotlin, Jetpack Compose)
-desktop/       application Windows (Rust, Tauri), dont l'interface est assemblée depuis static/ : voir desktop/README.md
+desktop/       application Windows et Linux (Rust, Tauri), dont l'interface est assemblée depuis static/ : voir desktop/README.md
 static/        interface (JS sans framework ni compilation), vendor/, icônes, traductions
 deploy/        docker-compose.yml, .env.example, script du conteneur, services systemd
 docs/          les guides, en anglais et en français (fr/)
@@ -55,9 +55,9 @@ python3 tools/build_site.py --serve 8799   # site et démo sur http://127.0.0.1:
 ```
 
 Publier une version : mets le même numéro dans [`VERSION`](../../VERSION), `android/app/build.gradle.kts` et `desktop/Cargo.toml`, crée le tag `vX.Y.Z` et pousse-le ; le
-[workflow Docker](../../.github/workflows/docker.yml) publie l'image. L'APK et l'installeur Windows sont
+[workflow Docker](../../.github/workflows/docker.yml) publie l'image. L'APK, l'installeur Windows et les paquets Linux sont
 joints à la main à la version publiée, après `./gradlew :app:assembleRelease` avec ta propre clé dans
-`android/keystore.properties`, et `desktop/tools/installeur.sh`. À côté de l'installeur, joins son fichier `.sig`, créé par
-`desktop/tools/signer.py` : sans lui, l'application Windows ne propose aucune mise à jour.
+`android/keystore.properties`, `desktop/tools/installeur.sh` et `desktop/tools/paquets.sh`. À côté de l'installeur et de chaque paquet, joins son
+fichier `.sig`, créé par `desktop/tools/signer.py` : sans lui, l'application ne propose aucune mise à jour.
 
 </details>

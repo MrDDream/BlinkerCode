@@ -59,6 +59,9 @@ jobs:
         run: python3 tests/versions.py
       - name: Installation made under the former name
         run: python3 tests/legacy.py
+      - name: Question taller than the terminal
+        run: python3 tests/tall_question.py
+
       - name: Handover between AIs, automatic backup and daily summary
         run: python3 tests/routine.py
 

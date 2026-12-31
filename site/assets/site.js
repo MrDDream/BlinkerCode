@@ -9,7 +9,7 @@
   const saved = (k) => { try { return localStorage.getItem(`blinkercode-site.${k}`); } catch (_) { return null; } };
   const TEXT = {
     en: ['BlinkerCode · Your coding agents, on your own server', document.querySelector('meta[name="description"]').content],
-    fr: ['BlinkerCode · Tes agents de code, sur ton propre serveur', 'BlinkerCode est une console web auto-hébergée pour Claude Code, Codex et Antigravity : conversations, fichiers, Git, terminaux et déploiements sur ton propre serveur Linux, depuis un navigateur, un PC Windows ou un téléphone Android.'],
+    fr: ['BlinkerCode · Tes agents de code, sur ton propre serveur', 'BlinkerCode est une console web auto-hébergée pour Claude Code, Codex, Antigravity et les modèles locaux : conversations, fichiers, Git, terminaux et déploiements sur ton propre serveur Linux, depuis un navigateur, un PC Windows ou Linux, ou un téléphone Android.'],
   };
 
   function demoLinks() {

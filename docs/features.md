@@ -9,7 +9,7 @@
 - **Background tasks**: hand off a job, read the result later, get notified at the end.
 - **Skills**: write one once, attach it to your projects; every agent finds it there, or only the ones you pick. Import them
   from a Git repository, or by pasting the author's `claude plugin install`, `codex plugin add` or `npx skills add` lines.
-- **Type `/`** in a message to pick a skill or a command the agent understands, in the browser, on Windows and on Android.
+- **Type `/`** in a message to pick a skill or a command the agent understands, in the browser, on Windows, Linux and Android.
 - **Local AIs**: Qwen, Devstral, gpt-oss… from Ollama, LM Studio or vLLM, run by Codex without an OpenAI account.
 - **Scheduled tasks**: a prompt or a command, once or on a schedule, on a project or for the whole server.
 - **Live state** (working, waiting for your approval), **usage** of each plan in the sidebar, **context**
@@ -37,7 +37,7 @@
 
 ## On your PC
 
-- [Windows app](windows.md) with the same pages as the browser, an icon next to the clock, notifications you can answer, and a
+- [Windows](windows.md) and [Linux](linux.md) app with the same pages as the browser, an icon next to the clock, notifications you can answer, and a
   small window that opens anywhere with `Ctrl+Alt+B`. A conversation can move to its own window, on another screen.
 - A server can do **without a web interface**: everything is then set up from this app.
 

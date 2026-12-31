@@ -114,7 +114,7 @@ def _question(r):
             form = chat._form(r["agent"], sid, f, screen, "waiting")
             if form:  # plusieurs choix ou réponse libre : dans l'application
                 return form["questions"][0]["question"], None
-        raw = chat.parse_menu(screen)
+        raw = chat.whole(r["tmux"], chat.parse_menu(screen))
         if prompts.is_plan(r["agent"], raw):  # à lire avant d'approuver : dans l'application
             sid = chat._live_file(r["slug"], r["branch"], r["agent"], {"alive": True, "name": r["tmux"], "created": r["started"]})[0]
             title = next((x for x in prompts.plan(sid, screen, raw)["text"].splitlines() if x.strip()), "")

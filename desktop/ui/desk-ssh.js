@@ -2,14 +2,14 @@
 import { t } from '../i18n.js';
 import { esc } from '../load.js';
 import { $, fail, ic, toast } from './core.js';
-import { app, why } from './desk.js';
+import { app, LINUX, why } from './desk.js';
 import { formDialog } from './dialogs.js';
 
 const quiet = () => Object.assign(new Error(''), { quiet: true });
 export const sshName = (c) => `${c.user}@${c.host}${c.port === 22 ? '' : `:${c.port}`}`;
 
 export const sshFields = (c) => `<label class="field"><span>${t('Adresse SSH du serveur')}</span><input name="ssh" class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${t('utilisateur@adresse')}" value="${c ? esc(sshName(c)) : ''}"></label>
-  <details class="ssh-more"${c?.key ? ' open' : ''}><summary>${ic('chevron', 16, 2.2)}${t('Clé privée à utiliser')}</summary><label class="field"><span class="hint">${t('Vide : celles de ton dossier .ssh, puis le mot de passe.')}</span><input name="sshkey" class="mono" autocomplete="off" spellcheck="false" placeholder="C:\\Users\\…\\.ssh\\id_ed25519" value="${esc(c?.key || '')}"></label></details>`;
+  <details class="ssh-more"${c?.key ? ' open' : ''}><summary>${ic('chevron', 16, 2.2)}${t('Clé privée à utiliser')}</summary><label class="field"><span class="hint">${t('Vide : celles de ton dossier .ssh, puis le mot de passe.')}</span><input name="sshkey" class="mono" autocomplete="off" spellcheck="false" placeholder="${LINUX ? '/home/…/.ssh/id_ed25519' : 'C:\\Users\\…\\.ssh\\id_ed25519'}" value="${esc(c?.key || '')}"></label></details>`;
 
 /** « utilisateur@adresse » ou « utilisateur@adresse:port ». */
 export function sshRead(f) {
@@ -32,11 +32,13 @@ const known = (text) => {
     <p class="ssh-print mono">${esc(kind)}<br>${esc(print)}</p>
     <p class="hint">${t('Pour vérifier, compare avec ce que donne cette commande sur le serveur, ou avec la console de ton hébergeur :')}<br><span class="mono">ssh-keygen -lf /etc/ssh/ssh_host_${esc(kind.toLowerCase().replace(/[^a-z0-9]/g, ''))}_key.pub</span></p>`, () => ({ accept: print }), t('C’est la même'));
 };
-const secret = (kind, prompt, wrong) => dialog(`<h2>${kind === 'code' ? t('Code demandé par le serveur') : kind === 'passphrase' ? t('Phrase secrète de ta clé SSH') : t('Mot de passe SSH')}</h2>
+// Sans trousseau de clés, rien n'est retenu : le mot de passe serait en clair sur le disque
+const keeps = async () => !LINUX || app('GET', 'seals').then((r) => r.seals, () => false);
+const secret = async (kind, prompt, wrong) => { const keep = kind !== 'code' && await keeps(); return dialog(`<h2>${kind === 'code' ? t('Code demandé par le serveur') : kind === 'passphrase' ? t('Phrase secrète de ta clé SSH') : t('Mot de passe SSH')}</h2>
     ${wrong ? `<p class="notice err">${t('Le serveur a refusé cette réponse.')}</p>` : ''}
     <label class="field"><span>${kind === 'password' ? t('Celui de ton compte sur le serveur, pas celui de BlinkerCode.') : esc(prompt)}</span><input name="v" type="${kind === 'code' ? 'text' : 'password'}" required autocomplete="off" autofocus></label>
-    ${kind === 'code' ? '' : `<label class="check"><span>${t('Retenir sur ce PC, chiffré par Windows. Sinon, il est redemandé à chaque ouverture de BlinkerCode.')}</span><input type="checkbox" name="keep"></label>`}`,
-  (f) => (kind === 'code' ? { code: f.v.value } : { [kind]: f.v.value, keep: f.keep.checked }), t('Continuer'));
+    ${!keep ? '' : `<label class="check"><span>${LINUX ? t('Retenir sur ce PC, chiffré avec ton trousseau de clés. Sinon, il est redemandé à chaque ouverture de BlinkerCode.') : t('Retenir sur ce PC, chiffré par Windows. Sinon, il est redemandé à chaque ouverture de BlinkerCode.')}</span><input type="checkbox" name="keep"></label>`}`,
+  (f) => (kind === 'code' ? { code: f.v.value } : { [kind]: f.v.value, keep: !!f.keep?.checked }), t('Continuer')); };
 
 /** Appelle `send(réponses)` autant de fois que ssh a une question à poser. */
 let busy = 0; // une question à la fois : celle posée d'elle-même attend

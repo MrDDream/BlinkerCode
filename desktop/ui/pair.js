@@ -57,7 +57,7 @@ function ask(s, message) {
       l = r;
       via.hidden = !l.admin;
       if (l.alone) via.open = true;
-      to.innerHTML = `<span>${t('Serveur')}</span>${l.alone ? `<p class="small">${t('Ce serveur n’est joignable que par SSH. Indique plus bas l’adresse que tu utilises pour t’y connecter.')}</p>` : `<b class="mono">${esc(l.server)}</b>`}${l.admin && !l.alone ? `<p class="small ok">${t('Administration directe, chiffrée. Ce PC doit être sur le même réseau que le serveur, ou sur ton VPN.')}</p>` : ''}${l.cleartext ? `<p class="small">${t('Réseau local ou VPN, sans chiffrement : ce que tu envoies peut être lu par quelqu’un de ce réseau. Un VPN chiffre déjà.')}</p>` : ''}`;
+      to.innerHTML = `<span>${t('Serveur')}</span>${l.alone && !l.gate ? `<p class="small">${t('Ce serveur n’est joignable que par SSH. Indique plus bas l’adresse que tu utilises pour t’y connecter.')}</p>` : `<b class="mono">${esc(l.server)}</b>`}${l.gate ? `<p class="small ok">${l.alone ? t('Pour l’administrer, passe par SSH plus bas. Sans cela, ce PC aura les droits d’un téléphone.') : t('Administration directe et chiffrée sur le réseau du serveur ou ton VPN. Ailleurs, ce PC aura les droits d’un téléphone.')}</p>` : l.admin && !l.alone ? `<p class="small ok">${t('Administration directe, chiffrée. Ce PC doit être sur le même réseau que le serveur, ou sur ton VPN.')}</p>` : ''}${l.cleartext ? `<p class="small">${t('Réseau local ou VPN, sans chiffrement : ce que tu envoies peut être lu par quelqu’un de ce réseau. Un VPN chiffre déjà.')}</p>` : ''}`;
       to.hidden = false;
     } catch (e) { if (me === n) err.textContent = e.message; }
   };

@@ -7,7 +7,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::{MAIN, quick, quit, show};
+use crate::{MAIN, quick, quit, show, system};
 
 const ID: &str = "tray";
 const ICON: Image<'static> = tauri::include_image!("icons/32x32.png");
@@ -40,7 +40,7 @@ fn dot() -> Image<'static> {
 fn menu(app: &AppHandle, s: &Settings) -> tauri::Result<tauri::menu::Menu<Wry>> {
     let fr = s.lang != "en";
     let item = |id: &str, f: &str, e: &str| MenuItemBuilder::with_id(id, if fr { f } else { e }).build(app);
-    let new = if s.shortcut.is_empty() { String::new() } else { format!("\t{}", s.shortcut) };
+    let new = if s.shortcut.is_empty() { String::new() } else if cfg!(windows) { format!("\t{}", s.shortcut) } else { format!(" ({})", s.shortcut) };
     let mut m = MenuBuilder::new(app).item(&item("open", "Ouvrir BlinkerCode", "Open BlinkerCode")?)
         .item(&item("quick", &format!("Nouvelle demande{new}"), &format!("New request{new}"))?);
     if s.lock { m = m.item(&item("lock", "Verrouiller", "Lock")?); }
@@ -68,8 +68,9 @@ pub fn set(app: &AppHandle, s: &Settings) -> tauri::Result<()> {
     Ok(())
 }
 
+/// L'icône est-elle vraiment à l'écran ? Sans elle, une fenêtre cachée serait introuvable.
 pub fn there(app: &AppHandle) -> bool {
-    app.tray_by_id(ID).is_some()
+    app.tray_by_id(ID).is_some() && system::icons()
 }
 
 /// Nombre de demandes qui attendent une réponse.
@@ -87,5 +88,5 @@ pub fn count(app: &AppHandle, n: usize) {
     #[cfg(windows)]
     if let Some(w) = app.get_webview_window(MAIN) { let _ = w.set_overlay_icon((n > 0).then(dot)); }
     #[cfg(not(windows))]
-    { let _ = (dot, MAIN); eprintln!("demandes en attente : {n}"); }
+    { let _ = (dot, MAIN); system::count(n); }
 }

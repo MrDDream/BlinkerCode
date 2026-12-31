@@ -64,12 +64,16 @@ pub trait Host: Send + Sync {
     fn shot(&self) -> Result<Vec<u8>, String>;
     /// Nom du PC et système, montrés dans BlinkerCode.
     fn machine(&self) -> (String, String);
+    /// L'interface nomme alors les réglages de Linux, et cache ce qui n'y existe pas encore.
+    fn linux(&self) -> bool { self.machine().1.starts_with("Linux") }
     fn copy(&self, text: &str) -> Result<(), String>;
     /// Boutons dessinés par l'interface, pour la fenêtre `from` : « minimize », « maximize », « close », « drag » ; « state » ne change rien. Vrai si agrandie.
     /// Petite fenêtre : « quick-hide », « quick-show », « quick-drag » ; « main » montre la grande.
     fn window(&self, from: &str, act: &str) -> Result<bool, String>;
-    /// Lance cet installeur, déjà contrôlé, puis ferme l'application : il la rouvrira.
-    fn install(&self, exe: &Path) -> Result<(), String>;
+    /// Ce qui installe l'application sur ce PC. Rien : elle n'a pas été installée par un paquet, et ne se met pas à jour.
+    fn kind(&self) -> Option<crate::update::Kind>;
+    /// Installe ce fichier, déjà contrôlé, puis ferme l'application, qui se rouvre. Peut attendre un mot de passe ; « refused » : la personne a dit non.
+    fn install(&self, file: &Path, o: &crate::update::Offer) -> Result<(), String>;
     /// Clé publique des mises à jour.
     fn update_key(&self) -> String { crate::update::KEY.into() }
     /// Dossier Téléchargements.
@@ -220,6 +224,7 @@ impl Bridge {
     fn asset(&self, path: &str) -> Reply {
         let name = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
         let Some((data, kind)) = self.host.asset(name) else { return reply(404, "text/plain", Vec::new()) };
+        let data = if name.ends_with(".html") && self.host.linux() { String::from_utf8_lossy(&data).replacen("<html ", "<html data-os=\"linux\" ", 1).into_bytes() } else { data };
         let mut r = reply(200, kind, data);
         r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, self.csp.parse().expect("CSP"));
         r
@@ -249,6 +254,8 @@ impl Bridge {
         };
         Ok(match (method.as_str(), path) {
             ("GET", "/app/state") => ok(&self.state()),
+            // À part de l'état : peut demander à la personne d'ouvrir son trousseau
+            ("GET", "/app/seals") => ok(&json!({ "seals": self.client.seals() })),
             ("GET", "/app/live") => {
                 let after = query.split('&').find_map(|p| p.strip_prefix("after=")).and_then(|n| n.parse().ok()).unwrap_or(0);
                 let now = self.live.next(after, Duration::from_secs(25)).await;
@@ -263,7 +270,7 @@ impl Bridge {
             }
             ("POST", "/app/link") => {
                 let l = link()?;
-                ok(&json!({ "server": l.server.as_str(), "cleartext": l.cleartext(), "admin": l.desk.is_some(),
+                ok(&json!({ "server": l.shown().as_str(), "gate": l.desk.as_ref().is_some_and(|d| d.gate.is_some()), "cleartext": l.cleartext(), "admin": l.desk.is_some(),
                     // Joignable seulement de lui-même : il faut un tunnel
                     "alone": l.desk.as_ref().is_some_and(|d| d.urls.iter().all(|u| u.host_str().is_some_and(|h| h == "localhost" || h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback())))) }))
             }
@@ -403,17 +410,23 @@ impl Bridge {
 
     /// Nouvelle version proposée par le serveur ; `install` : la télécharge, la contrôle et la lance.
     async fn update(&self, install: bool) -> Result<Reply, Error> {
-        let v = match self.client.json("/api/app/windows").await {
+        let Some(kind) = self.host.kind() else { return Ok(ok(&json!({ "version": "", "pending": false }))) };
+        let v = match self.client.json(kind.card()).await {
             Err(Error::Status { code: 403 | 404, .. }) => Value::Null, // serveur plus ancien
             r => r?,
         };
-        let new = crate::update::offer(&v, &self.host.update_key(), env!("CARGO_PKG_VERSION"));
+        let new = crate::update::offer(kind, &v, &self.host.update_key(), env!("CARGO_PKG_VERSION"));
         let Some(o) = new else { return Ok(ok(&json!({ "version": "", "pending": v["pending"] == true }))) };
         if install {
-            let Some(exe) = crate::update::fetch(&self.client, &o).await? else {
+            let Some(file) = crate::update::fetch(&self.client, &o).await? else {
                 return Ok(reply(502, "application/json", json!({ "error": "", "code": "update" }).to_string().into_bytes()));
             };
-            self.host.install(&exe).map_err(Error::Host)?;
+            let (host, given) = (self.host.clone(), o.clone());
+            match tokio::task::spawn_blocking(move || host.install(&file, &given)).await.unwrap_or_else(|e| Err(e.to_string())) {
+                Ok(()) => {}
+                Err(e) if e == "refused" => return Ok(ok(&json!({ "version": o.version, "size": o.size, "refused": true }))),
+                Err(e) => return Ok(reply(500, "application/json", json!({ "error": e, "code": "install" }).to_string().into_bytes())),
+            }
         }
         Ok(ok(&json!({ "version": o.version, "size": o.size })))
     }
@@ -449,14 +462,14 @@ impl Bridge {
 
     fn prefs(&self) -> Value {
         let s = self.client.store.get();
-        json!({ "tray": s.tray, "autostart": s.autostart, "alerts": s.alerts, "shortcut": s.shortcut, "lock": s.lock, "system": self.host.status() })
+        json!({ "tray": s.tray, "autostart": s.autostart, "alerts": s.alerts, "shortcut": s.shortcut, "granted": s.granted, "lock": s.lock, "system": self.host.status() })
     }
 
     /// Réglages de ce PC. Ce que Windows refuse n'est pas gardé.
     async fn choose(&self, d: &Value) -> Result<Reply, Error> {
         let before = self.client.store.get();
         let mut s = before.clone();
-        for (k, v) in [("tray", &mut s.tray), ("autostart", &mut s.autostart), ("alerts", &mut s.alerts), ("lock", &mut s.lock)] {
+        for (k, v) in [("tray", &mut s.tray), ("autostart", &mut s.autostart), ("alerts", &mut s.alerts), ("granted", &mut s.granted), ("lock", &mut s.lock)] {
             if let Some(on) = d[k].as_bool() { *v = on; }
         }
         if let Some(l) = d["lang"].as_str() { s.lang = if l == "en" { "en" } else { "fr" }.into(); }
@@ -472,7 +485,7 @@ impl Bridge {
         }
         self.client.store.change(|now| {
             (now.tray, now.autostart, now.alerts, now.lock) = (s.tray, s.autostart, s.alerts, s.lock);
-            (now.lang, now.shortcut) = (s.lang.clone(), s.shortcut.clone());
+            (now.lang, now.shortcut, now.granted) = (s.lang.clone(), s.shortcut.clone(), s.granted);
         }).map_err(|e| Error::Key(format!("settings: {}", e.kind())))?;
         self.live.always(s.tray);
         if !s.alerts { self.alerts.clear(self); }
@@ -484,11 +497,12 @@ impl Bridge {
         if self.locked() { return json!({ "paired": true, "locked": true }); }
         let s = self.client.store.get();
         let (machine, system) = self.host.machine();
-        json!({ "paired": !s.device.is_empty(), "code": s.code, "server": if self.client.way() == Some(Way::Desk) || s.server.is_empty() { s.desk.first().cloned().unwrap_or_default() } else { s.server.clone() }, "desk": !s.desk.is_empty(),
+        json!({ "paired": !s.device.is_empty(), "code": s.code, // Le domaine d'abord ; « direct » : l'adresse qui répond sur le réseau ou le VPN
+            "server": if s.server.is_empty() { s.desk.first().map_or("", String::as_str) } else { &s.server }, "direct": s.desk.first().filter(|_| !s.server.is_empty() && self.client.way() == Some(Way::Desk)), "desk": !s.desk.is_empty(),
             "ssh": s.ssh.as_ref().map(|c| json!({ "host": c.host, "user": c.user, "port": c.port, "key": c.key, "kept": !c.kept.is_empty(), "open": self.client.tunnel.is_open(),
                 "stop": self.client.tunnel.stop().map(|s| json!({ "code": format!("ssh-{}", s.kind), "error": s.text })) })),
             "way": self.client.way().map(|w| if w == Way::Desk { "desk" } else { "gate" }), "gateway": !s.server.is_empty(), "name": s.name, "machine": machine, "system": system,
-            "version": env!("CARGO_PKG_VERSION") })
+            "version": env!("CARGO_PKG_VERSION"), "keyring": if self.host.linux() && !s.device.is_empty() { self.client.key_kind() } else { "" } })
     }
 
     /// À coller dans un message : ni adresse, ni identifiant, ni contenu.

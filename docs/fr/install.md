@@ -250,7 +250,7 @@ systemctl --user restart blinkercode
 ## Sans interface web
 
 `install.sh --headless` (ou **Sans page web** dans le menu) installe BlinkerCode sans ouvrir aucune page : tout se règle depuis
-l'application Windows. À la fin, l'installeur demande un mot de passe, puis affiche un lien. Colle-le dans l'application et vérifie
+l'application Windows ou Linux. À la fin, l'installeur demande un mot de passe, puis affiche un lien. Colle-le dans l'application et vérifie
 que les deux côtés montrent le même code. Le premier PC reçoit tous les droits : rien d'autre ne permettrait de régler le serveur.
 
 - L'application passe par le port de BlinkerCode (8787) : aucun autre port à ouvrir. La connexion est chiffrée, avec un certificat
@@ -261,6 +261,8 @@ que les deux côtés montrent le même code. Le premier PC reçoit tous les droi
   `desk on|off`, `status`. C'est aussi la sortie de secours si tu perds le PC.
 - Une installation avec interface web peut faire les deux, sur le même port : **Mon compte › Appareils › Ajouter ›
   Un PC**. Un PC déjà relié reçoit ces droits par son icône de bouclier, sans nouveau lien.
+- Si ta passerelle mobile a un domaine en HTTPS, le lien le contient : un PC hors du réseau et du VPN se relie par là, avec les droits
+  d'un téléphone. L'administration reste réservée au réseau local, au VPN ou au tunnel SSH, et revient toute seule une fois sur place.
 
 ## Première connexion
 

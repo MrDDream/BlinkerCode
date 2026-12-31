@@ -184,7 +184,7 @@ def build(latest=False):
     for system in downloads.FILES:
         folder = OUT / "download" / system
         folder.mkdir(parents=True)
-        folder.joinpath("index.html").write_text(downloads.page(system, files[system][1] if files else f"{downloads.REPO}/releases/latest"), encoding="utf-8")
+        folder.joinpath("index.html").write_text(downloads.page(system, files[system][1] if system in files else f"{downloads.REPO}/releases/latest"), encoding="utf-8")
     if problems:
         fail("références absolues restantes (elles casseraient sous /BlinkerCode/demo/) :\n  " + "\n  ".join(problems))
     files = sum(1 for p in OUT.rglob("*") if p.is_file())

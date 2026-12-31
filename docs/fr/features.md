@@ -9,7 +9,7 @@
 - **Tâches de fond** : confie un travail, lis le résultat plus tard, sois prévenu à la fin.
 - **Skills** : écris-en un une fois, rattache-le à tes projets ; chaque agent l'y trouve, ou seulement ceux que tu choisis.
   Importe-les d'un dépôt Git, ou colle les lignes `claude plugin install`, `codex plugin add` ou `npx skills add` de l'auteur.
-- **Tape `/`** dans un message pour choisir un skill ou une commande que l'agent comprend : navigateur, Windows et Android.
+- **Tape `/`** dans un message pour choisir un skill ou une commande que l'agent comprend : navigateur, Windows, Linux et Android.
 - **IA locales** : Qwen, Devstral, gpt-oss… servis par Ollama, LM Studio ou vLLM, que Codex fait travailler sans compte OpenAI.
 - **Tâches planifiées** : une consigne ou une commande, une fois ou à répétition, sur un projet ou pour tout le serveur.
 - **État en direct** (travaille, attend ta validation), **utilisation** de chaque forfait dans la barre
@@ -38,7 +38,7 @@
 
 ## Sur ton PC
 
-- [Application Windows](windows.md) avec les mêmes pages que le navigateur, une icône près de l'horloge, des
+- Application [Windows](windows.md) et [Linux](linux.md) avec les mêmes pages que le navigateur, une icône près de l'horloge, des
   notifications auxquelles tu peux répondre, et une petite fenêtre qui s'ouvre partout avec `Ctrl+Alt+B`.
   Une conversation peut passer dans sa propre fenêtre, sur un autre écran.
 - Un serveur peut se passer **d'interface web** : tout se règle alors depuis cette application.

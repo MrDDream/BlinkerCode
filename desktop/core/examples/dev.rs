@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Caller, Host}, client::Client, identity::FileIdentity, live::Live, store::{Settings, Store}};
+use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Caller, Host}, client::Client, identity::FileIdentity, live::Live, store::{Settings, Store}, update::{Kind, Offer}};
 use serde_json::{Value, json};
 
 struct Dev { dist: PathBuf, log: PathBuf }
@@ -31,14 +31,18 @@ impl Host for Dev {
     fn close(&self, label: &str) { let _ = self.note(&format!("close {label}")); }
     fn title(&self, label: &str, text: &str) { let _ = self.note(&format!("title {label} {text}")); }
     fn apply(&self, _before: &Settings, s: &Settings) -> Result<(), String> { if s.shortcut == "Ctrl+Alt+X" { Err("pris".into()) } else { self.note(&format!("apply {} {} {}", s.tray, s.autostart, s.shortcut)) } }
-    fn status(&self) -> Value { json!({ "hello": if self.has("sans-hello") { "absent" } else { "ready" }, "blocked": false, "shortcut": "" }) }
+    fn status(&self) -> Value { json!({ "hello": if self.has("sans-hello") { "absent" } else { "ready" }, "blocked": false, "icons": !self.has("sans-icones"), "shortcut": "", "keys": std::fs::read_to_string(self.log.with_file_name("raccourci")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) }) }
     fn verify(&self) -> Result<bool, String> { self.note("verify")?; Ok(!self.has("refuse")) }
     fn shot(&self) -> Result<Vec<u8>, String> { self.note("shot")?; std::fs::read(self.log.with_file_name("ecran.png")).map_err(|e| e.to_string()) }
-    fn machine(&self) -> (String, String) { ("PC-Essai".into(), "Windows 11".into()) }
+    fn machine(&self) -> (String, String) { ("PC-Essai".into(), if self.has("linux") { "Linux (Ubuntu 26.04)" } else { "Windows 11" }.into()) }
     fn window(&self, from: &str, act: &str) -> Result<bool, String> { if act != "state" { self.note(&if from == "main" { format!("window {act}") } else { format!("window {from} {act}") })?; } Ok(false) }
     fn copy(&self, text: &str) -> Result<(), String> { self.note(&format!("copy {text}")) }
-    fn install(&self, exe: &std::path::Path) -> Result<(), String> {
-        self.note(&format!("install {} {}", exe.file_name().unwrap().to_string_lossy(), std::fs::read_to_string(exe).map_err(|e| e.to_string())?.trim()))
+    fn kind(&self) -> Option<Kind> { Some(match std::fs::read_to_string(self.log.with_file_name("paquet")) { Ok(k) if k == "deb" => Kind::Deb, Ok(k) if k == "rpm" => Kind::Rpm, Ok(_) => return None, Err(_) => Kind::Exe }) }
+    fn install(&self, exe: &std::path::Path, _o: &Offer) -> Result<(), String> {
+        if let Ok(why) = std::fs::read_to_string(self.log.with_file_name("install-refus")) { return Err(why); }
+        let said = std::fs::read_to_string(exe).map_err(|e| e.to_string());
+        if let Some(dir) = exe.parent() { let _ = std::fs::remove_dir_all(dir); }
+        self.note(&format!("install {} {}", exe.file_name().unwrap().to_string_lossy(), said?.trim()))
     }
     fn update_key(&self) -> String { std::fs::read_to_string(self.log.with_file_name("cle-maj")).unwrap_or_else(|_| blinkercode_core::update::KEY.into()) }
     fn downloads(&self) -> Result<PathBuf, String> { Ok(self.log.with_file_name("Telechargements")) }

@@ -15,7 +15,7 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
 | Context used by each session | ✅ | ✅ | ✅ |
 | Past conversations: read, resume | ✅ | ✅ | ✅ |
 | Permission modes | 5 modes, from "ask" to "auto" | Read only, Automatic, Full access | Plan first, Accept edits, Automatic, Full access |
-| Remote control from the BlinkerCode app (Android, Windows) | ✅ | ✅ | ✅ |
+| Remote control from the BlinkerCode app (Android, Windows, Linux) | ✅ | ✅ | ✅ |
 | The vendor's own Remote Control (link and QR code) | ✅ claude.ai, Claude app | — | ✅ antigravity.google.com |
 
 - **Agents tab of a project**: a terminal on the tmux session of the project, created when needed with the
