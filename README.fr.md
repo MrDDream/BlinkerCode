@@ -627,7 +627,7 @@ confirmer (**Informations complémentaires › Exécuter quand même**).
 </p>
 
 **Relier le PC.** Dans BlinkerCode : **Mon compte › Appareils › Ajouter**, copie le lien, colle-le dans l'application, puis
-vérifie que les deux côtés montrent le même code. Sans interface web, `blinkercode pair` donne ce lien sur le serveur.
+vérifie que les deux côtés montrent le même code. Sans interface web, `blinkercode pair` donne ce lien sur le serveur (en `root` aussi).
 
 **Ce que le PC peut faire.** Au départ, la même chose qu'un téléphone. Avec un lien **Un PC**, ou plus tard par l'icône de
 bouclier de l'appareil, tu lui donnes un par un les droits d'administration : modifier les fichiers, déployer, terminal,

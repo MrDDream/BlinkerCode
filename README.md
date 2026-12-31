@@ -615,7 +615,7 @@ without administrator rights; as it is not signed, Windows asks you to confirm (
 </p>
 
 **Pair the PC.** In BlinkerCode: **My account › Devices › Add**, copy the link, paste it in the app, then check that both sides
-show the same code. Without a web interface, `blinkercode pair` prints this link on the server.
+show the same code. Without a web interface, `blinkercode pair` prints this link on the server (as `root` too).
 
 **What the PC can do.** At first, the same as a phone. With an **A PC** link, or later with the shield icon of the device, you
 give it administration rights one by one: edit files, deploy, terminal, server settings. They only work through your local

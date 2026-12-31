@@ -516,6 +516,37 @@ bootstrap() {
 }
 
 # --- Started as root (new VPS): BlinkerCode runs as a normal user ----------------------------------
+# "blinkercode" for every session, root's and the ones already open: ~/.local/bin is only found after logging in again.
+# This file belongs to root and gives up root's rights first: nothing the user can change is ever run as root.
+COMMAND=/usr/local/bin/blinkercode
+COMMAND_MARK="# Written by the BlinkerCode installer"
+command_ready() { grep -qF "$COMMAND_MARK: runs the command of $USER," "$COMMAND" 2>/dev/null; }
+system_command() {  # system_command USER HOME
+  local tmp
+  if [ -e "$COMMAND" ] && ! grep -qF "$COMMAND_MARK" "$COMMAND" 2>/dev/null; then return 0; fi  # someone else's program
+  [[ $1 =~ ^[A-Za-z0-9._-]+$ && $2 =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
+  tmp=$(mktemp)
+  cat >"$tmp" <<EOF
+#!/bin/sh
+$COMMAND_MARK: runs the command of $1, the user BlinkerCode belongs to.
+cmd=$2/.local/bin/blinkercode
+if [ "\$(id -u)" = 0 ]; then
+  cd /
+  exec runuser -u $1 -- env HOME=$2 USER=$1 LOGNAME=$1 XDG_RUNTIME_DIR=/run/user/$(id -u "$1") "\$cmd" "\$@"
+fi
+if [ "\$(id -un)" != $1 ]; then echo "BlinkerCode belongs to the user $1." >&2; exit 1; fi
+exec "\$cmd" "\$@"
+EOF
+  run $SUDO mkdir -p "${COMMAND%/*}" && run $SUDO install -m 755 "$tmp" "$COMMAND" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
+}
+offer_command() {
+  if [ "$YES" = 1 ] || command_ready || ! can_sudo; then return 0; fi
+  if ask_yn "$(L "Make the 'blinkercode' command work in every session (sudo)?" "Rendre la commande « blinkercode » utilisable dans toutes les sessions (sudo) ?")" y_no_sudo; then
+    system_command "$USER" "$HOME" || warn "Not done: log in again to use it." "Pas fait : reconnecte-toi pour t'en servir."
+  fi
+}
+
 as_normal_user() {
   local users=() args=() u c name home tmp
   if [ "$YES" = 1 ]; then
@@ -562,6 +593,7 @@ as_normal_user() {
     curl -fsSL "https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh" -o "$tmp/install.sh" && chmod 644 "$tmp/install.sh"
     set -- bash "$tmp/install.sh"
   fi
+  system_command "$name" "$home" || true
   cd /
   exec runuser -u "$name" -- env HOME="$home" USER="$name" LOGNAME="$name" XDG_RUNTIME_DIR="/run/user/$(id -u "$name")" \
     SSH_CONNECTION="${SSH_CONNECTION:-}" "$@" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} --lang "$UI_LANG"
@@ -617,6 +649,7 @@ quick_plan() {
   else item "make it reachable only from: ${NETWORKS//,/, } (port $PORT)" "le rendre accessible seulement depuis : ${NETWORKS//,/, } (port $PORT)"; fi
   [ -z "$FIREWALL" ] || item "open this port in the $FIREWALL firewall, for these addresses only" "ouvrir ce port dans le pare-feu $FIREWALL, pour ces adresses seulement"
   if [ "$OPT_ADMIN" = 1 ]; then
+    command_ready || item "add the 'blinkercode' command for every session" "ajouter la commande « blinkercode » pour toutes les sessions"
     item "let BlinkerCode install Coolify, Dokploy and the Codex and Antigravity sandboxes as administrator, only when you ask for it" \
          "permettre à BlinkerCode d'installer Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity en administrateur, seulement quand tu le demandes"
     printf '    %s\n' "${DIM}$(L "To take this back later: $ADMIN remove (with sudo), or in Settings." "À retirer quand tu veux dans les Paramètres, ou avec : sudo $ADMIN remove")${R}"
@@ -667,6 +700,10 @@ quick_install() {
   fi
   if [ -n "$FIREWALL" ]; then
     task "$(L "Open port $PORT in the firewall" "Ouvrir le port $PORT dans le pare-feu")" open_firewall || warn "Open port $PORT yourself in $FIREWALL." "Ouvre toi-même le port $PORT dans $FIREWALL."
+  fi
+  if [ "$OPT_ADMIN" = 1 ] && ! command_ready; then
+    task "$(L "Add the 'blinkercode' command" "Ajouter la commande « blinkercode »")" system_command "$USER" "$HOME" \
+      || warn "Log in again to use it." "Reconnecte-toi pour t'en servir."
   fi
   if [ "$OPT_ADMIN" = 1 ]; then
     task "$(L "Allow installations from BlinkerCode" "Permettre les installations depuis BlinkerCode")" setup_admin \
@@ -731,6 +768,7 @@ update_existing() {
     link_command
     run systemctl --user daemon-reload
     run systemctl --user restart $SVC
+    offer_command
   fi
   ok "BlinkerCode updated, settings kept." "BlinkerCode mis à jour, réglages conservés."
   UPDATING=1
@@ -920,6 +958,7 @@ install_systemd() {
   printf '\n%s\n' "${B}$(L "Installing (systemd)" "Installation (systemd)")${R}"
   install_service
   offer_linger
+  offer_command
 }
 
 install_service() {
@@ -1015,8 +1054,10 @@ headless_end() {
     printf '\n'
     "$cmd" pair <&3 || say "To pair your PC later: blinkercode pair" "Pour relier ton PC plus tard : blinkercode pair"
   fi
-  printf '\n%s\n' "${DIM}$(L "On this server, 'blinkercode help' lists what you can do without your PC. If the command is not found, log in again, or use $cmd" \
-    "Sur ce serveur, « blinkercode help » liste ce que tu peux faire sans ton PC. Si la commande est introuvable, reconnecte-toi, ou utilise $cmd")${R}"
+  printf '\n%s\n' "${DIM}$(L "On this server, 'blinkercode help' lists what you can do without your PC." "Sur ce serveur, « blinkercode help » liste ce que tu peux faire sans ton PC.")${R}"
+  if ! command_ready; then
+    printf '%s\n' "${DIM}$(L "If the command is not found, log in again, or use $cmd" "Si la commande est introuvable, reconnecte-toi, ou utilise $cmd")${R}"
+  fi
 }
 
 final_message() {
