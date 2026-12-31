@@ -4,7 +4,7 @@ import { STABS } from './settings.js';
 import { $, $$ } from './core.js';
 
 const PARTS = () => ({
-  claude: [[t('Dossier racine des projets')], [t('Agent par défaut')], [t('Vérifier les mises à jour'), 'version'], [t('Délégation entre agents')], ['Claude Code', 'Anthropic'], ['Codex', 'OpenAI ChatGPT'], ['Antigravity', 'Google Gemini']],
+  claude: [[t('Dossier racine des projets')], [t('Agent par défaut')], [t('Vérifier les mises à jour'), 'version'], [t('Délégation entre agents')], ['Claude Code', 'Anthropic'], ['Codex', 'OpenAI ChatGPT'], [t('IA locale'), 'Ollama LM Studio vLLM Qwen'], ['Antigravity', 'Google Gemini']],
   deploy: [['Coolify'], ['Dokploy'], [t('Domaine de base des sous-domaines')]],
   git: [[t('Lier un compte'), 'GitHub GitLab Gitea Forgejo Codeberg'], [t('Jeton d’accès personnel'), 'token']],
   notif: [[t('Service'), 'ntfy Gotify Discord webhook'], [t('Prévenir quand l’IA a fini')], [t('Prévenir pour les quotas')], [t('Prévenir en cas de problème du serveur')], [t('Résumé du jour')]],

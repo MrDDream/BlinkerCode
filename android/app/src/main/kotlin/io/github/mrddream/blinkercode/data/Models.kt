@@ -54,6 +54,10 @@ data class Limit(val id: String = "", val label: String = "", val used: Double =
     fun now(at: Double = System.currentTimeMillis() / 1000.0) = if (resets_at != null && resets_at < at) copy(used = 0.0, resets_at = null) else this
 }
 
+/** Ce qu'on peut taper après « / » : `text` est à écrire tel quel. */
+@Serializable
+data class Command(val name: String, val description: String = "", val hint: String = "", val text: String = "", val own: Boolean = false)
+
 @Serializable
 data class Skill(val name: String, val description: String = "", val body: String = "", val all: Boolean = false, val projects: List<String> = emptyList())
 

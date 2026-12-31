@@ -259,6 +259,16 @@ export async function openTranscript(base, id, agent = 'claude') {
 }
 
 /* ------------------------------------------------------------ éléments communs */
+// Filtre rapide au-dessus d'une liste : un texte et un choix. Le résultat est redessiné à chaque touche, sans redemander au serveur
+export const quickFilter = (label, hint, picks) => `<div class="toolbar qf" hidden><label class="searchbox">${ic('search', 20, 2)}<span class="sr">${label}</span><input type="search" data-qf placeholder="${hint}" autocomplete="off" spellcheck="false"></label>
+  <div class="seg sm" role="group" aria-label="${label}">${picks.map(([v, l, logo]) => `<button type="button" class="ico" data-qp="${v}" aria-pressed="${!v}" ${logo ? `title="${l}" aria-label="${l}"` : ''}>${logo || l}</button>`).join('')}</div></div>`;
+export function wireFilter(main, draw) {
+  const box = $('.qf', main), inp = $('[data-qf]', box), plain = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const f = { pick: '', has: (...texts) => { const all = plain(texts.join(' ')); return plain(inp.value).split(/\s+/).every((w) => all.includes(w)); }, show: (on) => { box.hidden = !on && !inp.value && !f.pick; } };
+  inp.oninput = draw;
+  $('.seg', box).onclick = (e) => { const b = e.target.closest('[data-qp]'); if (!b) return; f.pick = b.dataset.qp; for (const x of $$('[data-qp]', box)) x.setAttribute('aria-pressed', String(x === b)); draw(); };
+  return f;
+}
 export function pageHeader(title, subtitle, actions = '') {
   return `<header class="page-head"><div class="titles"><h1>${title}</h1>${subtitle ? `<p class="muted">${subtitle}</p>` : ''}</div>${actions ? `<div class="row">${actions}</div>` : ''}</header>`;
 }

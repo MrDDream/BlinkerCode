@@ -118,20 +118,26 @@ export function indexProjects(list) {
   drawPins();
   document.dispatchEvent(new CustomEvent('desk-projects'));
 }
-export async function loadProjIndex(force = false) {
-  if (!force && Date.now() - projIndexAt < 55000) return;
+let projIndexing = null;  // demande en cours : la page qui arrive pendant ce temps l'attend aussi, au lieu d'une liste vide
+export function loadProjIndex(force = false) {
+  if (!force && Date.now() - projIndexAt < 55000) return projIndexing || Promise.resolve();
   projIndexAt = Date.now();
-  try { indexProjects(await api('GET', '/api/projects')); } catch (_) { projIndexAt = 0; }
+  const p = projIndexing = api('GET', '/api/projects').then(indexProjects).catch(() => { projIndexAt = 0; }).finally(() => { if (projIndexing === p) projIndexing = null; });
+  return p;
 }
 export const setProjIndexAt = (v) => { projIndexAt = v; };
 
 /* --- conversations --- */
+let histAsk = 0;
 export async function loadHistory() {
   // Toutes : les titres des agents ouverts ; filtrées : la liste de la barre
+  const ask = ++histAsk;
   try {
-    if (pastPref().slug) [history, past] = await Promise.all([api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)), loadPast()]);
-    else history = past = await loadPast();
-  } catch (_) { /* au prochain passage */ }
+    const shown = loadPast(), all = pastPref().slug ? api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)) : shown;
+    const [h, p] = await Promise.all([all, shown]);
+    if (ask !== histAsk) return;  // le filtre a changé entre-temps : la réponse suivante est la bonne
+    [history, past] = [h, p];
+  } catch (_) { if (ask !== histAsk) return; /* sinon, au prochain passage */ }
   drawSide();
   document.dispatchEvent(new CustomEvent('desk-history'));
 }
@@ -157,7 +163,7 @@ export function talksOf(slug) {
   return (live.length ? `<h2>${t('En cours')}</h2>${agentRows(live)}` : '') + (past.length ? `<h2>${t('Conversations passées')}</h2>${past.map(pastRow).join('')}` : '');
 }
 export function agentLine(r) {
-  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté · shell') };
+  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté') };
   if (r.status === 'waiting') return { rank: 0, dot: 'warn', text: t('Attend ta réponse') };
   if (r.status === 'busy') return { rank: 1, dot: 'accent', text: r.since ? t('Travaille depuis {time}', { time: since(r.since) }) : t('Travaille…') };
   return { rank: 2, dot: '', text: r.since ? t('Prêt · {ago}', { ago: ago(r.since) }) : t('Prêt') };

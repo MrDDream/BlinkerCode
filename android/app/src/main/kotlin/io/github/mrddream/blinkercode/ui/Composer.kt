@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -43,11 +45,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.mrddream.blinkercode.AppViewModel
 import io.github.mrddream.blinkercode.R
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.LocalFile
 import io.github.mrddream.blinkercode.data.LocalFiles
 import io.github.mrddream.blinkercode.data.MAX_FILES
@@ -96,6 +101,7 @@ fun Composer(
         )
     }
     Column(Modifier.fillMaxWidth().padding(12.dp, 4.dp, 12.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Slash(vm)
         if (above != null) Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { above() }
         Surface(Modifier.widthIn(max = 760.dp).fillMaxWidth(), RoundedCornerShape(28.dp), colors.surfaceContainerLow,
             border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 3.dp) {
@@ -129,6 +135,31 @@ fun Composer(
         }
     }
     PlusSheet(vm, add, settings, onDelegate, onBack) { add = false }
+}
+
+/** Après « / » : ce que l'agent comprend, à toucher pour l'écrire. */
+@Composable
+private fun Slash(vm: AppViewModel) {
+    val typed = slashQuery(vm.draft) ?: return
+    // Relu à chaque « / » : un skill peut avoir été ajouté entre-temps
+    val rows by produceState(emptyList<Command>(), vm.place, vm.agent, vm.project?.slug) { value = vm.commands() }
+    val found = remember(rows, typed) { suggest(rows, typed) }
+    if (found.isEmpty()) return
+    Surface(Modifier.widthIn(max = 760.dp).fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 3.dp) {
+        LazyColumn(Modifier.heightIn(max = 260.dp), contentPadding = PaddingValues(6.dp)) {
+            for ((own, group) in found.groupBy { it.own }) {
+                item(own) { Text(if (own) stringResource(R.string.agent_commands, agentName((vm.place as? Place.Open)?.target?.agent ?: vm.currentAgent?.id.orEmpty())) else stringResource(R.string.skills),
+                    Modifier.padding(12.dp, 8.dp, 12.dp, 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(group, { it.name }) { c ->
+                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { vm.write(c.text + " ") }.heightIn(min = 56.dp).padding(12.dp, 8.dp), Arrangement.Center) {
+                        Text(listOf(c.text, c.hint).filter(String::isNotEmpty).joinToString(" "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                        if (c.description.isNotEmpty()) Text(c.description, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

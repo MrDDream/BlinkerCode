@@ -9,8 +9,7 @@ import { modeIcon, modeLabel } from './status.js';
 import { AGENT_LABELS } from './names.js';
 import {
   agentDefaultMode, agentId, agentLogo, agentModels, agentModes, agentPref, agentShort,
-  availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setModelPref,
-} from './agents.js';
+  availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setModelPref, localMark } from './agents.js';
 import { agentRows, duoIcon, indexProjects, liveAgents, loadProjIndex, projIndex } from './shell.js';
 import { refreshOverview } from './direct.js';
 import { bind, route } from './router.js';
@@ -18,6 +17,7 @@ import { versusDialog } from './versus.js';
 import { homeDialog } from './custom.js';
 import { loadPersonal, personal, pinRows, snippets } from './personal.js';
 import { menu, pickProject } from './menus.js';
+import { wireSlash } from './slash.js';
 import { delegationDialog, deployApp, newAgent, withTrust } from './launch.js';
 import { brQ, claudeHash, FREE, openTask, projectIcon, sessionActs, taskRows } from './common.js';
 
@@ -156,7 +156,7 @@ export async function viewDashboard(main) {
     setHTML($('#hc-a'), `${agentLogo(C.agent, 18)}${agentShort(C.agent)}${down}`);
     setHTML($('#hc-m'), `${C.mode ? ic(modeIcon(C.mode), 18, 2) : ''}<span class="ellipsis">${esc(C.mode ? modeLabel(C.mode, C.agent) : '…')}</span>${down}`);
     $('#hc-o').hidden = !agentModels(C.agent).length;
-    setHTML($('#hc-o'), `<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
+    setHTML($('#hc-o'), `${localMark(C.model)}<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
     if (!C.mode) { const a = C.agent; agentDefaultMode(a).then((m) => { if (C.agent === a && !C.mode) { C.mode = m; drawComposer(); } }); }
   };
   loadAgents().then(drawComposer);
@@ -164,6 +164,7 @@ export async function viewDashboard(main) {
   area.value = kept('home').text; growArea(area);
   area.oninput = () => { keep('home', area.value); growArea(area); };
   area.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); $('#hc').requestSubmit(); } };
+  wireSlash(area, () => C.slug && C.agent && { slug: C.slug, agent: C.agent, stage: 'task' });
   $('#hc').onsubmit = async (e) => {
     e.preventDefault();
     const prompt = area.value.trim(), btn = $('.csend', e.target);

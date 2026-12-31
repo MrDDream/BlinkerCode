@@ -64,6 +64,7 @@ See `static/logos/CREDITS.txt`:
 | Avalonia | Avalonia UI | brand logo |
 | Codex (`codex.svg`, OpenAI logo) | [Simple Icons](https://simpleicons.org) 15.22.0 (last release that ships it), `fill` added | CC0 1.0 |
 | Antigravity (`antigravity.svg`, colour logo) | [LobeHub Icons](https://github.com/lobehub/lobe-icons) 1.107.0 (`@lobehub/icons-static-svg`), size and style attributes removed | MIT |
+| Local models (`model/`: Qwen, Llama, Mistral, DeepSeek, Gemma, gpt-oss, Phi, GLM, Kimi, Granite, Nemotron, Cohere, MiniMax), via `tools/fetch_model_logos.py` | [LobeHub Icons](https://github.com/lobehub/lobe-icons) 1.107.0, size and style attributes removed | MIT |
 
 The selfh.st icons are reproduced without modifying the drawing; only the way the SVG file is written may
 differ from the current version of the original repository (style attributes). They remain under CC BY 4.0,

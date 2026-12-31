@@ -16,6 +16,7 @@ import { can } from './rights.js';
 import { handoverDialog } from './handover.js';
 import { menu } from './menus.js';
 import { pinButton, snippets } from './personal.js';
+import { wireSlash } from './slash.js';
 import { pointsDialog } from './points.js';
 import { takeDraft } from './site.js';
 import { cameBack, chatKey, draftId, draftOf, giveBack, keepDraft, queuedOf, queueMessage, ready, takeBack, unqueue } from './desk-queue.js';
@@ -120,6 +121,7 @@ export async function viewLive(main, slug, query) {
     const l = live(), state = S.repo && !S.repo.exists ? t('Fermé') : !chat || S.view === 'term' ? l?.text : !chat.alive ? t('Arrêté') : !chat.status ? t('Démarre…') : l?.rank === { waiting: 0, busy: 1, idle: 2 }[chat.status] ? l.text : agentLine({ claude: true, status: chat.status }).text;
     $('#dh-s').textContent = [now === projName(slug) ? '' : projName(slug), branch, name, state].filter(Boolean).join(' · ');
     setHTML($('#dh-pin'), chat?.id ? pinButton({ slug, agent, id: chat.id, title: now }) : '');
+    $('.vsw', main).hidden = !can('terminal') || (page.ended?.() && !S.failed);
     $('#desk-keys').hidden = !(chat?.alive && chat.status === 'waiting' && !chat.menu && !chat.form);
   }
   const drawQueue = () => {
@@ -136,6 +138,8 @@ export async function viewLive(main, slug, query) {
     }
   }
   const acts = chatPart(page);
+  page.canTerm = () => can('terminal');
+  page.setView = (v, keep) => setView(v, keep);
   const drawFiles = () => acts['file-del']({ dataset: { i: S.files.length } }); // ne retire rien : redessine la liste
   const refill = () => { // un message revenu de l'attente retrouve sa place
     const d = takeBack(key);
@@ -162,14 +166,18 @@ export async function viewLive(main, slug, query) {
   onLeave(stopTerm);
   async function openTerm() {
     stopTerm();
+    S.seen = false;
     const n = tgen, box = $('#desk-term'), stale = () => S.left || n !== tgen;
     box.innerHTML = '<div class="skeleton"><span class="spin"></span></div>';
     if (!S.repo) await loadRepo();
     if (stale()) return;
     draw();
+    if (!S.repo.alive && await page.leaveTerm()) return; // fermé : sa conversation, pas le shell
+    if (stale()) return;
     if (!S.repo.exists) { box.innerHTML = `<div class="chat-empty"><b>${t('{agent} n’est pas ouvert', { agent: name })}</b><button type="button" class="btn primary" data-act="claude-start-off">${t('Ouvrir {agent}', { agent: name })}</button></div>`; return; }
     box.innerHTML = '<div class="termbox"></div>';
-    try { const d = await mountTerminal(box.firstElementChild, 'repo', slug, { branch, agent }); if (stale()) d(); else term = d; } catch (e) { if (!stale()) box.innerHTML = `<div class="chat-empty"><b>${esc(e.message)}</b></div>`; }
+    if (S.repo.alive) S.seen = true;
+    try { const d = await mountTerminal(box.firstElementChild, 'repo', slug, { branch, agent, onEnter: page.watchExit }); if (stale()) d(); else term = d; } catch (e) { if (!stale()) box.innerHTML = `<div class="chat-empty"><b>${esc(e.message)}</b></div>`; }
   }
   function setView(v, keep = true) {
     if (v === S.view) return;
@@ -181,7 +189,7 @@ export async function viewLive(main, slug, query) {
     if (v === 'term') openTerm(); else { $('#desk-term').innerHTML = ''; page.openChat().then(() => { if (!S.left && S.view === 'chat' && !$('#chat-foot').hidden) $('#chat-text').focus({ preventScroll: true }); }); }
   }
   // Droit au terminal donné ou retiré pendant qu'on regarde la page
-  const onRights = () => { main.className = talkClass(); $('.vsw', main).hidden = !can('terminal'); if (!can('terminal')) setView('chat', false); };
+  const onRights = () => { main.className = talkClass(); draw(); if (!can('terminal')) setView('chat', false); };
   document.addEventListener('desk-rights', onRights);
   onLeave(() => document.removeEventListener('desk-rights', onRights));
   const reopen = () => { S.repo = null; S.chat = null; return S.view === 'term' ? openTerm() : page.openChat(); };
@@ -209,7 +217,7 @@ export async function viewLive(main, slug, query) {
       { label: t('Messages enregistrés'), icon: 'archive', run: () => snippets($('#chat-text')) },
       slug !== FREE && projIndex.get(slug)?.git && availableAgents().length > 1 && { label: t('Comparer plusieurs IA'), icon: 'columns', run: () => versusDialog(slug, $('#chat-text').value) },
       slug !== FREE && { label: t('Revenir en arrière'), icon: 'undo', run: page.goBack }]),
-    aview: (el) => setView(el.dataset.v),
+    aview: (el) => { S.back = false; setView(el.dataset.v); },
     'talk-out': (el) => { page.keepMsg(); el.disabled = true; app('POST', 'detach', me).catch((e) => { fail(e); el.disabled = false; }); },
     'talk-in': () => { page.keepMsg(); app('POST', 'attach', me).catch(fail); },
     'repo-restart': (el) => open(el, true),
@@ -228,6 +236,7 @@ export async function viewLive(main, slug, query) {
       chat?.alive && availableAgents().length > 1 && { label: t('Continuer avec une autre IA'), icon: 'split', run: acts.handover },
       (chat?.exists || S.repo?.exists) && { label: t('Fermer la session'), icon: 'x', danger: true, run: async () => {
         if (!await confirmBox(t('Fermer « {name} » ?', { name: title() }), killText(agent), t('Fermer'))) return;
+        page.forgetEnd();
         try { await api('POST', `${P}/claude/repo/kill${brQ(branch, agent)}`); } catch (e) { fail(e); }
         reopen();
       } }]),
@@ -238,7 +247,12 @@ export async function viewLive(main, slug, query) {
   // Ouverte ailleurs (téléphone, web) pendant qu'on regarde la page : elle s'affiche
   document.addEventListener('desk-history', draw);
   onLeave(() => document.removeEventListener('desk-history', draw));
-  onLeave(onLive(() => { draw(); if (S.repo && !S.repo.exists && live()) reopen(); }));
+  onLeave(onLive(() => {
+    draw();
+    const l = live();
+    if (S.repo && !S.repo.exists && l?.rank < 3) reopen();
+    else if (S.view === 'term' && term) { if (l && l.rank < 3) S.seen = true; else if (S.seen) page.leaveTerm(); }
+  }));
   if (S.view === 'term') { await openTerm(); return; }
   await page.openChat();
   if (!S.left && S.view === 'chat' && !$('#chat-foot').hidden) $('#chat-text').focus({ preventScroll: true });
@@ -281,6 +295,7 @@ export async function viewPast(main, slug, id, a) {
   onLeave(() => { document.removeEventListener('personal', pin); });
   ta.oninput = () => { keepDraft(key, ta.value, []); growArea(ta); };
   ta.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); $('#past-form').requestSubmit(); } };
+  wireSlash(ta, () => ({ slug, agent }));
   main.onsubmit = async (e) => {
     e.preventDefault();
     const b = $('#past-form .btn'), text = ta.value.trim();

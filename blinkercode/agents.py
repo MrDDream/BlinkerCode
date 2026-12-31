@@ -120,7 +120,8 @@ class Agent:
     def transcript(self, slug, sid):
         raise ApiError(_("Session introuvable"), 404)
 
-    def find(self, slug, sid):
+    def find(self, slug, sid, path=None):
+        """Conversation `sid` si elle appartient au projet (`path` : à la copie d'une branche), sinon None."""
         return None
 
     # Limites du forfait : lecture directe (raw) + mise en forme, ou dernières limites connues
@@ -215,11 +216,11 @@ class Claude(Agent):
         from . import projects
         return dict(projects.transcript(slug, sid), agent="claude")
 
-    def find(self, slug, sid):
+    def find(self, slug, sid, path=None):
         from . import claude, projects
         if not claude.UUID_RE.match(sid or ""):
             return None
-        f = projects._transcript_dir(slug) / f"{sid}.jsonl"
+        f = projects._transcript_dir(slug, path) / f"{sid}.jsonl"
         return f if f.is_file() else None
 
 
@@ -256,19 +257,28 @@ class Codex(Agent):
         return codex.default_mode()
 
     def models(self):
-        from . import codex
-        return codex.models()
+        from . import codex, localai
+        return codex.models() + localai.models()
 
     def efforts(self):
         from . import codex
         return codex.efforts()
 
     def interactive_cmd(self, path, mode=None, cont=False, resume_id=None, rc=False, model=None):
-        from . import codex
+        from . import codex, localai
         # `codex resume --last` sans session interactive passée dans ce dossier s'arrête sur une erreur :
         # on démarre alors une session neuve.
         if cont and not codex.has_interactive(path):
             cont = False
+        # Conversation tenue avec un modèle local : elle repart avec lui, jamais chez OpenAI sans qu'on l'ait choisi
+        sid = resume_id or (codex.last_interactive(path) if cont else "")
+        own = codex.local_model(path, sid) if sid else ""
+        if own and (model is None or cont and not model):
+            model = own
+        if sid and localai.is_local(model) != bool(own):
+            raise ApiError(_("Une conversation commencée avec une IA locale y reste, et l'inverse aussi : Codex ne change pas de fournisseur en route. Ouvre une nouvelle conversation pour prendre ce modèle."), 409)
+        if cont and own:
+            resume_id = sid  # `--last` ne regarde que les conversations du même fournisseur
         return codex.cmd_interactive(path, mode, cont, resume_id, model)
 
     def exec_cmd(self, path, mode=None, model=None):
@@ -313,9 +323,9 @@ class Codex(Agent):
         from . import codex, projects
         return codex.transcript(projects.project_dir(slug), sid)
 
-    def find(self, slug, sid):
+    def find(self, slug, sid, path=None):
         from . import codex, projects
-        return codex.find(projects.project_dir(slug), sid)
+        return codex.find(path or projects.project_dir(slug), sid)
 
     def read_live_limits(self):
         from . import codex
@@ -437,9 +447,9 @@ class Antigravity(Agent):
         from . import antigravity, projects
         return antigravity.transcript(projects.project_dir(slug), sid)
 
-    def find(self, slug, sid):
+    def find(self, slug, sid, path=None):
         from . import antigravity, projects
-        return antigravity.find(projects.project_dir(slug), sid)
+        return antigravity.find(path or projects.project_dir(slug), sid)
 
     def read_live_limits(self):
         from . import antigravity

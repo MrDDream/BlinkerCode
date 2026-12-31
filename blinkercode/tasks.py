@@ -97,6 +97,7 @@ def start(slug, prompt, mode, kind="", trust=False, agent=None, branch=None, mod
     mode = agents.check_mode(agent, mode, known=True)
     model = agents.check_model(agent, model)
     skills.sync_quiet(slug, p)
+    prompt = skills.spoken(agent, prompt, p)
     if not (branch or "").startswith("essai/"):  # copie de comparaison : jetable
         points.before(slug, branch, title or prompt, agent)
     task_id = f"{int(time.time())}-{secrets.token_hex(3)}"

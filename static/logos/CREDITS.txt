@@ -18,4 +18,6 @@ Provenance des logos
 - antigravity.svg : logo Antigravity (couleur) de LobeHub Icons 1.107.0 (@lobehub/icons-static-svg,
   https://github.com/lobehub/lobe-icons, licence MIT), attributs de taille et de style retirés.
   Google et Antigravity sont des marques de Google LLC.
+- model/ (python3 tools/fetch_model_logos.py) : LobeHub Icons 1.107.0 (@lobehub/icons-static-svg,
+  https://github.com/lobehub/lobe-icons, licence MIT), attributs de taille et de style retirés.
 Les marques restent la propriété de leurs détenteurs ; les logos servent uniquement à les identifier.

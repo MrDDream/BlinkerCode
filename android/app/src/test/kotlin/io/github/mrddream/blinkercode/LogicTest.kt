@@ -3,6 +3,7 @@ package io.github.mrddream.blinkercode
 import androidx.compose.ui.graphics.Color
 import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.Git
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.ChatFile
 import io.github.mrddream.blinkercode.data.ChatState
@@ -34,6 +35,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
+    @Test fun slash() {
+        assertEquals("", slashQuery("/")); assertEquals("outils:tr", slashQuery("/outils:tr"))
+        assertNull(slashQuery("/relire tout")); assertNull(slashQuery("voir /tmp")); assertNull(slashQuery("/a\nb"))
+        val rows = listOf(Command("compact", "Résume la conversation", own = true), Command("outils:relire"), Command("prerelire"), Command("relire"))
+        assertEquals(listOf("outils:relire", "relire", "prerelire"), suggest(rows, "reli").map { it.name })
+        assertEquals(listOf("compact"), suggest(rows, "resume").map { it.name })
+        assertEquals("compact", suggest(rows.reversed(), "").first().name)
+        assertEquals(4, suggest(rows, "").size); assertTrue(suggest(rows, "zzz").isEmpty())
+    }
+
     @Test fun pictures() {
         fun pic(id: String, type: String = "image/png", exists: Boolean = true) = ChatFile(id, "$id.png", type, exists = exists)
         val rows = listOf(ChatRow.User(Message("user", files = listOf(pic("a"), pic("b", "text/plain")))), ChatRow.Reply("x"),

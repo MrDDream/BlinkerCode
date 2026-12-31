@@ -95,7 +95,10 @@ dans tmux sur le serveur, et BlinkerCode te prévient quand un agent a fini ou a
 - Un terminal par projet et par agent, dans **tmux** : ferme le navigateur, l'agent continue.
 - **Ouvrir Claude**, **Ouvrir Codex**, **Ouvrir Antigravity**, ou **Ouvrir IA** avec un choix quand plusieurs sont installés.
 - **Tâches de fond** : confie un travail, lis le résultat plus tard, sois prévenu à la fin.
-- **Skills** : écris-en un une fois, rattache-le à tes projets ; chaque agent l'y trouve.
+- **Skills** : écris-en un une fois, rattache-le à tes projets ; chaque agent l'y trouve, ou seulement ceux que tu choisis.
+  Importe-les d'un dépôt Git, ou colle les lignes `claude plugin install`, `codex plugin add` ou `npx skills add` de l'auteur.
+- **Tape `/`** dans un message pour choisir un skill ou une commande que l'agent comprend : navigateur, Windows et Android.
+- **IA locales** : Qwen, Devstral, gpt-oss… servis par Ollama, LM Studio ou vLLM, que Codex fait travailler sans compte OpenAI.
 - **Tâches planifiées** : une consigne ou une commande, une fois ou à répétition, sur un projet ou pour tout le serveur.
 - **État en direct** (travaille, attend ta validation), **utilisation** de chaque forfait dans la barre
   latérale, **contexte** utilisé par chaque session, **conversations** passées à relire ou reprendre.
@@ -522,7 +525,7 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
 | Remote Control (lien et QR code) | ✅ claude.ai, app Claude | — | ✅ antigravity.google.com |
 
 - **Onglet Agents d'un projet** : un terminal sur la session tmux du projet, créée au besoin avec l'agent
-  dedans. Quand l'agent se termine, tu retrouves le shell du projet. En SSH :
+  dedans. Quand l'agent se termine, sa conversation reste affichée, avec un bouton pour la reprendre. En SSH :
   `tmux -S ~/.config/blinkercode/tmux.sock attach -t <Projet>` (conteneur) ou `tmux attach -t <Projet>` (systemd).
 - **Tâches de fond** : l'agent tourne sans interaction. Si un dépôt a sa propre configuration d'agent
   (`.claude/settings.json`, `.mcp.json`, `.codex/config.toml`, `.agents/hooks.json`, `.agents/mcp_config.json`),
@@ -531,6 +534,10 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
   ses propres sessions.
 - **Bac à sable de Codex** : Paramètres › Agents vérifie qu'il démarre. Le bouton « Corriger » installe
   `bubblewrap` ; sans lui, les modes Lecture seule et Automatique refusent toutes les commandes.
+- **IA locales** (Paramètres › Agents › IA locale) : donne l'adresse d'un serveur de modèles (Ollama, LM Studio, vLLM ou tout
+  autre qui répond sur `/v1/responses`). Ses modèles s'ajoutent à la liste de Codex. Prends-en un qui sait se servir d'outils,
+  avec au moins 64 000 jetons de contexte. Une conversation garde son fournisseur : pour passer d'un modèle local à OpenAI,
+  ouvres-en une nouvelle.
 - **Antigravity** : BlinkerCode lance le binaire officiel `agy` tel quel, dans son interface en terminal ou avec
   `agy --output-format stream-json` pour les tâches de fond, et ne touche jamais à tes jetons Google. Il ajoute
   une ligne d'état aux sessions qu'il ouvre (contexte, quota, état), pour ces sessions seulement. En tâche de
@@ -832,6 +839,7 @@ plutôt que dans une issue publique.
 BLINKERCODE_PORT=8787 python3 server.py    # démarrage
 python3 tests/smoke.py                   # instance isolée, appelle chaque route
 python3 tests/features.py                # skills, tâches planifiées, modèles, installation de la passerelle
+python3 tests/skills_ia.py               # skills réservés à une IA, import depuis un dépôt, commandes « / », IA locales
 python3 tests/access.py                  # sauvegarde chiffrée et clés d'accès
 python3 tests/versions.py                # retour en arrière, comparaison d'IA et aperçu du site
 python3 tests/setup.py                   # assistant de premier démarrage et installateur

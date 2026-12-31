@@ -44,6 +44,9 @@ jobs:
       - name: Skills, scheduled tasks, models and gateway installation
         run: python3 tests/features.py
 
+      - name: Skills per AI, import from a repository and local AIs
+        run: python3 tests/skills_ia.py
+
       - name: Safeguards (locks, crafted repositories, sessions, files)
         run: python3 tests/gardefous.py
 

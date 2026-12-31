@@ -168,11 +168,32 @@ def live_mode(name, agent, screen):
 
 
 def _live_file(slug, branch, agent, st):
-    """(identifiant, fichier) de la conversation affichée dans la session, ou ("", None)."""
-    if not st.get("alive"):
-        return "", None
+    """(identifiant, fichier) de la conversation affichée dans la session, ou ("", None). Agent fermé : celle qu'il
+    vient de quitter, que l'on peut encore lire et reprendre."""
     path = claude._where(slug, branch, agent)[1]
     since = (st.get("created") or 0) - 5
+    if not st.get("alive") and (agent == "claude" or not st.get("exists")):
+        return _ended_file(path, agent, claude.last_of(st["name"]) if st.get("name") else "")
+    sid, f = _found_file(path, agent, st, since)
+    if agent != "claude":  # Claude : retenue par repo_state, à chaque lecture de sa fiche
+        claude.keep_last(st["name"], sid)
+    return sid, f
+
+
+def _ended_file(path, agent, sid):
+    """La conversation `sid`, une fois l'agent fermé ; rien si aucun message n'y a été écrit."""
+    if agent == "claude":
+        f = projects.transcript_file(path, sid)
+    elif agent == "codex":
+        from . import codex
+        f = codex.find(path, sid)
+    else:
+        from . import antigravity
+        f = antigravity._transcript_file(sid) if antigravity.find(path, sid) else None
+    return (sid, f) if f else ("", None)
+
+
+def _found_file(path, agent, st, since):
     if agent == "claude":
         info = claude._bridge(st["name"], claude._pane(st["name"], "#{pane_id}"), st.get("created") or 0) or {}
         sid = str(info.get("sessionId") or "")
@@ -291,7 +312,7 @@ def state(slug, branch=None, agent="claude", known=""):
            "model_name": (st.get("context") or {}).get("model") or "",
            "effort": (st.get("context") or {}).get("effort") or ""}  # effort réel, quand l'agent l'annonce
     if not st["alive"]:
-        return out
+        return _ended(out, slug, branch, agent, st, known)
     screen = _screen(st["name"])
     out["mode"] = live_mode(st["name"], agent, screen)
     if out["status"] != "busy":
@@ -329,6 +350,23 @@ def state(slug, branch=None, agent="claude", known=""):
     out["doing"] = doing(t["messages"], st.get("since") or 0)
     _doing[key] = (out["sig"], out["doing"])
     return out
+
+
+def _ended(out, slug, branch, agent, st, known):
+    """L'agent est fermé : sa dernière conversation, à lire et à reprendre (`id` vide s'il n'y en a pas)."""
+    try:
+        sid, f = _live_file(slug, branch, agent, st)
+        if not f:
+            return out
+        info = f.stat()
+        sig = f"fin:{sid}:{info.st_mtime_ns}:{info.st_size}"
+        out["own_title"] = config.title_of(agent, sid)
+        if known == sig:
+            return dict(out, id=sid, sig=sig, messages=None)
+        t = _messages(slug, branch, agent, sid)
+    except (ApiError, OSError):
+        return out
+    return dict(out, id=sid, sig=sig, title=out["own_title"] or t.get("title") or "", messages=with_files(t["messages"]), total=t["total"])
 
 
 def _epoch(when):

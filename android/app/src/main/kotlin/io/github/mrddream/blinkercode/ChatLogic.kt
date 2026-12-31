@@ -4,6 +4,7 @@ import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.ChatFile
 import io.github.mrddream.blinkercode.data.ChatState
 import io.github.mrddream.blinkercode.data.ChatTarget
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.Delegation
 import io.github.mrddream.blinkercode.data.LocalFile
@@ -254,3 +255,20 @@ fun isRefusal(option: String) = Regex("^(no|non|deny|reject|cancel|annuler|refus
 
 /** Nom d'un dépôt d'après son adresse : « git@hote:groupe/mon-app.git » → « mon-app ». */
 fun repoName(url: String) = url.trim().trimEnd('/').removeSuffix(".git").let { if ('/' in it || ':' in it) it.substringAfterLast('/').substringAfterLast(':') else "" }
+
+/** « / » en début de message : les commandes de l'IA, puis les skills ; dans chaque groupe, le début du nom d'abord, puis un morceau du nom, puis la description. Null : ce n'est pas une commande en cours d'écriture. */
+fun slashQuery(draft: String) = Regex("^/([\\w:.-]*)$").find(draft)?.groupValues?.get(1)
+
+fun suggest(rows: List<Command>, typed: String): List<Command> {
+    fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    val q = plain(typed)
+    fun rank(c: Command) = plain(c.name).let { n ->
+        when {
+            n.startsWith(q) || n.substringAfterLast(':').startsWith(q) -> 0
+            q in n -> 1
+            q.length > 2 && q in plain(c.description) -> 2
+            else -> 3
+        }
+    }
+    return rows.filter { rank(it) < 3 }.sortedWith(compareBy({ !it.own }, ::rank))
+}

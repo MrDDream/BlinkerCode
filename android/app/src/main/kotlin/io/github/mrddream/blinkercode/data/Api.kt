@@ -217,6 +217,7 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     fun lastTranscript(c: Conversation): Transcript? = last("past-" + name(c.agent + c.id))
 
     suspend fun chat(t: ChatTarget, known: String): ChatState = get("m/api/projects/${t.slug}/chat", t.query + ("known" to known))
+    suspend fun commands(t: ChatTarget, stage: String): List<Command> = get("m/api/projects/${t.slug}/chat/commands", t.query + ("stage" to stage))
 
     /** Conversation gardée pour la relire hors connexion : ses derniers messages, sans question en cours. */
     suspend fun keepChat(t: ChatTarget, s: ChatState, messages: List<Message>) = withContext(Dispatchers.IO) {

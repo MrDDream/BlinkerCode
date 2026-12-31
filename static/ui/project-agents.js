@@ -70,6 +70,7 @@ export function agentsPart(page) {
       return;
     }
     if (S.left || br !== S.br || ag !== S.agent) return;
+    if (S.tab === 'claude' && S.view === 'term' && S.disposeRepo) { if (r.claude) S.seen = true; else if (S.seen) page.leaveTerm(); }
     const k = JSON.stringify(r);
     if (k === S.repoKey) return;
     const first = !S.repo;
@@ -86,6 +87,7 @@ export function agentsPart(page) {
   function drawRepoParts() {
     const r = S.repo;
     if (!r || !$('#repo-acts')) return;
+    const end = S.view === 'chat' && page.ended(); // « Reprendre » est alors sous la conversation
     $('#repo-name').textContent = `tmux · ${r.name}`;
     // Remote Control (Claude, Antigravity) : actif → lien et QR code ; sinon BlinkerCode tape /remote-control
     const rcBtn = !rcOn(S.agent) ? ''
@@ -94,17 +96,17 @@ export function agentsPart(page) {
     if (page.isAlt()) {
       // Codex, Antigravity : état lu à l'écran de leur terminal
       const v = { agent: agentShort(S.agent) };
-      setHTML($('#repo-st'), !r.exists ? `<span class="pill sm">${t('Session fermée')}</span>`
+      setHTML($('#repo-st'), end ? `<span class="pill sm">${t('Arrêté')}</span>` : !r.exists ? `<span class="pill sm">${t('Session fermée')}</span>`
         : !r.claude ? `<span class="pill sm warn"><span class="dot"></span>${t('{agent} arrêté · shell', v)}</span>`
           : r.status === 'waiting' ? `<span class="pill sm warn" title="${esc(r.question || '')}"><span class="dot"></span>${t('{agent} attend ta validation', v)}</span>${ctxPill(r.context)}`
             : `<span class="pill sm ok"><span class="dot"></span>${r.status === 'busy' ? t('{agent} travaille', v) : t('{agent} actif', v)}</span>${ctxPill(r.context)}`);
-      setHTML($('#repo-acts'), `${r.exists && !r.claude ? `<button class="btn sm primary" data-act="repo-restart">${ic('play', 16, 2)}${t('Relancer {agent}', v)}</button>` : ''}
+      setHTML($('#repo-acts'), `${r.exists && !r.claude && !end ? `<button class="btn sm primary" data-act="repo-restart">${ic('play', 16, 2)}${t('Relancer {agent}', v)}</button>` : ''}
         ${rcBtn}<button class="btn icon sm" data-act="repo-more" aria-label="${t('Plus d’actions sur la session tmux')}">${ic('dotsV', 20)}</button>`);
       return;
     }
-    setHTML($('#repo-st'), !r.exists ? `<span class="pill sm">${t('Session fermée')}</span>`
+    setHTML($('#repo-st'), end ? `<span class="pill sm">${t('Arrêté')}</span>` : !r.exists ? `<span class="pill sm">${t('Session fermée')}</span>`
       : r.claude ? `<span class="pill sm ok"><span class="dot"></span>${r.status === 'busy' ? t('Claude travaille') : t('Claude actif')}</span>${ctxPill(r.context)}` : `<span class="pill sm warn"><span class="dot"></span>${t('Claude arrêté · shell')}</span>`);
-    setHTML($('#repo-acts'), `${r.exists && !r.claude ? `<button class="btn sm primary" data-act="repo-restart">${ic('play', 16, 2)}${t('Relancer Claude')}</button>` : ''}
+    setHTML($('#repo-acts'), `${r.exists && !r.claude && !end ? `<button class="btn sm primary" data-act="repo-restart">${ic('play', 16, 2)}${t('Relancer Claude')}</button>` : ''}
       ${rcBtn}
       <button class="btn icon sm" data-act="repo-more" aria-label="${t('Plus d’actions sur la session tmux')}">${ic('dotsV', 20)}</button>`);
   }
@@ -140,6 +142,7 @@ export function agentsPart(page) {
     if (b === S.br && !start) return;
     S.br = b; page.loadMsg();
     disposeRepoTerm();
+    if (page.forgetEnd()) { S.view = 'term'; showView(); }
     S.repo = null; S.repoKey = '';
     if (S.tab !== 'claude') { page.setTab('claude'); return; }
     history.replaceState(null, '', claudeHash(slug, S.br, S.agent));
@@ -154,6 +157,7 @@ export function agentsPart(page) {
     if (a === S.agent) { if (S.tab !== 'claude') page.setTab('claude'); return; }
     S.agent = a; page.loadMsg();
     disposeRepoTerm();
+    if (page.forgetEnd()) S.view = 'term';
     S.repo = null; S.repoKey = '';
     page.drawPills(); page.drawTabs();
     if (S.tab !== 'claude') { page.setTab('claude'); return; }
@@ -251,6 +255,22 @@ export function agentsPart(page) {
         </div></div>`).join('')
       : `<div class="empty small">${t('Aucune. Crée une copie pour faire travailler une IA sur une autre branche sans toucher à {branch}.', { branch: `<span class="mono">${esc(main || t('la branche courante'))}</span>` })}</div>`);
   }
+  const showView = () => {
+    if (!$('.ctab')) return;
+    $('.ctab').dataset.view = S.view;
+    $('#chat').hidden = S.view !== 'chat';
+    $('#cterm-box').hidden = S.view !== 'term';
+    for (const b of $$('.vsw button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
+  };
+  function setView(v, keepIt = true) {
+    if (v === S.view) return;
+    S.view = v;
+    if (keepIt) { try { localStorage.setItem('blinkercode.aview', v); } catch (_) { /* rien */ } }
+    S.draftMsg = $('#chat-text')?.value || '';
+    disposeRepoTerm(); S.chatGen++;
+    showView();
+    mountRepoTerm();
+  }
   function disposeRepoTerm() {
     S.repoGen++;
     if (S.disposeRepo) { S.disposeRepo(); S.disposeRepo = null; }
@@ -267,6 +287,10 @@ export function agentsPart(page) {
     if (!box) return;
     if (!S.repo) await loadRepo();
     if (S.left || !$('#claude-term')) return;
+    if (!S.repo?.claude && (S.repo?.exists || claudeStartFor !== slug)) { // fermé : sa conversation, pas le shell
+      const g = S.repoGen;
+      if (await page.leaveTerm() || S.left || g !== S.repoGen || S.view !== 'term' || !$('#claude-term')) return;
+    }
     if (!S.repo?.exists && claudeStartFor !== slug) {
       // Pas de session : rien ne démarre tant qu'on ne le demande pas
       disposeRepoTerm();
@@ -291,7 +315,8 @@ export function agentsPart(page) {
     disposeRepoTerm();
     const g = S.repoGen;
     let d;
-    try { d = await mountTerminal(box, 'repo', slug, { branch: S.br, agent: S.agent }); } catch (e) {
+    S.seen = false;
+    try { d = await mountTerminal(box, 'repo', slug, { branch: S.br, agent: S.agent, onEnter: page.watchExit }); } catch (e) {
       if (g === S.repoGen && $('#claude-term')) $('#claude-term').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       return;
     }
@@ -449,7 +474,7 @@ export function agentsPart(page) {
     openClaude();
   };
 
-  Object.assign(page, { disposeRepoTerm, drawClaudeTab, drawCopies, loadClaude, loadCopies, loadRepo, modeOptions, newCopy, taskAgent });
+  Object.assign(page, { disposeRepoTerm, drawEnded: drawRepoParts, setView, drawClaudeTab, drawCopies, loadClaude, loadCopies, loadRepo, modeOptions, newCopy, taskAgent });
   return {
     // Une seule IA installée : on l'ouvre ; les deux : fenêtre de choix
     'claude-open': async () => {
@@ -466,18 +491,7 @@ export function agentsPart(page) {
       el.setAttribute('aria-label', wideLabel(on));
       el.setAttribute('aria-pressed', String(on));
     },
-    aview: (el) => {
-      if (el.dataset.v === S.view) return;
-      S.view = el.dataset.v;
-      try { localStorage.setItem('blinkercode.aview', S.view); } catch (_) { /* rien */ }
-      S.draftMsg = $('#chat-text')?.value || '';
-      disposeRepoTerm(); S.chatGen++;
-      $('.ctab').dataset.view = S.view;
-      $('#chat').hidden = S.view !== 'chat';
-      $('#cterm-box').hidden = S.view !== 'term';
-      for (const b of $$('.vsw button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
-      mountRepoTerm();
-    },
+    aview: (el) => { S.back = false; setView(el.dataset.v); },
     cpv: () => {
       if (innerWidth <= 1200) { location.hash = `#/site/${enc(slug)}`; return; } // pas la place pour les deux
       const on = !sideSite();
@@ -587,9 +601,10 @@ export function agentsPart(page) {
       { label: t('Ouvrir dans la page Terminal'), icon: 'term', run: () => { location.hash = '#/terminal'; } },
       S.repo?.exists ? { label: t('Fermer la session tmux'), icon: 'trash', danger: true, run: async () => {
         if (!await confirmBox(t('Fermer « {name} » ?', { name: S.repo.name }), killText(S.agent), t('Fermer'))) return;
+        S.seen = false;
         disposeRepoTerm();
         try { await api('POST', `${P}/claude/repo/kill${page.BQ()}`); } catch (e) { fail(e); }
-        if (S.view === 'chat') { S.repo = null; S.repoKey = ''; page.openChat(); return; }
+        if (S.view === 'chat') { page.forgetEnd(); S.repo = null; S.repoKey = ''; page.openChat(); return; }
         if ($('#claude-term')) $('#claude-term').innerHTML = `<div class="empty stack" style="align-items:center;gap:14px;height:100%;justify-content:center">${t('Session fermée.')}<button class="btn primary" data-act="repo-open">${ic('play', 18, 2)}${page.isAlt() ? t('Relancer {agent} dans tmux', { agent: agentShort(S.agent) }) : t('Relancer Claude dans tmux')}</button></div>`;
         S.repoKey = ''; loadRepo();
       } } : null,

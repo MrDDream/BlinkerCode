@@ -549,4 +549,5 @@
     <string name="show_table">Voir en tableau</string>
     <string name="hide_table">Masquer le tableau</string>
     <string name="models">Modèles</string>
+    <string name="agent_commands">Commandes de %1$s</string>
 </resources>

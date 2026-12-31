@@ -34,6 +34,17 @@ export const isOther = (a) => agentId(a) !== 'claude';
 export const permTitle = (a) => ({ codex: t('Permissions de Codex'), antigravity: t('Permissions d’Antigravity') }[agentId(a)] || t('Permissions de Claude'));
 // Logo d'un agent ; celui de Codex est noir : inversé en thème sombre (et sur les fonds de terminal, par le CSS)
 export const agentLogo = (a, size = 18, cls = '') => `<img class="alogo alogo-${agentId(a)}${agentId(a) === 'codex' ? ' inv-dark' : ''}${cls ? ` ${cls}` : ''}" src="/logos/${agentId(a)}.svg" alt="" width="${size}" height="${size}">`;
+// Modèle local : son nom dit qui l'a fait (« qwen3-coder:30b », « unsloth/Devstral-24B-GGUF »…). Le premier nom reconnu l'emporte
+const MAKERS = [['qwen', /qwen|qwq|qvq/], ['mistral', /mi[sx]tral|devstral|codestral|magistral|ministral|pixtral/], ['deepseek', /deepseek/], ['gemma', /gemma/], ['openai', /gpt-?oss/],
+  ['llama', /llama/], ['phi', /(?:^|[/_-])phi-?\d/], ['glm', /(?:^|[/_-])(?:chat)?glm/], ['kimi', /kimi/], ['granite', /granite/], ['nemotron', /nemotron/], ['cohere', /command-?[ar]|(?:^|[/_-])aya/], ['minimax', /minimax/]];
+export const isLocal = (model) => String(model || '').startsWith('local/');
+export function modelLogo(model, size = 18) {
+  const name = String(model).replace(/^local\//, '').toLowerCase();
+  const hit = MAKERS.map(([id, re]) => [id, name.search(re)]).filter((x) => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
+  return hit ? `<img class="mlogo${['openai', 'kimi'].includes(hit) ? ' inv-dark' : ''}" src="/logos/model/${hit}.svg" alt="" width="${size}" height="${size}">` : ic('server', size, 2);
+}
+/** Devant le nom d'un modèle choisi : son logo s'il tourne en local, rien sinon. */
+export const localMark = (model, size = 16) => (isLocal(model) ? modelLogo(model, size) : '');
 export const agentDef = (a) => (agentsInfo?.agents || []).find((x) => x.id === agentId(a)) || null;
 export const agentOn = (a) => !!agentDef(a)?.available;
 // Remote Control : Claude (claude.ai, app Claude) et Antigravity (antigravity.google.com) ; pas Codex
@@ -101,7 +112,7 @@ export function pickModel(anchor, a, cur, run) {
   const now = splitModel(modelKnown(a, cur) ? cur : ''), groups = new Map(modelGroups(a)), split = groups.size > 0 && !groups.has('');
   const nowModel = agentModels(a).find((m) => m.id === now.id);
   let group = '', id = '';
-  const row = (k, v, l, on, next = false, hint = '') => `<button type="button" class="fopt" role="radio" aria-checked="${on}" data-${k}="${esc(v)}"><span class="grow">${esc(l)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>${on ? ic('check', 18, 2) : ''}${next ? ic('chevron', 16, 2) : ''}</button>`;
+  const row = (k, v, l, on, next = false, hint = '') => `<button type="button" class="fopt" role="radio" aria-checked="${on}" data-${k}="${esc(v)}">${k === 'v' ? localMark(v, 20) : ''}<span class="grow">${esc(l)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>${on ? ic('check', 18, 2) : ''}${next ? ic('chevron', 16, 2) : ''}</button>`;
   const more = (x) => effortsOf(a, x).length > 0;
   const done = (v) => { closePop(); run(v); };
   const choose = (x) => { if (!more(x)) return done(x); id = x; draw(); };

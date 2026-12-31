@@ -53,7 +53,8 @@ export async function viewAgents(main) {
   onLeave(onLive(drawOpen));
   document.addEventListener('overview', drawOpen);
   onLeave(() => document.removeEventListener('overview', drawOpen));
-  const reload = async () => { setHTML($('#hist-f'), pastButton()); try { hist = await loadPast(); drawHistory(); } catch (e) { fail(e); } };
+  let asked = 0;
+  const reload = async () => { const n = ++asked; setHTML($('#hist-f'), pastButton()); try { const l = await loadPast(); if (n !== asked) return; hist = l; drawHistory(); } catch (e) { fail(e); } };
   document.addEventListener('past-pref', reload);
   onLeave(() => document.removeEventListener('past-pref', reload));
   try { hist = await loadPast(); } catch (e) { setHTML($('#hist'), `<div class="empty small">${esc(e.message)}</div>`); return; }

@@ -48,7 +48,7 @@ body:has(#quick) .ppop .pnew { display: none; }
 :root[data-style] .desk-head h1 { font-family: var(--ui); margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
 :root[data-style] .desk-talk .chat { flex: 1; min-height: 0; height: auto; }
 .desk-talk .chat-in { max-width: 848px; padding: 24px 44px 28px; } .desk-talk .chat-foot { max-width: 808px; }
-.desk-talk.wide :is(.chat-in, .chat-foot, .desk-queue) { max-width: none; }
+.desk-talk.wide :is(.chat-in, .chat-foot, .chat-end, .desk-queue) { max-width: none; }
 @media (max-width: 1000px) { .desk-wide { display: none !important; } }
 .desk-talk .tfeed { display: flex; flex-direction: column; gap: 20px; }
 .desk-talk .chat-in, .desk-talk .ask { user-select: text; } .desk-talk button { user-select: none; }

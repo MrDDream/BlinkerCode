@@ -113,7 +113,7 @@
       coolify_server_uuid: '', coolify_environment: 'production', domain_suffix: 'example.com', default_mode: 'acceptEdits',
       claude_bin: `${D.home}/.local/bin/claude`, dokploy_url: '', dokploy_public_url: '', dokploy_project_id: '', dokploy_environment_id: '',
       dokploy_server_id: '', ntfy_url: 'https://ntfy.example.com/blinkercode-7f3k9q2m', public_url: 'https://blinkercode.example.com',
-      notify_service: 'ntfy', gotify_url: '', default_agent: '', codex_bin: '/usr/local/bin/codex', codex_default_mode: 'auto', codex_usage_every: 5,
+      notify_service: 'ntfy', gotify_url: '', default_agent: '', codex_bin: '/usr/local/bin/codex', codex_default_mode: 'auto', local_ai_url: '', codex_usage_every: 5,
       antigravity_bin: `${D.home}/.local/bin/agy`, antigravity_default_mode: 'auto', antigravity_usage_every: 5, language: LANG,
       deploy_provider: 'coolify', notify_done: true, usage_every: 5, update_check: true,
       access: { lan: true, vpn: true, vpn_cidrs: [], domain: true, domains: ['blinkercode.example.com'], trusted_proxies: ['10.0.1.0/24'], ips: [] },
@@ -1145,6 +1145,11 @@
     r.model = String(b.model || '');
     return repoState(p, q.get('branch') || null, agent);
   });
+  route('GET', `${PP}/chat/commands`, (q, b, m) => {
+    const agent = agentQ(q), mine = SK.filter((x) => (x.all || (x.projects || []).includes(m.slug)) && (!(x.agents || []).length || x.agents.includes(agent)));
+    return [...mine.map((x) => ({ name: x.name, description: x.description, hint: '', text: `/${x.name}`, own: false })),
+      ...(q.get('stage') ? [] : [{ name: 'compact', description: L('Résume la conversation pour libérer du contexte', 'Sums up the conversation to free context'), hint: '', text: '/compact', own: true }])];
+  });
   route('GET', `${PP}/chat/files`, () => ({ sent: [], edited: [] }));
 
   /* --- skills and scheduled tasks --- */
@@ -1154,11 +1159,13 @@
   const saveSkill = (b, old) => {
     const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || err(L('Donne un nom au skill', 'Give the skill a name'));
     if (SK.some((x) => x.name === name && x !== old)) err(L('Un skill porte déjà ce nom', 'A skill already has this name'), 409);
-    const x = Object.assign(old || {}, { name, description: b.description, body: b.body, all: !!b.all, projects: b.projects || [], updated: now() });
+    const x = Object.assign(old || {}, { name, description: b.description, body: b.body, all: !!b.all, projects: b.projects || [], agents: (b.agents || []).length === 3 ? [] : b.agents || [], files: (old && old.files) || [], updated: now() });
     if (!old) SK.push(x);
     return { ...x };
   };
   const skillOf = (n) => SK.find((x) => x.name === n) || err(L('Skill introuvable', 'Skill not found'), 404);
+  route('POST', '/api/skills/import', () => err(L('Indisponible dans la démo : elle ne lit aucun dépôt.', 'Not available in the demo: it reads no repository.'), 403));
+  route('GET', '/api/local-ai', () => ({ on: !!S.settings.local_ai_url, models: [], error: S.settings.local_ai_url ? L('Indisponible dans la démo.', 'Not available in the demo.') : '' }));
   route('GET', '/api/skills', () => SK.map((x) => ({ ...x })));
   route('POST', '/api/skills', (q, b) => saveSkill(b));
   route('PUT', '/api/skills/(?<name>[a-z0-9-]+)', (q, b, m) => saveSkill(b, skillOf(m.name)));
@@ -1533,7 +1540,7 @@
     rule: L('Réseau local', 'Local network'), via_proxy: false, source: 'settings' }));
   const SETTING_KEYS = ['projects_root', 'coolify_url', 'coolify_public_url', 'coolify_project_uuid', 'coolify_server_uuid', 'coolify_environment', 'domain_suffix', 'default_mode', 'claude_bin',
     'dokploy_url', 'dokploy_public_url', 'dokploy_project_id', 'dokploy_environment_id', 'dokploy_server_id', 'ntfy_url', 'public_url', 'notify_service', 'gotify_url',
-    'default_agent', 'codex_bin', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language', 'display_name'];
+    'default_agent', 'codex_bin', 'local_ai_url', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language', 'display_name'];
   function oidcStatus() {
     const s = S.settings, configured = !!(s.oidc_issuer && s.oidc_client_id);
     return { configured, enabled: !!s.oidc_enabled, tested: !!s.oidc_tested, only: !!s.oidc_enabled, env_disabled: false, label: s.oidc_label || 'OIDC' };
