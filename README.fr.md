@@ -77,6 +77,7 @@ dans tmux sur le serveur, et BlinkerCode te prévient quand un agent a fini ou a
 - [Fonctions](#fonctions)
 - [Démarrer](#démarrer) : [installer](#installer) · [Docker Compose](#avec-docker-compose) · [systemd](#service-systemd-à-la-main) · [Coolify / Dokploy](#avec-coolify-ou-dokploy) · [première connexion](#première-connexion)
 - [Mettre à jour](#mettre-à-jour)
+- [Désinstaller](#désinstaller)
 - [Agents IA](#agents-ia)
 - [App Android](#app-android)
 - [Application Windows](#application-windows)
@@ -124,6 +125,7 @@ dans tmux sur le serveur, et BlinkerCode te prévient quand un agent a fini ou a
 
 - [Application Windows](#application-windows) avec les mêmes pages que le navigateur, une icône près de l'horloge, des
   notifications auxquelles tu peux répondre, et une petite fenêtre qui s'ouvre partout avec `Ctrl+Alt+B`.
+  Une conversation peut passer dans sa propre fenêtre, sur un autre écran.
 - Un serveur peut se passer **d'interface web** : tout se règle alors depuis cette application.
 
 ### Fait pour un réseau privé
@@ -473,6 +475,34 @@ d'utiliser `~/.config/helmshell` et ses services `helmshell`, et les anciennes v
 - **Android** : la nouvelle application a un nouvel identifiant, Android la voit donc comme une autre. Désinstalle
   Helmshell, installe BlinkerCode, puis associe de nouveau le téléphone (**Paramètres › Accès mobile**).
 
+## Désinstaller
+
+Sur le serveur, avec ton utilisateur ou en `root` :
+
+```bash
+blinkercode uninstall
+```
+
+Tu choisis entre tout et le programme seulement (les réglages restent pour plus tard). La commande liste ce qui part et ce qui
+reste, puis demande **deux fois** : un oui, puis le mot `uninstall`. Ajoute `--dry-run` pour voir sans rien changer.
+
+| Supprimé | Gardé |
+| --- | --- |
+| Le programme et ses services | Tes projets, leurs fichiers et leur historique Git |
+| Réglages, mot de passe, appareils reliés, tâches planifiées, statistiques et sauvegardes locales (sauf si tu les gardes) | Claude Code, Codex et Antigravity, leurs comptes et leurs conversations |
+| La commande `blinkercode`, l'autorisation d'administrateur, la correction du bac à sable d'Antigravity et l'ouverture du pare-feu | Coolify, Dokploy et les sites en ligne |
+
+Dans tes projets, le dossier `.blinkercode` (fichiers joints) et les points de retour restent aussi. Si tu as modifié le code de
+BlinkerCode, son dossier est gardé.
+
+Sans la commande (ancienne version, Docker Compose), ceci fait la même chose :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash -s -- --uninstall --lang fr
+```
+
+Avec Coolify ou Dokploy, supprime d'abord la ressource là-bas, puis lance cette ligne sur le serveur.
+
 ## Agents IA
 
 Claude Code, OpenAI Codex et Google Antigravity sont indépendants : installe celui ou ceux que tu veux.
@@ -805,6 +835,7 @@ python3 tests/features.py                # skills, tâches planifiées, modèles
 python3 tests/access.py                  # sauvegarde chiffrée et clés d'accès
 python3 tests/versions.py                # retour en arrière, comparaison d'IA et aperçu du site
 python3 tests/setup.py                   # assistant de premier démarrage et installateur
+python3 tests/uninstall.py               # désinstallation, dans un dossier jetable
 python3 tests/mobile.py                  # passerelle du téléphone : association, signatures, routes permises
 python3 tests/desk.py                    # administration depuis un PC, serveur sans interface web
 python3 tests/gardefous.py               # dépôts, consignes et messages piégés

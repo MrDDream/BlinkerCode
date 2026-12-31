@@ -20,6 +20,7 @@ DRY_RUN=0
 QUICK=0
 OPT_ADMIN=""
 REMOVE_ADMIN=0
+UNINSTALL=0
 HEADLESS=0                       # no web interface: set up from the desktop app
 AGREED=${BLINKERCODE_AGREED:-0}  # summary already accepted before the code was downloaded
 VIA=${BLINKERCODE_VIA:-}        # "tunnel": BlinkerCode reached through SSH
@@ -55,6 +56,7 @@ Usage: install.sh [options]
                         (sudo, once). On an existing installation, does only that.
   --no-admin            Do not give that permission.
   --remove-admin        Take that permission back, then stop.
+  --uninstall           Remove BlinkerCode from this server. Says what goes and what stays, then asks twice (never with --yes).
   --dry-run             Print the actions without changing anything.
   --help                Show this help.
 EOF
@@ -84,6 +86,7 @@ parse_args() {
       --admin) OPT_ADMIN=1 ;;
       --no-admin) OPT_ADMIN=0 ;;
       --remove-admin) REMOVE_ADMIN=1 ;;
+      --uninstall) UNINSTALL=1 ;;
       --lang) OPT_LANG=$val ;;
       --mode) OPT_MODE=$val ;;
       --dir) OPT_DIR=$val ;;
@@ -97,6 +100,7 @@ parse_args() {
   done
   case $OPT_LANG in ""|en|fr) ;; *) die "--lang must be en or fr" ;; esac
   case $OPT_MODE in ""|systemd|docker) ;; *) die "--mode must be systemd or docker" ;; esac
+  if [ "$UNINSTALL" = 1 ] && [ "$YES" = 1 ]; then die "--uninstall always asks for confirmation: remove --yes."; fi
   if [ "$HEADLESS" = 1 ] && [ "$OPT_MODE" = docker ]; then die "--headless needs --mode systemd"; fi
   return 0
 }
@@ -520,19 +524,65 @@ bootstrap() {
 # This file belongs to root and gives up root's rights first: nothing the user can change is ever run as root.
 COMMAND=/usr/local/bin/blinkercode
 COMMAND_MARK="# Written by the BlinkerCode installer"
-command_ready() { grep -qF "$COMMAND_MARK: runs the command of $USER," "$COMMAND" 2>/dev/null; }
+command_ready() { grep -qF "$COMMAND_MARK: runs the command of $USER," "$COMMAND" 2>/dev/null && grep -qF 'clean_system ()' "$COMMAND"; }
+
+# What BlinkerCode has outside the home folder, removed as root. Only what belongs to this user's installation.
+# Copied as is into the command above, so it must stand on its own.
+clean_system() {  # clean_system UID HOME KEEP_SETTINGS PORT
+  local uid=$1 home=$2 keep=$3 port=$4 name rule line f=/etc/apparmor.d/blinkercode-antigravity
+  name=$(id -nu "$uid") || return 1
+  if grep -qsF "$home/" "$f"; then
+    apparmor_parser -R "$f" 2>/dev/null || true
+    rm -f "$f"
+  fi
+  rule=/etc/sudoers.d/blinkercode
+  if [ ! -e "$rule" ] || grep -q "^#$uid ALL=" "$rule"; then
+    rm -rf "$rule" /usr/local/lib/blinkercode
+    [ "$keep" = 1 ] || rm -rf /var/lib/blinkercode-admin
+  fi
+  if [[ $port =~ ^[0-9]{1,5}$ ]]; then
+    if command -v ufw >/dev/null 2>&1; then
+      ufw show added 2>/dev/null | sed -n -E "s/^ufw (allow from [0-9a-fA-F.:\/]+ to any port $port proto tcp) comment 'BlinkerCode'\$/\1/p" | while read -r line; do
+        # shellcheck disable=SC2086
+        ufw delete $line >/dev/null </dev/null || true
+      done || true
+    fi
+    if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+      firewall-cmd --permanent --list-rich-rules | grep -E "^rule family=\"ipv[46]\" source address=\"[0-9a-fA-F.:/]+\" port port=\"$port\" protocol=\"tcp\" accept\$" | while read -r line; do
+        firewall-cmd --permanent --remove-rich-rule="$line" >/dev/null </dev/null || true
+      done || true
+      firewall-cmd --reload >/dev/null || true
+    fi
+  fi
+  if grep -qsF "# Written by the BlinkerCode installer: runs the command of $name," /usr/local/bin/blinkercode; then rm -f /usr/local/bin/blinkercode; fi
+}
+# Port of a user's installation, read with that user's rights
+user_port() {  # user_port USER HOME
+  local port
+  port=$(runuser -u "$1" -- sed -n -E 's/^(BLINKERCODE|HELMSHELL)_PORT=([0-9]{1,5})$/\2/p' "$2/.config/blinkercode/blinkercode.env" "$2/.config/helmshell/helmshell.env" 2>/dev/null | tail -n1)
+  printf '%s' "${port:-8787}"
+}
+
 system_command() {  # system_command USER HOME
   local tmp
   if [ -e "$COMMAND" ] && ! grep -qF "$COMMAND_MARK" "$COMMAND" 2>/dev/null; then return 0; fi  # someone else's program
   [[ $1 =~ ^[A-Za-z0-9._-]+$ && $2 =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
   tmp=$(mktemp)
   cat >"$tmp" <<EOF
-#!/bin/sh
+#!/bin/bash
 $COMMAND_MARK: runs the command of $1, the user BlinkerCode belongs to.
 cmd=$2/.local/bin/blinkercode
 if [ "\$(id -u)" = 0 ]; then
   cd /
-  exec runuser -u $1 -- env HOME=$2 USER=$1 LOGNAME=$1 XDG_RUNTIME_DIR=/run/user/$(id -u "$1") "\$cmd" "\$@"
+  as=(runuser -u $1 -- env HOME=$2 USER=$1 LOGNAME=$1 XDG_RUNTIME_DIR=/run/user/$(id -u "$1"))
+  [ "\${1:-}" = uninstall ] || exec "\${as[@]}" "\$cmd" "\$@"
+  # The user's part first (questions included). It answers 77 or 78 once done: then root removes what is root's.
+$(declare -f clean_system user_port)
+  port=\$(user_port $1 $2)
+  "\${as[@]}" BLINKERCODE_ROOT=1 "\$cmd" "\$@"
+  rc=\$?
+  case \$rc in 77) clean_system $(id -u "$1") $2 0 "\$port" ;; 78) clean_system $(id -u "$1") $2 1 "\$port" ;; *) exit \$rc ;; esac
+  exit
 fi
 if [ "\$(id -un)" != $1 ]; then echo "BlinkerCode belongs to the user $1." >&2; exit 1; fi
 exec "\$cmd" "\$@"
@@ -1096,6 +1146,183 @@ final_message() {
   fi
 }
 
+# --- Uninstall -----------------------------------------------------------------------------------
+# Started as root: the questions and the user's files with that user's rights, then root's own part
+uninstall_as_root() {
+  local name u home users=() args=() c=1 tmp port rc=0
+  while IFS=: read -r name _ u _ _ home _; do
+    if [ "$u" -ge 1000 ] && [ "$u" -lt 60000 ] && { [ -d "$home/.config/blinkercode" ] || [ -d "$home/.config/helmshell" ] || [ -f "$home/blinkercode/server.py" ]; }; then
+      users+=("$name"); args+=("$name" "$home")
+    fi
+  done </etc/passwd
+  [ ${#users[@]} -gt 0 ] || die "$(L "BlinkerCode is not installed on this server." "BlinkerCode n'est pas installé sur ce serveur.")"
+  if [ ${#users[@]} -gt 1 ]; then menu c "$(L "Whose BlinkerCode?" "Le BlinkerCode de quel utilisateur ?")" "${args[@]}"; fi
+  name=${users[c - 1]}; home=${args[c * 2 - 1]}; u=$(id -u "$name")
+  tmp=$(mktemp -d); chmod 755 "$tmp"
+  if [ -f "${BASH_SOURCE[0]:-}" ]; then cp "${BASH_SOURCE[0]}" "$tmp/install.sh"
+  else curl -fsSL "https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh" -o "$tmp/install.sh"; fi
+  chmod 644 "$tmp/install.sh"
+  port=$(user_port "$name" "$home")
+  cd /
+  runuser -u "$name" -- env HOME="$home" USER="$name" LOGNAME="$name" XDG_RUNTIME_DIR="/run/user/$u" BLINKERCODE_ROOT=1 \
+    bash "$tmp/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} <&3 || rc=$?
+  rm -rf "$tmp"
+  case $rc in 77) clean_system "$u" "$home" 0 "$port" ;; 78) clean_system "$u" "$home" 1 "$port" ;; *) exit "$rc" ;; esac
+  exit 0
+}
+
+# Why the program's folder must stay: empty when it only holds what was downloaded
+folder_kept() {
+  local d=$1
+  if [ ! -d "$d/.git" ]; then L "it is not a plain download" "ce n'est pas un simple téléchargement"; return; fi
+  if [ -n "$(git -C "$d" status --porcelain --ignored 2>&1 | grep -vE '^!! (.*/)?(__pycache__/|deploy/\.env(\.bak)?)$')" ] \
+    || [ -n "$(git -C "$d" stash list 2>&1)" ] || [ -n "$(git -C "$d" log -1 --oneline --branches --not --remotes --tags 2>&1)" ]; then
+    L "it contains changes of yours" "il contient des modifications à toi"
+  fi
+}
+
+stop_all() {  # stop_all MODE DIR
+  local n own="" unit
+  if [ "$1" = docker ]; then
+    run docker compose -f "$2/deploy/docker-compose.yml" --env-file "$2/deploy/.env" --profile mobile down --remove-orphans
+  fi
+  for unit in $SVC $SVC-gateway $SVC-tmux; do
+    if [ -f "$HOME/.config/systemd/user/$unit.service" ]; then run systemctl --user disable --now "$unit"; fi
+  done
+  [ "$1" = systemd ] || return 0
+  # Conversations, terminals and sites opened by BlinkerCode; other tmux sessions stay, and so does the one this runs in
+  [ -z "${TMUX:-}" ] || own=$(tmux display-message -p '#S' 2>/dev/null || true)
+  tmux list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^((claude|codex|agy|tache|blinkercode|helmshell)-|_(apercu|installation)$|_connexion-)' | while read -r n; do
+    [ "$n" = "$own" ] || run tmux kill-session -t "=$n" </dev/null || true
+  done || true
+  return 0
+}
+
+remove_files() {  # remove_files KEEP_SETTINGS DIR (empty: the folder stays)
+  local agy="$HOME/.local/bin/agy" f="$HOME/.gemini" link="$HOME/.local/bin/blinkercode"
+  # Antigravity keeps the delegation tool in its own settings, the other agents do not
+  if [ -x "$agy" ] && grep -qs '"blinkercode"' "$f/antigravity-cli/mcp_config.json" "$f/config/mcp_config.json"; then
+    run timeout 20 "$agy" mcp remove blinkercode </dev/null || true
+  fi
+  if [ -L "$link" ]; then run rm -f "$link"; fi
+  run rm -f "$HOME/.config/systemd/user/$SVC.service"{,.bak} "$HOME/.config/systemd/user/$SVC-gateway.service" "$HOME/.config/systemd/user/$SVC-tmux.service"
+  run systemctl --user daemon-reload || true
+  [ "$1" = 1 ] || run rm -rf "$HOME/.config/$SVC"
+  [ -z "$2" ] || run rm -rf "$2"
+}
+
+uninstall() {
+  local conf="$HOME/.config/$SVC" dir="" mode port c keep=0 stays="" gate="" sys=0 parts="" word="" n
+  [ -n "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  cd /
+  if [ -f "$SERVICE_FILE" ]; then
+    mode=systemd; dir=$(sed -n 's/^WorkingDirectory=//p' "$SERVICE_FILE" | head -n1); dir=${dir/#%h/$HOME}
+  else
+    dir=${APP_DIR:-$HOME/blinkercode}
+    if [ -f "$dir/deploy/.env" ]; then mode=docker
+    elif [ -f "$HOME/.config/systemd/user/$SVC-tmux.service" ]; then mode=managed; dir=""
+    else mode=systemd; fi
+  fi
+  [ -f "$dir/server.py" ] || dir=""
+  if [ ! -f "$SERVICE_FILE" ] && [ ! -d "$conf" ] && [ "$mode" != docker ]; then
+    die "$(L "BlinkerCode is not installed for the user $USER." "BlinkerCode n'est pas installé pour l'utilisateur $USER.")"
+  fi
+  if [ "$mode" = managed ] && curl -s -m 3 -o /dev/null --unix-socket "$conf/ctl.sock" http://x/ 2>/dev/null; then
+    die "$(L "BlinkerCode runs in a container managed by Coolify or Dokploy: delete it there first, then run this command again." \
+             "BlinkerCode tourne dans un conteneur géré par Coolify ou Dokploy : supprime-le d'abord là-bas, puis relance cette commande.")"
+  fi
+  if [ "$mode" != systemd ] && [ "${TMUX:-}" != "${TMUX#"$conf"/}" ]; then
+    die "$(L "This terminal belongs to BlinkerCode and would close in the middle. Run the command from another terminal." \
+             "Ce terminal appartient à BlinkerCode et se fermerait en plein milieu. Lance la commande depuis un autre terminal.")"
+  fi
+  port=$(existing_port "$mode")
+  [ -z "$dir" ] || stays=$(folder_kept "$dir")
+  if [ -f "$conf/config.json" ] && python_ok; then
+    gate=$("$PYTHON" -c 'import json, sys; print((json.load(open(sys.argv[1])).get("mobile_gateway") or {}).get("kind") or "")' "$conf/config.json" 2>/dev/null || true)
+  fi
+  detect_firewall
+  part() { sys=1; parts+="${parts:+, }$(L "$1" "$2")"; }
+  if grep -qsF "$COMMAND_MARK: runs the command of $USER," "$COMMAND"; then part "the 'blinkercode' command" "la commande « blinkercode »"; fi
+  if [ -e "$ADMIN" ] || [ -e /var/lib/blinkercode-admin ]; then part "the permission to install programs" "l'autorisation d'installer des programmes"; fi
+  if grep -qsF "$HOME/" /etc/apparmor.d/blinkercode-antigravity; then part "the fix for Antigravity's sandbox" "la correction du bac à sable d'Antigravity"; fi
+  if [ -n "$FIREWALL" ]; then part "the opening of port $port in the $FIREWALL firewall" "l'ouverture du port $port dans le pare-feu $FIREWALL"; fi
+
+  printf '\n%s\n' "${B}$(L "Uninstall BlinkerCode" "Désinstaller BlinkerCode")${R}"
+  menu c "$(L "What should be removed?" "Que faut-il supprimer ?")" \
+    "$(L "Everything" "Tout")" "$(L "The program and all its settings." "Le programme et tous ses réglages.")" \
+    "$(L "The program only" "Le programme seulement")" "$(L "Settings stay here for a later installation." "Les réglages restent ici pour une prochaine installation.")"
+  [ "$c" = 1 ] || keep=1
+
+  item() { printf '  %s %s\n' "$1" "$(L "$2" "$3")"; }
+  printf '\n%s\n' "${B}${RED}$(L "This will be deleted:" "Voici ce qui sera supprimé :")${R}"
+  if [ -n "$dir" ] && [ -z "$stays" ]; then item - "the program: $dir" "le programme : $dir"; fi
+  item - "its services: BlinkerCode no longer runs or starts with the server" "ses services : BlinkerCode ne tourne plus et ne démarre plus avec le serveur"
+  item - "AI conversations, terminals and test sites open right now: they are closed, work in progress stops" \
+         "les conversations d'IA, terminaux et sites d'essai ouverts en ce moment : ils sont fermés, le travail en cours s'arrête"
+  if [ $keep = 0 ]; then
+    item - "the settings ($conf): password, paired PCs and phones, access to Coolify, Dokploy and Git, notifications" \
+           "les réglages ($conf) : mot de passe, PC et téléphones reliés, accès à Coolify, Dokploy et Git, notifications"
+    item - "scheduled tasks, history of background tasks and comparisons, usage statistics" \
+           "les tâches planifiées, l'historique des tâches de fond et des comparaisons, les statistiques d'utilisation"
+    n=$(find "$conf/sauvegardes" -name '*.sauvegarde' 2>/dev/null | wc -l || true)
+    [ "$n" = 0 ] || item - "the automatic backups of these settings kept on this server ($n)" "les sauvegardes automatiques de ces réglages gardées sur ce serveur ($n)"
+  fi
+  if [ $sys = 1 ]; then
+    item - "with administrator rights: $parts" "avec les droits d'administrateur : $parts"
+  fi
+  printf '\n%s\n' "${B}${GRN}$(L "This stays:" "Voici ce qui reste :")${R}"
+  item + "your projects, with their files and Git history" "tes projets, avec leurs fichiers et leur historique Git"
+  item + "Claude Code, Codex and Antigravity, with their accounts and conversations" "Claude Code, Codex et Antigravity, avec leurs comptes et leurs conversations"
+  item + "Coolify, Dokploy and the sites they put online" "Coolify, Dokploy et les sites qu'ils ont mis en ligne"
+  [ $keep = 0 ] || item + "BlinkerCode's settings: $conf" "les réglages de BlinkerCode : $conf"
+  [ -z "$stays" ] || item + "the folder $dir: $stays" "le dossier $dir : $stays"
+  case $gate in coolify|dokploy)
+    item + "the mobile gateway in ${gate^} (service blinkercode-mobile): delete it there" "la passerelle mobile dans ${gate^} (service blinkercode-mobile) : supprime-la là-bas" ;;
+  esac
+  if [ -n "${TMUX:-}" ]; then
+    printf '\n'; warn "If you are in BlinkerCode's own terminal, the page stops answering along the way: that is expected." \
+                      "Si tu es dans le terminal de BlinkerCode, la page cessera de répondre en cours de route : c'est normal."
+  fi
+
+  if [ "$DRY_RUN" != 1 ]; then
+    printf '\n'
+    ask_yn "$(L "1 of 2. Uninstall BlinkerCode?" "1 sur 2. Désinstaller BlinkerCode ?")" n || { say "Nothing was changed." "Rien n'a été changé."; exit 0; }
+    printf '\n'
+    if [ $keep = 1 ]; then say "Last check. Work in progress will stop." "Dernière vérification. Le travail en cours va s'arrêter."
+    else say "Last check. The settings cannot be recovered afterwards." "Dernière vérification. Les réglages ne pourront pas être récupérés ensuite."; fi
+    read -r -p "$(L "2 of 2. Type 'uninstall' to confirm: " "2 sur 2. Tape « uninstall » pour confirmer : ")" word <&3 || true
+    [ "$word" = uninstall ] || { say "Nothing was changed." "Rien n'a été changé."; exit 0; }
+    printf '\n'
+    if [ $sys = 1 ] && [ "${BLINKERCODE_ROOT:-0}" != 1 ] && ! sudo -n true 2>/dev/null; then
+      say "Your password on this server (nothing shows while you type):" "Ton mot de passe sur ce serveur (rien ne s'affiche pendant la frappe) :"
+      if ! can_sudo || ! sudo -v <&3; then
+        warn "Without administrator rights, these parts would stay. As root, 'blinkercode uninstall' removes everything." \
+             "Sans les droits d'administrateur, ces éléments resteraient. En root, « blinkercode uninstall » retire tout."
+        ask_yn "$(L "Continue without them?" "Continuer sans les retirer ?")" n || { say "Nothing was changed." "Rien n'a été changé."; exit 0; }
+        sys=2
+      fi
+    fi
+  fi
+
+  task "$(L "Stop BlinkerCode" "Arrêter BlinkerCode")" stop_all "$mode" "$dir" || stop_task "BlinkerCode could not be stopped: nothing was deleted." "BlinkerCode n'a pas pu être arrêté : rien n'a été supprimé."
+  if [ $sys = 1 ] && [ "${BLINKERCODE_ROOT:-0}" != 1 ]; then
+    if [ "$DRY_RUN" = 1 ]; then run sudo clean_system
+    else
+      task "$(L "Remove the administrator parts" "Retirer les éléments d'administrateur")" sudo bash -c "$(declare -f clean_system); clean_system \"\$@\"" clean "$(id -u)" "$HOME" $keep "$port" || true
+    fi
+  fi
+  [ -z "$stays" ] || dir=""
+  task "$(L "Delete its files" "Supprimer ses fichiers")" remove_files $keep "$dir" || stop_task "Some files could not be deleted." "Certains fichiers n'ont pas pu être supprimés."
+  [ "$DRY_RUN" = 1 ] && exit 0
+  rm -f "${TMPDIR:-/tmp}"/blinkercode-install-*.log 2>/dev/null || true
+  printf '\n%s\n' "${B}${GRN}$(L "BlinkerCode is uninstalled." "BlinkerCode est désinstallé.")${R}"
+  [ $keep = 0 ] || say "Its settings are waiting in $conf." "Ses réglages attendent dans $conf."
+  say "To install it again:" "Pour le réinstaller :"
+  printf '  curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash\n'
+  [ "${BLINKERCODE_ROOT:-0}" != 1 ] || exit $((77 + keep))  # root takes over for its own part
+  exit 0
+}
+
 # --- Main ----------------------------------------------------------------------------------------
 main() {
   parse_args "$@"
@@ -1111,6 +1338,10 @@ main() {
   case $APP_DIR in
     *[[:space:]%]*) die "The BlinkerCode folder path must not contain spaces or %: $APP_DIR" ;;
   esac
+  if [ "$UNINSTALL" = 1 ]; then
+    if [ "$(id -u)" = 0 ]; then uninstall_as_root; fi
+    uninstall
+  fi
   [ "$AGREED" = 1 ] || banner "$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
   if [ "$(id -u)" = 0 ]; then as_normal_user; fi
   detect_lan

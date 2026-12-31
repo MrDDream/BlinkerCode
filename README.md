@@ -77,6 +77,7 @@ the server, and BlinkerCode notifies you when an agent is done or waiting for yo
 - [Features](#features)
 - [Getting started](#getting-started): [install](#install) · [Docker Compose](#with-docker-compose) · [systemd](#systemd-service-by-hand) · [Coolify / Dokploy](#with-coolify-or-dokploy) · [first login](#first-login)
 - [Updating](#updating)
+- [Uninstalling](#uninstalling)
 - [AI agents](#ai-agents)
 - [Android app](#android-app)
 - [Windows app](#windows-app)
@@ -122,7 +123,7 @@ the server, and BlinkerCode notifies you when an agent is done or waiting for yo
 ### On your PC
 
 - [Windows app](#windows-app) with the same pages as the browser, an icon next to the clock, notifications you can answer, and a
-  small window that opens anywhere with `Ctrl+Alt+B`.
+  small window that opens anywhere with `Ctrl+Alt+B`. A conversation can move to its own window, on another screen.
 - A server can do **without a web interface**: everything is then set up from this app.
 
 ### Made for a private network
@@ -469,6 +470,34 @@ and its `helmshell` services, and the old `HELMSHELL_…` variables are still re
 - **Android**: the new app has a new identifier, so Android treats it as another app. Uninstall Helmshell, install
   BlinkerCode, then pair the phone again (**Settings › Mobile access**).
 
+## Uninstalling
+
+On the server, as your user or as `root`:
+
+```bash
+blinkercode uninstall
+```
+
+You choose between everything and the program only (settings kept for later). The command lists what goes and what stays, then
+asks **twice**: a yes, then the word `uninstall`. Add `--dry-run` to see it without changing anything.
+
+| Deleted | Kept |
+| --- | --- |
+| The program and its services | Your projects, their files and Git history |
+| Settings, password, paired devices, scheduled tasks, statistics and local backups (unless you keep them) | Claude Code, Codex and Antigravity, their accounts and conversations |
+| The `blinkercode` command, administrator permission, Antigravity sandbox fix and firewall opening | Coolify, Dokploy and the sites online |
+
+Inside your projects, the `.blinkercode` folder (attached files) and the restore points stay too. If you changed BlinkerCode's own
+code, its folder is kept.
+
+Without the command (older version, Docker Compose), this does the same:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash -s -- --uninstall
+```
+
+With Coolify or Dokploy, delete the resource there first, then run this line on the server.
+
 ## AI agents
 
 Claude Code, OpenAI Codex and Google Antigravity are independent: install one or more. BlinkerCode finds them
@@ -787,6 +816,7 @@ python3 tests/features.py                # skills, scheduled tasks, models, gate
 python3 tests/access.py                  # encrypted backup and passkeys
 python3 tests/versions.py                # going back, AI comparison and site preview
 python3 tests/setup.py                   # first start wizard and installer
+python3 tests/uninstall.py               # uninstalling, in a throwaway folder
 python3 tests/mobile.py                  # phone gateway: pairing, signatures, allowed routes
 python3 tests/desk.py                    # administration from a PC, server without a web interface
 python3 tests/gardefous.py               # booby-trapped repositories, prompts and messages

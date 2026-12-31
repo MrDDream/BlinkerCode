@@ -62,6 +62,9 @@ jobs:
       - name: Installations from the web interface, AI sign-in and administrator program
         run: python3 tests/setup.py
 
+      - name: Uninstall
+        run: python3 tests/uninstall.py
+
       - name: Update check
         run: python3 tests/test_updates.py
 
