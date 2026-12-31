@@ -12,7 +12,7 @@ _API = [
     ("DELETE", r"/api/me/avatar"),
     ("POST", r"/api/projects"),  # ce qu'un téléphone peut y demander est limité par projects.from_phone
     ("GET", r"/api/claude/history"),
-    ("GET", r"/api/app/apk"),
+    ("GET", r"/api/app/(?:apk|windows|windows/exe)"),
     ("GET", _S + r"/git(?:/diff)?"),
     ("POST", _S + r"/git/(?:commit|suggest)"),
     # Déploiements : suivre, relancer, redémarrer. Ni variables, ni domaines, ni arrêt ou suppression depuis un téléphone

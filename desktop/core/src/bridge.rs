@@ -68,6 +68,10 @@ pub trait Host: Send + Sync {
     /// Boutons dessinés par l'interface, pour la fenêtre `from` : « minimize », « maximize », « close », « drag » ; « state » ne change rien. Vrai si agrandie.
     /// Petite fenêtre : « quick-hide », « quick-show », « quick-drag » ; « main » montre la grande.
     fn window(&self, from: &str, act: &str) -> Result<bool, String>;
+    /// Lance cet installeur, déjà contrôlé, puis ferme l'application : il la rouvrira.
+    fn install(&self, exe: &Path) -> Result<(), String>;
+    /// Clé publique des mises à jour.
+    fn update_key(&self) -> String { crate::update::KEY.into() }
     /// Dossier Téléchargements.
     fn downloads(&self) -> Result<PathBuf, String>;
     /// Montre un fichier dans l'explorateur, sans l'ouvrir.
@@ -391,9 +395,27 @@ impl Bridge {
                 Err(e) => done(Err(e)),
             },
             ("GET", "/app/diagnostic") => ok(&json!({ "text": self.diagnostic() })),
+            ("POST", "/app/update") => self.update(data["install"] == true).await?,
             ("POST", "/app/copy") => done(self.host.copy(data["text"].as_str().unwrap_or_default())),
             _ => return Err(Error::Closed),
         })
+    }
+
+    /// Nouvelle version proposée par le serveur ; `install` : la télécharge, la contrôle et la lance.
+    async fn update(&self, install: bool) -> Result<Reply, Error> {
+        let v = match self.client.json("/api/app/windows").await {
+            Err(Error::Status { code: 403 | 404, .. }) => Value::Null, // serveur plus ancien
+            r => r?,
+        };
+        let new = crate::update::offer(&v, &self.host.update_key(), env!("CARGO_PKG_VERSION"));
+        let Some(o) = new else { return Ok(ok(&json!({ "version": "", "pending": v["pending"] == true }))) };
+        if install {
+            let Some(exe) = crate::update::fetch(&self.client, &o).await? else {
+                return Ok(reply(502, "application/json", json!({ "error": "", "code": "update" }).to_string().into_bytes()));
+            };
+            self.host.install(&exe).map_err(Error::Host)?;
+        }
+        Ok(ok(&json!({ "version": o.version, "size": o.size })))
     }
 
     /// Télécharge une réponse de « /api/… » au fur et à mesure, sans la garder en mémoire.

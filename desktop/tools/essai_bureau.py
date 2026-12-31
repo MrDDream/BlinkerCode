@@ -233,6 +233,8 @@ def main():
                 (pc / "refuse").touch()
                 tab("Page.reload")
                 expect(tab.until("!!document.querySelector('.desk-locked[open]') && !document.querySelector('.side')"), "à l'ouverture : l'écran de verrouillage seul")
+                # La question posée d'elle-même doit être refusée avant : sinon elle ouvre, et il n'y a plus de bouton
+                expect(tab.until("!document.hasFocus() || !!document.querySelector('.desk-locked .hint')?.textContent"), "sa première question est refusée")
                 (pc / "refuse").unlink()
                 (pc / "sans-hello").touch()
                 click("[data-l=ask]")

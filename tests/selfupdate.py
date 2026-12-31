@@ -27,7 +27,7 @@ os.environ.update(HOME=str(BASE), BLINKERCODE_DATA=str(BASE / "data"), TMUX_TMPD
 (BASE / "data").mkdir()
 (BASE / "bin").mkdir()
 sys.path.insert(0, str(ROOT))
-from blinkercode import antigravity, apk_signature, claude, config, installer, mobile_app, projects, selfupdate, updates  # noqa: E402
+from blinkercode import antigravity, apk_signature, claude, config, desktop_app, installer, mobile_app, projects, selfupdate, updates  # noqa: E402
 from blinkercode.mobile_routes import allowed  # noqa: E402
 from blinkercode.util import ApiError, host_run, run, tmux_cmd  # noqa: E402
 
@@ -264,13 +264,15 @@ class GitHub(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         served["hits"] += 1
         served["path"] = self.path
-        self.send_response(served["status"])
+        body = served["body"] if "files" not in served else served["files"].get(self.path)
+        self.send_response(404 if body is None else served["status"])
+        body = body or b""
         if served["status"] == 302:
             self.send_header("Location", served["to"])
-        self.send_header("Content-Length", str(len(served["body"])))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         try:
-            self.wfile.write(served["body"])
+            self.wfile.write(body)
         except ConnectionError:  # refusé avant la fin : c'est ce qu'on attend dans certains essais
             pass
 
@@ -368,6 +370,49 @@ def apk_when():
     assert served["hits"] == hits + 1
 
 
+def windows_app():
+    import base64
+    import json
+    exe = b"MZ" + b"x" * 700_000
+    key = BASE / "windows.pem"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(key)], check=True, capture_output=True)
+    sys.path.insert(0, str(ROOT / "desktop/tools"))
+    import signer
+    named = BASE / "BlinkerCode-Windows-v3.0.0.exe"
+    named.write_bytes(exe)
+    card, public = signer.sign(named, key)
+    assert len(public) == 64 and len(base64.b64decode(card["signature"])) == 64
+    mine = lambda: [n for n in names() if "Windows" in n]  # noqa: E731
+    desktop_app.__version__ = "3.0.0"
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    (FOLDER / "BlinkerCode-Windows-v2.0.0.exe").write_bytes(b"ancien")
+    old = {"version": "2.0.0", "sha256": "0" * 64, "signature": "A" * 86 + "=="}
+    (FOLDER / "BlinkerCode-Windows-v2.0.0.exe.sig").write_text(json.dumps(old))
+    keep = mine()
+    files, good_files = {}, {"/v3.0.0/BlinkerCode-Windows-v3.0.0.exe": exe, "/v3.0.0/BlinkerCode-Windows-v3.0.0.exe.sig": json.dumps(card).encode()}
+    served["files"] = files
+    for change in ({}, {".exe": exe[:-1]}, {".exe": exe + b"x"}, {".sig": b"{}"}, {".sig": json.dumps({**card, "version": "3.0.1"}).encode()}, {".sig": json.dumps({**card, "sha256": "0" * 64}).encode()}):
+        files.clear()
+        files.update({k: change.get(k[-4:], v) for k, v in good_files.items()} if change else {})
+        try:
+            desktop_app.fetch()
+            raise AssertionError(f"accepté : {list(change)}")
+        except (OSError, ValueError):
+            pass
+        assert mine() == keep and desktop_app.info()["version"] == "2.0.0", mine()  # l'ancien reste proposé
+    files.update(good_files)
+    config.update(update_check=False)
+    desktop_app.refresh()
+    time.sleep(0.2)
+    assert mine() == keep  # vérification des mises à jour désactivée
+    config.update(update_check=True)
+    desktop_app.refresh()
+    wait(lambda: desktop_app.info()["version"] == "3.0.0" and len(mine()) == 2)
+    info = desktop_app.info()
+    assert {k: info[k] for k in card} == card and info["size"] == len(exe) and not desktop_app.fetch()
+    served.pop("files")
+
+
 try:
     github = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
     threading.Thread(target=github.serve_forever, daemon=True).start()
@@ -388,6 +433,7 @@ try:
         ("application Android : échec, l'ancienne reste ; réussite, elle part", apk_failures),
         ("application Android compilée par la personne : intacte", apk_own_build),
         ("application Android : seulement si l'accès mobile est activé", apk_when),
+        ("application Windows : complète et avec sa fiche, sinon l'ancienne reste", windows_app),
     ]:
         check(label, fn)
 finally:

@@ -678,8 +678,10 @@ de passe SSH, après t'avoir montré l'empreinte du serveur. Rien de plus à ouv
 Hello à l'ouverture, de changer le raccourci, le démarrage avec Windows et les notifications. **Se déconnecter** retire aussi le
 PC du serveur.
 
-**Mises à jour.** L'application ne se met pas encore à jour toute seule : installe la nouvelle version par-dessus l'ancienne, ton
-PC reste associé.
+**Mises à jour.** Depuis la 0.5.1, une fois ton serveur à jour, l'application propose la version qui va avec : clique sur
+**Installer la version …** dans la barre latérale ou dans **Paramètres**. Elle se ferme, s'installe et se rouvre, et ton PC reste
+associé. Le fichier passe par ton serveur, mais l'application n'accepte que les installeurs signés avec la clé du projet. Depuis la
+0.5.0, installe une fois la 0.5.1 à la main, par-dessus l'ancienne.
 
 ## Travailler avec plusieurs IA
 
@@ -886,7 +888,8 @@ python3 tools/build_site.py --serve 8799   # site et démo sur http://127.0.0.1:
 Publier une version : mets le même numéro dans [`VERSION`](VERSION), `android/app/build.gradle.kts` et `desktop/Cargo.toml`, crée le tag `vX.Y.Z` et pousse-le ; le
 [workflow Docker](.github/workflows/docker.yml) publie l'image. L'APK et l'installeur Windows sont
 joints à la main à la version publiée, après `./gradlew :app:assembleRelease` avec ta propre clé dans
-`android/keystore.properties`, et `desktop/tools/installeur.sh`.
+`android/keystore.properties`, et `desktop/tools/installeur.sh`. À côté de l'installeur, joins son fichier `.sig`, créé par
+`desktop/tools/signer.py` : sans lui, l'application Windows ne propose aucune mise à jour.
 
 </details>
 

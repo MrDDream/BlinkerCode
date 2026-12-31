@@ -137,6 +137,16 @@ impl Host for Desk {
         }.map_err(|e| e.to_string())?;
         Ok(if act == "maximize" { !big } else { big })
     }
+    fn install(&self, exe: &std::path::Path) -> Result<(), String> {
+        // Options de l'installeur de Tauri : sans question, comme une mise à jour, et l'application rouverte à la fin
+        std::process::Command::new(exe).args(["/P", "/UPDATE", "/R"]).spawn().map_err(|e| e.to_string())?;
+        let app = self.app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600)); // le temps de répondre à la page
+            quit(&app);
+        });
+        Ok(())
+    }
     fn downloads(&self) -> Result<std::path::PathBuf, String> {
         self.app.path().download_dir().map_err(|e| e.to_string())
     }

@@ -13,6 +13,7 @@ pub mod site;
 pub mod store;
 pub mod term;
 pub mod tunnel;
+pub mod update;
 
 use std::fmt;
 

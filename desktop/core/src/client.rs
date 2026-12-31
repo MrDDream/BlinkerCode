@@ -463,7 +463,7 @@ fn local(port: u16) -> Url {
 /// Temps laissé à une requête entière. Aucune limite pour ce qui reste ouvert ou peut être gros : la lecture s'en charge.
 fn patience(method: &Method, path: &str, query: Option<&str>) -> Option<Duration> {
     let api = path.strip_prefix("/m").unwrap_or(path);
-    if api == "/api/events" || (api.starts_with("/api/term/") && api.ends_with("/stream")) || (method == Method::GET && api.starts_with("/api/attachments/")) { return None; }
+    if api == "/api/events" || (api.starts_with("/api/term/") && api.ends_with("/stream")) || (method == Method::GET && (api.starts_with("/api/attachments/") || api == "/api/app/windows/exe")) { return None; }
     if api == "/api/alerts" {
         let wait = query.and_then(|q| q.split('&').find_map(|p| p.strip_prefix("wait="))).and_then(|w| w.parse().ok()).unwrap_or(0);
         return Some(Duration::from_secs(wait + 25));

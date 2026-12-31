@@ -37,6 +37,10 @@ impl Host for Dev {
     fn machine(&self) -> (String, String) { ("PC-Essai".into(), "Windows 11".into()) }
     fn window(&self, from: &str, act: &str) -> Result<bool, String> { if act != "state" { self.note(&if from == "main" { format!("window {act}") } else { format!("window {from} {act}") })?; } Ok(false) }
     fn copy(&self, text: &str) -> Result<(), String> { self.note(&format!("copy {text}")) }
+    fn install(&self, exe: &std::path::Path) -> Result<(), String> {
+        self.note(&format!("install {} {}", exe.file_name().unwrap().to_string_lossy(), std::fs::read_to_string(exe).map_err(|e| e.to_string())?.trim()))
+    }
+    fn update_key(&self) -> String { std::fs::read_to_string(self.log.with_file_name("cle-maj")).unwrap_or_else(|_| blinkercode_core::update::KEY.into()) }
     fn downloads(&self) -> Result<PathBuf, String> { Ok(self.log.with_file_name("Telechargements")) }
     fn reveal(&self, path: &std::path::Path) -> Result<(), String> { self.note(&format!("reveal {}", path.file_name().unwrap().to_string_lossy())) }
 }

@@ -7,6 +7,7 @@ import { account, drawMe, loadMe, setAccount, signOut } from './desk-account.js'
 import { homeDialog, sideDialog } from './custom.js';
 import { drawPc, loadPc, pcActs } from './desk-pc.js';
 import { bind } from './router.js';
+import { checkUpdate, drawUpdate } from './desk-update.js';
 import { sshActs, sshAsk, sshButtons, sshFields, sshName, sshRead, sshRow } from './desk-ssh.js';
 import { formDialog } from './dialogs.js';
 import { RIGHT_ICON, RIGHTS } from './devices.js';
@@ -52,11 +53,13 @@ export async function viewDesk(main) {
           <div class="field"><span>${t('Langue')}</span><div class="picks" role="group" aria-label="${t('Langue')}">${[['fr', 'Français'], ['en', 'English']].map(([v, l]) => chosen('lang', v, LANG, `<span class="lgc" aria-hidden="true">${v.toUpperCase()}</span><span class="pick-t"><b>${l}</b></span>`)).join('')}</div></div>
           <div class="field"><span>${t('Présentation')}</span><div class="row" style="gap:8px"><button type="button" class="btn" data-act="side">${ic('columns', 18, 2)}${t('Personnaliser la barre latérale')}</button> <button type="button" class="btn" data-act="home">${ic('home', 18, 2)}${t('Personnaliser l’accueil')}</button></div></div></section>
         <section class="card desk-set"><div class="desk-line"><h2>${t('À propos')}</h2><span class="muted">BlinkerCode ${esc(s.version)}</span></div>
+          <div id="set-update"></div>
           <p class="hint">${t('Le diagnostic contient les versions et la dernière erreur de connexion. Ni adresse, ni contenu.')}</p>
           <div><button type="button" class="btn" data-act="diag">${ic('copy', 18, 2)}${t('Copier le diagnostic')}</button> <button type="button" class="btn ghost" data-act="licences">${ic('file', 18, 2)}${t('Licences des composants')}</button></div></section>
       </div></div>`;
     drawProfile();
     drawPc();
+    drawUpdate();
   };
   const onMe = () => { if ($('#set-me') && document.activeElement?.id !== 'me-name') drawProfile(); };
   document.addEventListener('desk-me', onMe);
@@ -65,6 +68,7 @@ export async function viewDesk(main) {
   const leave = new AbortController();
   onLeave(() => { leave.abort(); document.removeEventListener('desk-me', onMe); document.removeEventListener('desk-ssh', onSsh); });
   draw();
+  checkUpdate();
   bind(main, {
     theme: (el) => {
       const v = el.dataset.v, dark = v === 'oled';

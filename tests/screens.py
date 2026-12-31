@@ -216,8 +216,12 @@ class Tab:
     def until(self, code, wait=8):
         end = time.time() + wait
         while time.time() < end:
-            if self.js(code):
-                return True
+            try:
+                if self.js(code):
+                    return True
+            except RuntimeError as e:
+                if "navigated or closed" not in str(e):  # page en train d'être rechargée : on redemande
+                    raise
             time.sleep(0.05)
         return False
 

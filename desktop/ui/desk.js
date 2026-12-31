@@ -27,6 +27,7 @@ const WHY = {
   'ssh-forward': () => t('Connecté en SSH, mais BlinkerCode ne répond pas sur ce serveur, ou SSH y interdit les tunnels (AllowTcpForwarding).'),
   'ssh-other': () => t('Connecté en SSH, mais ce n’est pas le BlinkerCode attendu qui répond.'),
   talks: () => t('Trop de conversations détachées : ferme d’abord une de leurs fenêtres.'),
+  update: () => t('Le fichier reçu n’est pas celui de BlinkerCode : rien n’a été installé.'),
   shortcut: () => t('Ces touches ne conviennent pas.'),
   key: () => t('Windows n’a pas pu créer ou lire la clé de ce PC.'),
 };

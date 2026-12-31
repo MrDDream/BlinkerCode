@@ -19,6 +19,7 @@ Docker is the only requirement. Everything is built on Linux, the Windows instal
 docker build -t blinkercode-desktop-build tools        # once
 tools/dk cargo test -p blinkercode-core                # tests of the core
 tools/installeur.sh                                    # out/BlinkerCode_<version>_x64-setup.exe
+python3 tools/signer.py BlinkerCode-Windows-v<version>.exe # writes its .sig file, that installed apps ask for before an update
 python3 tools/licences.py                              # ui/licences.txt, again whenever a component changes
 tools/dk sh -c 'cargo install -q --locked cargo-audit; cargo audit'   # known flaws in the components
 ```
@@ -29,6 +30,7 @@ The version in `Cargo.toml` must be the one in `../VERSION` (checked by the test
 
 They start a real server and gateway in a temporary folder, with a fake agent. They need tmux, git, and Chrome (`CHROME=/path/to/chrome`).
 Those with two or three parts take the number first; the last argument is a folder for screenshots.
+Start no container next to them: Chrome then drops its requests (`ERR_NETWORK_CHANGED`).
 
 ```bash
 tools/dk cargo build -p blinkercode-core --example dev # once, and after each change of core/
@@ -39,6 +41,7 @@ python3 tools/essai_detacher.py shots/                 # terminal of a conversat
 python3 tools/essai_projets.py shots/                  # projects, files, Git, preview, tasks, deployments (fake Coolify)
 python3 tools/essai_reglages.py 1 shots/               # 1, 2: administration from the app
 python3 tools/essai_admin.py 1                         # 1, 2, 3: rights and encrypted connection
+python3 tools/essai_maj.py shots/                      # new version: announced, checked, installed (fake installer)
 python3 tools/essai_bureau.py 1 shots/                 # 1, 2: notifications; settings of the PC, small window, lock
 python3 tools/essai_compte.py shots/                   # account, settings, scroll bars
 python3 tools/essai_lien.py shots/                     # pairing links

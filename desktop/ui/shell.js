@@ -7,6 +7,7 @@ import { AGENT_IDS } from './names.js';
 import { agentDef, agentId, agentLogo, agentShort, deployStatus, loadAgents } from './agents.js';
 import { brQ, claudeHash, projectIcon } from './common.js';
 import { openPalette } from './palette.js';
+import { checkUpdate, drawUpdate } from './desk-update.js';
 import { drawPins, loadPersonal, personal, sideList, sideOn } from './personal.js';
 import { loadUsages, USAGE, usageOn, usageTitle, usageTop } from './direct.js';
 import { openPop } from './menus.js';
@@ -54,6 +55,7 @@ export function renderShell() {
         <section class="side-agents side-pins" id="side-pins" aria-label="${t('Épinglées')}" hidden></section>
         <section class="side-agents" id="side-past" aria-label="${t('Conversations passées')}" hidden></section></div>
       <div class="side-foot">
+        <div id="side-update" role="status"></div>
         <div class="side-quota" id="side-quota"></div>
         <div class="side-user"><button type="button" class="side-me" id="desk-me" data-side="me" aria-haspopup="menu" title="${t('Mon compte')}"><span class="side-av" id="side-av" aria-hidden="true"></span>
             <span class="two"><span class="ellipsis" id="side-name"></span><span class="sub desk-link" id="desk-link" role="status"></span></span></button>
@@ -84,9 +86,11 @@ export function renderShell() {
   first = loadHistory();
   loadDeploy();
   connectLive();
+  drawUpdate();
   if (window.__desk) return;
   window.__desk = true;
   followTitles();
+  checkUpdate();
   onLive(() => { drawSide(); loadProjIndex(); });
   let was = '';
   onLink((l) => { drawLink(l); if (l.link === 'up' && was === 'down') { loadProjIndex(true); loadHistory(); loadMe(); loadRights(); } was = l.link; });

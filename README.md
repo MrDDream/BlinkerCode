@@ -663,7 +663,9 @@ after showing you the server's fingerprint. Nothing more to open than the SSH po
 the app opens, and change the shortcut, the start with Windows and the notifications. **Sign out** also removes the PC from the
 server.
 
-**Updates.** The app does not update itself yet: install the new version over the old one, your PC stays paired.
+**Updates.** Since 0.5.1, once your server is up to date, the app offers the matching version: click **Install version …** in the
+sidebar or in **Settings**. It closes, installs and opens again, and your PC stays paired. The file comes through your server, but
+the app only accepts installers signed with the project's key. From 0.5.0, install 0.5.1 by hand once, over the old one.
 
 ## Working with several AIs
 
@@ -866,7 +868,8 @@ python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.
 Releases: set the same number in [`VERSION`](VERSION), `android/app/build.gradle.kts` and `desktop/Cargo.toml`, tag `vX.Y.Z` and push the tag; the
 [Docker workflow](.github/workflows/docker.yml) publishes the image. The APK and the Windows installer are attached
 to the release by hand, after `./gradlew :app:assembleRelease` with your own key in `android/keystore.properties`, and
-`desktop/tools/installeur.sh`.
+`desktop/tools/installeur.sh`. Next to the installer, attach its `.sig` file, made by `desktop/tools/signer.py`: without it, the
+Windows app offers no update.
 
 </details>
 
