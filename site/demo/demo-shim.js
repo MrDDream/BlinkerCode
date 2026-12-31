@@ -1155,7 +1155,10 @@
   /* --- skills and scheduled tasks --- */
   const SK = [
     { name: L('revue-de-code', 'code-review'), description: L('Quand on demande de relire du code ou une branche', 'When asked to review code or a branch'), body: L('Lis le diff en entier, puis classe les problèmes par gravité.', 'Read the whole diff, then rank the issues by severity.'), all: true, projects: [], updated: 0 },
-    { name: L('notes-de-version', 'release-notes'), description: L('Quand on prépare une version à publier', 'When preparing a release'), body: L('Regroupe les changements par thème, en phrases courtes.', 'Group the changes by theme, in short sentences.'), all: false, projects: ['atlas-web'], updated: 0 }];
+    { name: L('notes-de-version', 'release-notes'), description: L('Quand on prépare une version à publier', 'When preparing a release'), body: L('Regroupe les changements par thème, en phrases courtes.', 'Group the changes by theme, in short sentences.'), all: false, projects: ['atlas-web'], updated: 0 },
+    { name: L('test-d-abord', 'test-first'), description: L('Quand on corrige un défaut', 'When fixing a bug'), body: L('Écris un test qui échoue, puis corrige.', 'Write a failing test, then fix it.'), all: true, projects: [], agents: ['claude', 'codex'], updated: 0 },
+    { name: L('accessibilite', 'accessibility'), description: L('Quand une page ou un formulaire change', 'When a page or a form changes'), body: L('Vérifie le clavier, les contrastes et les libellés.', 'Check the keyboard, contrast and labels.'), all: false, projects: ['atlas-web', 'pocket-garden'], agents: ['antigravity'], updated: 0 },
+    { name: L('migration-sql', 'sql-migration'), description: L('Quand le schéma de la base change', 'When the database schema changes'), body: L('Écris aussi le retour en arrière.', 'Write the way back too.'), all: false, projects: ['ledger-api'], agents: ['codex'], updated: 0 }];
   const saveSkill = (b, old) => {
     const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || err(L('Donne un nom au skill', 'Give the skill a name'));
     if (SK.some((x) => x.name === name && x !== old)) err(L('Un skill porte déjà ce nom', 'A skill already has this name'), 409);

@@ -1,7 +1,7 @@
 # BlinkerCode for Windows
 
 The desktop client: a window connected to a BlinkerCode server, over the local network, a VPN, an SSH tunnel or the mobile
-gateway. How to use it is in the [main README](../README.md#windows-app); this page is for people who change it.
+gateway. How to use it is in the [Windows app guide](../docs/windows.md); this page is for people who change it.
 
 - `core/`: Rust library without a window (pairing, signed sessions, live updates, SSH tunnel, the protocol of the interface)
 - `app/`: Tauri 2 window, tray icon, notifications, shortcut, Windows Hello. No Tauri command is open to the page.
