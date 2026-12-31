@@ -1,7 +1,7 @@
 """Installations lancées depuis l'interface web : IA, Coolify, Dokploy, sans terminal.
 
 - Les IA s'installent avec leur script officiel, dans le dossier de la personne, sans droits administrateur.
-- Coolify, Dokploy et le bac à sable de Codex passent par deploy/blinkercode-admin : un programme de root limité à une
+- Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity passent par deploy/blinkercode-admin : un programme de root limité à une
   liste fixe d'actions, activé par install.sh ou depuis Paramètres (voir ce fichier).
 
 L'installation tourne dans une session tmux de l'hôte, avec un journal : elle survit à un redémarrage de BlinkerCode ou
@@ -20,12 +20,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import agents, config, coolify, dokploy
+from . import agents, antigravity, config, coolify, dokploy
 from .i18n import _
 from .util import ApiError, host_run, log_activity, open_url, run, tmux_cmd
 
 ADMIN = "/usr/local/lib/blinkercode/blinkercode-admin"
-ADMIN_VERSION = 1
+ADMIN_VERSION = 2
+SINCE = {"antigravity-sandbox": 2}  # actions ajoutées après la version 1 : l'autorisation est à redonner pour celles-là
 SOURCE = Path(__file__).resolve().parent.parent / "deploy" / "blinkercode-admin"
 DIR = config.DATA_DIR / "installations"
 SESSION = "_installation"
@@ -35,7 +36,7 @@ SCRIPTS = {
     "antigravity": ("https://antigravity.google/cli/install.sh", "bash"),
 }
 UPDATE = "blinkercode"  # mise à jour de BlinkerCode lui-même (voir selfupdate.py)
-NAMES = {UPDATE: "BlinkerCode", "claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "coolify": "Coolify",
+NAMES = {UPDATE: "BlinkerCode", "claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "antigravity-sandbox": "Antigravity", "coolify": "Coolify",
          "coolify-account": "Coolify", "dokploy": "Dokploy"}
 TOOLS = {"coolify": (coolify, 8000), "dokploy": (dokploy, 3000)}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+")
@@ -49,7 +50,7 @@ _watching = threading.Event()
 # --- Programme d'administration ------------------------------------------------------
 
 def admin(force=False):
-    """État du programme d'administration : {"on", "old"?, "tools", "own", "swarm", "memory", "disk"}."""
+    """État du programme d'administration : {"on", "old"? (des actions récentes manquent), "tools", "own", "swarm", "memory", "disk"}."""
     if not force and _admin["res"] is not None and time.time() - _admin["t"] < 30:
         return _admin["res"]
     code, out = host_run(_sudo("status"))
@@ -57,7 +58,7 @@ def admin(force=False):
     if code == 0:
         try:
             d = json.loads(out.splitlines()[-1])
-            res = {"on": d["version"] == ADMIN_VERSION, "old": d["version"] != ADMIN_VERSION, "tools": [x for x in d["tools"].split(",") if x],
+            res = {"on": True, "old": d["version"] < ADMIN_VERSION, "tools": [x for x in d["tools"].split(",") if x],
                    "own": [x for x in d["own"].split(",") if x], "swarm": d["swarm"], "memory": d["memory"], "disk": d["disk"]}
         except (ValueError, KeyError, IndexError, AttributeError):
             pass
@@ -166,6 +167,12 @@ if [ -x "$b" ] && ! timeout 20 "$b" sandbox -- true >/dev/null 2>&1; then
   {_sudo('codex-sandbox')} || true
 fi
 """
+    if kind == "antigravity":
+        # Même chose pour Antigravity : un profil AppArmor pour lui seul, si Ubuntu bloque son isolation et si c'est autorisé
+        out += f"""if [ "$(cat {antigravity.USERNS_SYSCTL} 2>/dev/null)" = 1 ]; then
+  {_sudo('antigravity-sandbox')} || true
+fi
+"""
     return out
 
 
@@ -178,7 +185,7 @@ def start(kind, data=None, host=""):
         account = check_account(data)
     if kind not in SCRIPTS:
         a = admin(force=True)
-        if not a["on"]:
+        if not a["on"] or (a["old"] and kind in SINCE):
             raise ApiError(_("Active d'abord l'autorisation d'administration"), 409)
         if kind in TOOLS and a["tools"]:
             raise ApiError(_("{name} est déjà installé sur ce serveur", name=NAMES[a["tools"][0]]), 409)
@@ -344,6 +351,8 @@ def _finish(code):
     if not error and kind == "codex-sandbox":
         from . import codex
         codex.sandbox_check(force=True)
+    if not error and kind in ("antigravity", "antigravity-sandbox"):
+        antigravity.auto_check(force=True)
     if kind in ("coolify", "coolify-account", "dokploy") and not error:
         job["link"] = "running"
         _write(job)

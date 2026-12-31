@@ -373,7 +373,7 @@ class Antigravity(Agent):
         if out["available"]:
             # Mode auto d'agy utilisable sur l'hôte ? (sinon agy repasse en mode « demander »)
             from . import antigravity
-            out["sandbox"] = antigravity.auto_check()
+            out["sandbox"] = antigravity.auto_check(recheck)
         return out
 
     def mode_ids(self):

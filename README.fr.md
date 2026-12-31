@@ -194,7 +194,7 @@ git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
 <details>
 <summary><b>Ce que permet l'autorisation d'administrateur, et comment la retirer</b></summary>
 
-Coolify, Dokploy et le bac à sable de Codex demandent les droits d'administrateur. L'installeur (ou le bouton
+Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity demandent les droits d'administrateur. L'installeur (ou le bouton
 « Autoriser » des Paramètres) copie pour cela un petit programme, `deploy/blinkercode-admin`, dans
 `/usr/local/lib/blinkercode/`, et une règle sudo qui ne permet de lancer que lui, avec une liste fixe d'actions :
 
@@ -202,6 +202,7 @@ Coolify, Dokploy et le bac à sable de Codex demandent les droits d'administrate
 | --- | --- |
 | `status` | Dire ce qui est installé, la mémoire et le disque |
 | `codex-sandbox` | Installer `bubblewrap` et, sur Ubuntu, charger le profil AppArmor fourni par Ubuntu pour lui seul |
+| `antigravity-sandbox` | Sur Ubuntu, charger un profil AppArmor qui permet au seul `~/.local/bin/agy` d'isoler ses commandes |
 | `coolify`, `dokploy` | Lancer le script officiel, après vérification des ports, de la mémoire et du disque |
 | `coolify-account`, `coolify-link` | Créer ton compte et une clé d'accès, une seule fois, pour un Coolify installé d'ici |
 | `remove` | Retirer le programme et la règle |
@@ -513,11 +514,15 @@ Connecte chacun une fois, dans un terminal : `claude` puis `/login`, `codex logi
   `/remote-control off` dans le terminal le coupe. La fonction doit être activée sur ton compte Google. Codex
   n'a pas d'équivalent pour le CLI sous Linux : l'accès à distance d'OpenAI passe par l'app de bureau ChatGPT
   (macOS, Windows).
+- **« Illegal instruction » à la connexion d'une IA** : il manque au processeur du serveur des instructions dont l'IA a besoin.
+  Antigravity 1.6 demande `pclmulqdq` et SSE4.2 (`grep -c pclmulqdq /proc/cpuinfo` ne doit pas répondre 0). Dans une machine
+  virtuelle, règle le type de processeur sur `host`, puis éteins-la et rallume-la : un redémarrage depuis l'intérieur garde l'ancien.
 - **Mode Automatique d'Antigravity** : il a besoin des espaces de noms utilisateur. Sur Ubuntu 23.10+, AppArmor
   les interdit par défaut (`kernel.apparmor_restrict_unprivileged_userns = 1`) : `agy` repasse alors en mode
-  « demander », et les commandes des tâches de fond sont refusées. Paramètres › Agents te prévient ; le
-  correctif est `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (pour tout le système) ou un
-  profil AppArmor pour `agy`.
+  « demander », et les commandes des tâches de fond sont refusées. Le bouton « Corriger » de
+  Paramètres › Agents (ou l'installation elle-même, une fois l'autorisation d'administration donnée) charge un profil AppArmor
+  pour `agy` seulement ; la protection du reste du système ne change pas. Ce fichier appartient à ton compte : un programme qui
+  tourne déjà avec tes droits pourrait prendre sa place et obtenir le même droit.
 
 ## App Android
 

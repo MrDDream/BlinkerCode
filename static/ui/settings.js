@@ -79,8 +79,8 @@ export async function viewSettings(main) {
         </div></details>
         <details class="agcard" data-ag="antigravity" ${AG_OPEN.has('antigravity') ? 'open' : ''}><summary>${agentLogo('antigravity', 26)}<b>Antigravity</b>${agyInfo.available ? `<span class="pill sm ok"><span class="dot"></span>${t('Installé')}</span>` : `<span class="pill sm warn"><span class="dot"></span>${t('Introuvable')}</span>`}<span data-su-pill="antigravity"></span>${agyInfo.sandbox && !agyInfo.sandbox.ok && agyInfo.available ? `<span class="pill sm warn">${t('À corriger')}</span>` : ''}<span class="grow"></span><span class="hint hide-sm">${esc(permLabel('antigravity'))}</span>${ic('chevronDown', 20, 2)}</summary><div class="agcard-in">
         ${agyInfo.available && agyInfo.sandbox && !agyInfo.sandbox.ok ? `<div class="notice warn stack" style="gap:8px" id="agy-sbx">
-          <span>${t('Le mode Automatique d’Antigravity n’est pas disponible sur ce serveur : AppArmor y interdit les espaces de noms utilisateur. agy repasse alors en mode « demander », et en tâche de fond ses commandes sont refusées. Seul l’Accès complet fonctionne, sans protection.')}</span>
-          <span>${t('Correctif proposé par agy (il assouplit une protection de tout le système), ou un profil AppArmor qui autorise les espaces de noms pour agy :')}</span><code class="mono">${esc(agyInfo.sandbox.fix || '')}</code>
+          <span>${t('Le mode Automatique d’Antigravity n’est pas disponible sur ce serveur : le système l’empêche d’isoler ses commandes. Il demande alors ton accord à chaque fois, et en tâche de fond ses commandes sont refusées.')}</span>
+          <div data-su="antigravity-sandbox"></div>
           <button type="button" class="btn sm" data-act="agy-sbx" style="align-self:flex-start">${ic('refresh', 16, 2)}${t('Vérifier à nouveau')}</button></div>` : ''}
         <div data-su="antigravity"></div>
         <div class="fgrid">

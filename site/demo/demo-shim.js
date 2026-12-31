@@ -1548,7 +1548,7 @@
     return { kind: j.kind, name: j.name, started: j.started, ended: over ? j.started + steps.length * 2 : 0, step: steps[n], link: over && j.tool ? 'done' : '', state: over ? 'done' : 'running',
       log: steps.slice(0, n + 1).map((x) => `${x}: ok`).join('\n'), ...(j.tool ? { tool: j.tool, open: `https://${j.tool}.example.com`, link_detail: '' } : {}) };
   };
-  const suName = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'codex-sandbox': 'Codex', coolify: 'Coolify', dokploy: 'Dokploy' };
+  const suName = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'codex-sandbox': 'Codex', 'antigravity-sandbox': 'Antigravity', coolify: 'Coolify', dokploy: 'Dokploy' };
   route('GET', '/api/setup', () => ({ first: false, job: suJob(), admin: { on: SU.admin, tools: S.settings.deploy_provider ? [S.settings.deploy_provider] : [], own: [], swarm: false, memory: 16000, disk: 200 },
     agents: ['claude', 'codex', 'antigravity'].map((id) => ({ id, label: suName[id], installed: true, account: { on: !SU.out[id], who: SU.out[id] || id !== 'claude' ? '' : 'alex@example.com' } })),
     deploy: { provider: S.settings.deploy_provider || '', coolify: S.settings.deploy_provider === 'coolify', dokploy: S.settings.deploy_provider === 'dokploy' }, initial_password: true }));

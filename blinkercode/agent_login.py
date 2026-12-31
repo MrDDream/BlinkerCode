@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.parse
 
-from . import agents, config
+from . import agents, config, usage
 from .i18n import _
 from .util import ApiError, host_run, log_activity, run, tmux_cmd
 
@@ -21,10 +21,13 @@ FLOWS = {
     "antigravity": {"login": "login --no-browser", "logout": "logout", "status": "login --status", "kind": "code", "hosts": ("accounts.google.com",)},
 }
 END = "@@fin "
+NO_CPU = (132, -4)  # SIGILL : le processeur (souvent celui d'une machine virtuelle) n'a pas les instructions du programme
 TTL = 300
 _seen = {}      # agent -> {"t", "res"}
 _sent = {}      # agent -> heure du dernier code transmis
 _done = {}      # agent -> (heure, dernier résultat) : redit si la première réponse s'est perdue
+_was = {}       # agent -> déjà connecté quand la fenêtre s'est ouverte ?
+_on = {}        # agent -> depuis quand l'IA se dit connectée, alors que sa commande tourne encore
 _lock = threading.Lock()
 
 
@@ -50,7 +53,7 @@ def _session(agent):
 
 
 def account(agent, force=False):
-    """{"on": bool | None, "who"} : None si l'IA n'a pas répondu."""
+    """{"on": bool | None, "who", "cpu"?} : None si l'IA n'a pas répondu ; `cpu` si ce serveur ne peut pas la lancer."""
     if agent not in FLOWS or not agents.get(agent).available():
         return {"on": False, "who": ""}
     hit = _seen.get(agent)
@@ -58,7 +61,9 @@ def account(agent, force=False):
         return hit["res"]
     code, out = host_run(f"timeout 20 {_bin(agent)} {FLOWS[agent]['status']} 2>&1", timeout=25)
     res = {"on": None if code in (124, 127) else code == 0, "who": ""}
-    if agent == "claude":
+    if code in NO_CPU:
+        res = {"on": False, "who": "", "cpu": True}
+    elif agent == "claude":
         try:
             d = json.loads(out[out.index("{"):out.rindex("}") + 1])
             res = {"on": bool(d.get("loggedIn")), "who": str(d.get("email") or "")}
@@ -67,6 +72,8 @@ def account(agent, force=False):
     elif "not logged in" in out.lower():
         res["on"] = False
     _seen[agent] = {"t": time.time(), "res": res}
+    if res["on"] and hit and not hit["res"]["on"]:  # connexion faite ici, ou dans un terminal
+        usage.after_login(agent)
     return res
 
 
@@ -76,6 +83,8 @@ def begin(agent):
         cancel(agent)
         _sent.pop(agent, None)
         _done.pop(agent, None)
+        _on.pop(agent, None)
+        _was[agent] = account(agent)["on"]
         code, out = run(tmux_cmd("new-session", "-d", "-s", _session(agent), "-x", "500", "-y", "60", "-c", str(config.HOME), "bash", "-c",
                                  f"{cmd}; r=$?; echo; echo \"{END}$r\"; sleep 120"), timeout=10)
     if code:
@@ -100,6 +109,8 @@ def read(agent, screen):
     if end:
         ok = end.group(1) == "0"
         lines = [ln.strip() for ln in screen[:end.start()].splitlines() if ln.strip() and "https://" not in ln]
+        if int(end.group(1)) in NO_CPU:
+            out["cpu"] = True
         return dict(out, state="done" if ok else "failed", url="", error="" if ok else (lines[-1] if lines else "")[:300])
     if flow["kind"] == "device":
         m = re.search(r"^\s*([A-Z0-9]{4,5}-[A-Z0-9]{4,6})\s*$", screen, re.M)
@@ -120,10 +131,17 @@ def state(agent):
     out = read(agent, screen)
     if out["state"] == "open" and time.time() - _sent.get(agent, 0) < 60:
         out["state"] = "checking"
+    # La commande peut traîner après la connexion : on n'attend pas sa fin si l'IA se dit connectée depuis un moment
+    if out["state"] in ("open", "checking") and _was.get(agent) is False and (agent in _sent or out["kind"] == "device"):
+        if account(agent, force=True)["on"]:
+            if time.time() - _on.setdefault(agent, time.time()) >= 2:
+                out.update(state="done", url="", code="")
     if out["state"] == "done":
         cancel(agent)
         _welcome(agent)
         out["account"] = account(agent, force=True)
+        if _was.get(agent):  # autre compte : les chiffres de l'ancien ne valent plus
+            usage.after_login(agent)
         log_activity(_("{agent} connecté à son compte", agent=agents.get(agent).label), "security")
         _done[agent] = (time.time(), out)
     return out

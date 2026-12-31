@@ -22,7 +22,7 @@ from pathlib import Path
 from . import config, follow
 from .actions import describe
 from .i18n import _
-from .util import from_phone, host_copy
+from .util import from_phone, host_copy, host_run
 
 # Modes proposés -> options d'agy. Les trois premiers sont les modes d'agy (--mode) ; « accès complet »
 # approuve tout (--dangerously-skip-permissions).
@@ -38,21 +38,29 @@ SID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 STATUSLINE = Path(__file__).resolve().parent / "agy_statusline.py"
 
 
+PROFILES = "/etc/apparmor.d"
 USERNS_SYSCTL = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
-USERNS_FIX = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+USERNS_TTL = 120
+_userns = {"t": 0.0, "bin": "", "ok": False}
 
 
-def auto_check():
+def auto_check(force=False):
     """Le mode auto d'agy (bac à sable) est-il possible ici ? Sur Ubuntu 23.10+, AppArmor interdit par défaut les
     espaces de noms utilisateur : agy prévient sur stderr et repasse en mode « demander » (en tâche de fond, toute
-    commande est alors refusée)."""
+    commande est alors refusée). Un profil AppArmor pour agy seul lève ce blocage (deploy/blinkercode-admin)."""
     try:
         restricted = USERNS_SYSCTL.read_text().strip() == "1"
     except OSError:
         restricted = False
     if not restricted:
         return {"ok": True}
-    return {"ok": False, "fix": USERNS_FIX, "detail": "kernel.apparmor_restrict_unprivileged_userns = 1"}
+    b, now = bin(), time.time()
+    if force or _userns["bin"] != b or now - _userns["t"] > USERNS_TTL:
+        # Les profils sont lus sur l'hôte : celui de BlinkerCode, ou un autre écrit à la main pour ce même fichier
+        code, _out = host_run(f'f=$(readlink -f "$(command -v {shlex.quote(b)})") && [ -n "$f" ] || exit 1\n'
+                              f'for p in {PROFILES}/*; do [ -f "$p" ] && grep -qF -- "$f" "$p" && grep -qE "^[[:space:]]*(allow )?userns" "$p" && exit 0; done; exit 1', timeout=15)
+        _userns.update(t=now, bin=b, ok=code == 0)
+    return {"ok": _userns["ok"]}
 
 
 def bin():  # noqa: A001 — même nom que dans le registre des agents

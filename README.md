@@ -191,7 +191,7 @@ git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
 <details>
 <summary><b>What the administrator permission allows, and how to remove it</b></summary>
 
-Coolify, Dokploy and the Codex sandbox need administrator rights. For that, the installer (or the "Allow" button in
+Coolify, Dokploy and the Codex and Antigravity sandboxes need administrator rights. For that, the installer (or the "Allow" button in
 Settings) copies a small program, `deploy/blinkercode-admin`, to `/usr/local/lib/blinkercode/`, with a sudo rule that
 only allows running this program, with a fixed list of actions:
 
@@ -199,6 +199,7 @@ only allows running this program, with a fixed list of actions:
 | --- | --- |
 | `status` | Tell what is installed, the memory and the disk |
 | `codex-sandbox` | Install `bubblewrap` and, on Ubuntu, load the AppArmor profile Ubuntu provides for it alone |
+| `antigravity-sandbox` | On Ubuntu, load an AppArmor profile that lets `~/.local/bin/agy` alone isolate its commands |
 | `coolify`, `dokploy` | Run the official script, after checking the ports, memory and disk |
 | `coolify-account`, `coolify-link` | Create your account and one access key, once, for a Coolify installed from here |
 | `remove` | Remove the program and the rule |
@@ -505,10 +506,14 @@ in once, in a terminal: `claude` then `/login`, `codex login --device-auth`, or 
   code, to follow the session from the web or your phone with the same Google account. `/remote-control off`
   in the terminal turns it off. Your Google account must have the feature enabled. Codex has no equivalent
   for the CLI on Linux: OpenAI's remote access goes through the ChatGPT desktop app (macOS, Windows).
+- **"Illegal instruction" when connecting an AI**: the processor of the server lacks instructions the AI needs. Antigravity 1.6
+  requires `pclmulqdq` and SSE4.2 (`grep -c pclmulqdq /proc/cpuinfo` must not answer 0). In a virtual machine, set the processor
+  type to `host`, then shut it down and start it again: restarting from inside keeps the old processor.
 - **Antigravity's Automatic mode** needs user namespaces. On Ubuntu 23.10+, AppArmor forbids them by default
   (`kernel.apparmor_restrict_unprivileged_userns = 1`): `agy` then falls back to asking, and background tasks
-  have their commands refused. Settings › Agents warns you; the fix is
-  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (system-wide) or an AppArmor profile for `agy`.
+  have their commands refused. The "Fix" button in Settings › Agents (or the installation itself, once BlinkerCode has the
+  administrator permission) loads an AppArmor profile for `agy` alone; the system-wide protection stays on. That file belongs
+  to your account: a program already running as you could take its place and get the same right.
 
 ## Android app
 

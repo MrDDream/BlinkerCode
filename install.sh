@@ -51,7 +51,7 @@ Usage: install.sh [options]
   --projects PATH       Projects folder (default: ~/projects, or ~/projets in French, or the one that exists).
   --port N              Port of BlinkerCode, for the web interface and the apps (default: 8787).
   --networks CIDRs      Comma-separated networks allowed to connect (default: detected LAN + VPN).
-  --admin               Let BlinkerCode install Coolify, Dokploy and the Codex sandbox from the web interface
+  --admin               Let BlinkerCode install Coolify, Dokploy and the Codex and Antigravity sandboxes from the web interface
                         (sudo, once). On an existing installation, does only that.
   --no-admin            Do not give that permission.
   --remove-admin        Take that permission back, then stop.
@@ -617,8 +617,8 @@ quick_plan() {
   else item "make it reachable only from: ${NETWORKS//,/, } (port $PORT)" "le rendre accessible seulement depuis : ${NETWORKS//,/, } (port $PORT)"; fi
   [ -z "$FIREWALL" ] || item "open this port in the $FIREWALL firewall, for these addresses only" "ouvrir ce port dans le pare-feu $FIREWALL, pour ces adresses seulement"
   if [ "$OPT_ADMIN" = 1 ]; then
-    item "let BlinkerCode install Coolify, Dokploy and the Codex sandbox as administrator, only when you ask for it" \
-         "permettre à BlinkerCode d'installer Coolify, Dokploy et le bac à sable de Codex en administrateur, seulement quand tu le demandes"
+    item "let BlinkerCode install Coolify, Dokploy and the Codex and Antigravity sandboxes as administrator, only when you ask for it" \
+         "permettre à BlinkerCode d'installer Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity en administrateur, seulement quand tu le demandes"
     printf '    %s\n' "${DIM}$(L "To take this back later: $ADMIN remove (with sudo), or in Settings." "À retirer quand tu veux dans les Paramètres, ou avec : sudo $ADMIN remove")${R}"
   fi
   printf '\n'
@@ -909,8 +909,8 @@ choose_admin() {
   step 7 "Installations from the browser" "Installations depuis le navigateur"
   if [ "$OPT_ADMIN" = 0 ]; then return 0; fi
   if [ "$OPT_ADMIN" != 1 ]; then
-    say "BlinkerCode can install Coolify, Dokploy and the Codex sandbox when you ask for it in the browser. For that, one small program of a fixed list of actions gets administrator rights. Anyone signed in to BlinkerCode could then start these installations." \
-        "BlinkerCode peut installer Coolify, Dokploy et le bac à sable de Codex quand tu le demandes dans le navigateur. Pour cela, un petit programme, limité à une liste fixe d'actions, reçoit les droits d'administrateur. Toute personne connectée à BlinkerCode pourrait alors lancer ces installations."
+    say "BlinkerCode can install Coolify, Dokploy and the Codex and Antigravity sandboxes when you ask for it in the browser. For that, one small program of a fixed list of actions gets administrator rights. Anyone signed in to BlinkerCode could then start these installations." \
+        "BlinkerCode peut installer Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity quand tu le demandes dans le navigateur. Pour cela, un petit programme, limité à une liste fixe d'actions, reçoit les droits d'administrateur. Toute personne connectée à BlinkerCode pourrait alors lancer ces installations."
     ask_yn "$(L "Allow it (sudo, once)?" "L'autoriser (sudo, une seule fois) ?")" y_no_sudo || return 0
   fi
   setup_admin || warn "Not done: you can allow it later in Settings." "Pas fait : tu pourras l'autoriser plus tard dans les Paramètres."
@@ -1076,7 +1076,7 @@ main() {
   if [ -n "$APP_DIR" ] && [ "$AGREED" != 1 ]; then
     if [ "$OPT_ADMIN" = 1 ] && { [ -f "$SERVICE_FILE" ] || [ -f "$APP_DIR/deploy/.env" ]; }; then
       setup_admin
-      ok "BlinkerCode can now install Coolify, Dokploy and the Codex sandbox from the browser." "BlinkerCode peut maintenant installer Coolify, Dokploy et le bac à sable de Codex depuis le navigateur."
+      ok "BlinkerCode can now install Coolify, Dokploy and the Codex and Antigravity sandboxes from the browser." "BlinkerCode peut maintenant installer Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity depuis le navigateur."
       exit 0
     fi
     check_existing
