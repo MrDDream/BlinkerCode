@@ -43,7 +43,7 @@ Anywhere, without a VPN   phone ── HTTPS ──> proxy ──> mobile gatewa
 
 **Set it up**
 
-1. Download `BlinkerCode-Android-v<version>.apk` from the [latest release](https://github.com/MrDDream/BlinkerCode/releases/latest)
+1. Download `BlinkerCode-Android-v<version>.apk` from the [latest release](https://mrddream.github.io/BlinkerCode/download/android/)
    on your phone and open it. Android asks once whether your browser may install apps.
 2. In **Settings › Mobile access**, choose **Local network or VPN**, then **Turn on mobile access**: there is nothing to install or
    type. Or choose **From anywhere, without a VPN**, then where the gateway goes:
@@ -62,7 +62,7 @@ Mobile access** to switch to the direct connection.
 The gateway follows BlinkerCode's updates. With Docker Compose you can also start it by hand:
 `docker compose --profile mobile -f deploy/docker-compose.yml --env-file deploy/.env up -d`.
 
-**Build it** (only to change the app: the ready-made APK is in the [latest release](https://github.com/MrDDream/BlinkerCode/releases/latest))
+**Build it** (only to change the app: the ready-made APK is in the [latest release](https://mrddream.github.io/BlinkerCode/download/android/))
 
 ```bash
 cd android                        # JDK 21 and the Android SDK (ANDROID_HOME) required

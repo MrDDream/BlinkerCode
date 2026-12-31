@@ -302,21 +302,6 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 Avec Coolify ou Dokploy, redéploie la ressource.
 
-### Tu viens de Helmshell
-
-Le projet s'appelait Helmshell jusqu'à la version 0.3. Une installation existante continue de marcher après la mise à
-jour : réglages, mots de passe, sessions ouvertes et sauvegardes sont gardés. **La version 0.3 n'annonce pas cette mise à
-jour**, car le dépôt a changé de nom : fais-la une fois à la main. Elle continue
-d'utiliser `~/.config/helmshell` et ses services `helmshell`, et les anciennes variables `HELMSHELL_…` sont toujours lues.
-
-- **Installateur ou systemd** : lance `install.sh` depuis ton dossier actuel, ou `git pull` puis redémarre `helmshell`.
-- **Docker Compose** : lance `install.sh` depuis ton dossier actuel et accepte la mise à jour. Il renomme les variables
-  de `deploy/.env` (une copie est gardée) et retire l'ancien conteneur.
-- **Coolify ou Dokploy** : ton fichier Compose actuel continue de marcher avec un dossier cloné. Pour passer au nouveau,
-  renomme les variables et ajoute `BLINKERCODE_CONFIG=.config/helmshell`.
-- **Android** : la nouvelle application a un nouvel identifiant, Android la voit donc comme une autre. Désinstalle
-  Helmshell, installe BlinkerCode, puis associe de nouveau le téléphone (**Paramètres › Accès mobile**).
-
 ## Désinstaller
 
 Sur le serveur, avec ton utilisateur ou en `root` :

@@ -95,7 +95,7 @@ BlinkerCode se met à jour en **un clic**, depuis le badge qui annonce chaque no
 Pilote les trois agents depuis ton téléphone : écris, dicte, envoie une photo, lis un plan, approuve une commande depuis la
 notification. L'application parle directement à ton serveur, sans service tiers.
 
-**[Télécharger l'APK](https://github.com/MrDDream/BlinkerCode/releases/latest)** (Android 8 ou plus récent) · [La configurer](docs/fr/android.md)
+**[Télécharger l'APK](https://mrddream.github.io/BlinkerCode/download/android/)** (Android 8 ou plus récent) · [La configurer](docs/fr/android.md)
 
 ## Application Windows
 
@@ -109,7 +109,7 @@ notification. L'application parle directement à ton serveur, sans service tiers
 Les mêmes pages dans leur propre fenêtre, une icône près de l'horloge, et `Ctrl+Alt+B` pour demander quelque chose depuis n'importe
 quel programme.
 
-**[Télécharger l'installeur](https://github.com/MrDDream/BlinkerCode/releases/latest)** (Windows 11) · [La configurer](docs/fr/windows.md)
+**[Télécharger l'installeur](https://mrddream.github.io/BlinkerCode/download/windows/)** (Windows 11) · [La configurer](docs/fr/windows.md)
 
 L'installeur n'est pas signé pour Windows, qui te demande de confirmer : **Informations complémentaires › Exécuter quand même**.
 
@@ -118,7 +118,7 @@ L'installeur n'est pas signé pour Windows, qui te demande de confirmer : **Info
 | Guide | Ce qu'on y trouve |
 | --- | --- |
 | [Fonctions](docs/fr/features.md) | Tout ce que fait BlinkerCode, écran par écran |
-| [Installer, mettre à jour, désinstaller](docs/fr/install.md) | Toutes les façons d'installer, options, première connexion, mises à jour, [passage depuis Helmshell](docs/fr/install.md#tu-viens-de-helmshell) |
+| [Installer, mettre à jour, désinstaller](docs/fr/install.md) | Toutes les façons d'installer, options, première connexion, mises à jour |
 | [Agents IA](docs/fr/agents.md) | Claude Code, Codex, Antigravity, modèles locaux, comparer et déléguer |
 | [Application Android](docs/fr/android.md) | Association, accès de l'extérieur, notifications |
 | [Application Windows](docs/fr/windows.md) | Association, droits, tunnel SSH, mises à jour |

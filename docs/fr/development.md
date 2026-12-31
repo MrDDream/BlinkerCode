@@ -14,7 +14,7 @@ python3 tests/uninstall.py               # désinstallation, dans un dossier jet
 python3 tests/mobile.py                  # passerelle du téléphone : association, signatures, routes permises
 python3 tests/desk.py                    # administration depuis un PC, serveur sans interface web
 python3 tests/gardefous.py               # dépôts, consignes et messages piégés
-python3 tests/legacy.py                  # installation faite sous l’ancien nom (Helmshell)
+python3 tests/legacy.py                  # installation faite sous l’ancien nom
 python3 tests/routine.py                 # relais entre IA, sauvegarde automatique et résumé du jour
 python3 tests/test_updates.py            # vérification des mises à jour contre une fausse API GitHub
 python3 tests/selfupdate.py              # mise à jour en un clic, app Android proposée aux téléphones
@@ -37,7 +37,7 @@ desktop/       application Windows (Rust, Tauri), dont l'interface est assemblé
 static/        interface (JS sans framework ni compilation), vendor/, icônes, traductions
 deploy/        docker-compose.yml, .env.example, script du conteneur, services systemd
 docs/          les guides, en anglais et en français (fr/)
-site/          site web (GitHub Pages) : page d'accueil, démo en ligne
+site/          site web (GitHub Pages) : page d'accueil, démo en ligne ; chaque release le reconstruit avec ses liens de téléchargement
 tests/         test de fumée, mises à jour, traductions, contrôle JavaScript
 tools/         bibliothèques, icônes, logos, construction du site et captures
 Dockerfile     image publiée sur ghcr.io/mrddream/blinkercode

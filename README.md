@@ -93,7 +93,7 @@ It updates in **one click**, from the badge that announces each new version.
 Drive the three agents from your phone: write, dictate, send a photo, read a plan, approve a command from the notification. It
 talks to your server directly, with no third-party service.
 
-**[Download the APK](https://github.com/MrDDream/BlinkerCode/releases/latest)** (Android 8 or later) · [Set it up](docs/android.md)
+**[Download the APK](https://mrddream.github.io/BlinkerCode/download/android/)** (Android 8 or later) · [Set it up](docs/android.md)
 
 ## Windows app
 
@@ -106,18 +106,16 @@ talks to your server directly, with no third-party service.
 
 The same pages in a window of their own, an icon next to the clock, and `Ctrl+Alt+B` to ask something from any program.
 
-**[Download the installer](https://github.com/MrDDream/BlinkerCode/releases/latest)** (Windows 11) · [Set it up](docs/windows.md)
+**[Download the installer](https://mrddream.github.io/BlinkerCode/download/windows/)** (Windows 11) · [Set it up](docs/windows.md)
 
 The installer is not signed for Windows, which asks you to confirm: **More info › Run anyway**.
-
-<a name="coming-from-helmshell"></a>
 
 ## Documentation
 
 | Guide | What is in it |
 | --- | --- |
 | [Features](docs/features.md) | Everything BlinkerCode does, screen by screen |
-| [Install, update, uninstall](docs/install.md) | Every way to install, options, first login, updates, [coming from Helmshell](docs/install.md#coming-from-helmshell) |
+| [Install, update, uninstall](docs/install.md) | Every way to install, options, first login, updates |
 | [AI agents](docs/agents.md) | Claude Code, Codex, Antigravity, local models, comparing and delegating |
 | [Android app](docs/android.md) | Pairing, access from outside, notifications |
 | [Windows app](docs/windows.md) | Pairing, rights, SSH tunnel, updates |

@@ -2,7 +2,7 @@
 
 # Windows app
 
-**[Download the installer](https://github.com/MrDDream/BlinkerCode/releases/latest)** (`BlinkerCode-Windows-v<version>.exe`)
+**[Download the installer](https://mrddream.github.io/BlinkerCode/download/windows/)** (`BlinkerCode-Windows-v<version>.exe`)
 
 An app for Windows 11 (not tested yet on Windows 10), connected to your server: the same pages as the web interface, plus an icon next to the clock,
 notifications you can answer, and a small window that opens anywhere with `Ctrl+Alt+B`. Nothing else runs on the PC. It installs

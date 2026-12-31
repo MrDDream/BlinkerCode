@@ -2,6 +2,7 @@
 """Assemble le site GitHub Pages de BlinkerCode dans _site/ (bibliothèque standard uniquement).
 
     python3 tools/build_site.py              # construit _site/
+    python3 tools/build_site.py --latest     # boutons de téléchargement vers les fichiers de la dernière release (GitHub)
     python3 tools/build_site.py --serve 8791 # construit puis sert _site/ sous /BlinkerCode/ (comme GitHub Pages)
 
 _site/        = copie de site/ (page d'accueil, captures…)
@@ -21,6 +22,9 @@ import re
 import shutil
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import downloads  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -118,7 +122,7 @@ main{text-align:center;padding:16px}a{color:#006A60;font-weight:600}</style></he
 """
 
 
-def build():
+def build(latest=False):
     if not STATIC.is_dir():
         fail("dossier static/ introuvable")
     for f in SHIM_SCRIPTS:
@@ -167,6 +171,20 @@ def build():
     shim = DEMO / "demo-shim.js"
     shim.write_text(shim.read_text(encoding="utf-8").replace("__BLINKERCODE_VERSION__", version()), encoding="utf-8")
     (OUT / ".nojekyll").write_text("")
+    # 6. Téléchargements : le fichier de la dernière release, ou la page des releases sans --latest
+    files = {}
+    if latest:
+        try:
+            files = downloads.pick(downloads.releases())
+            home = OUT / "index.html"
+            home.write_text(downloads.fill(home.read_text(encoding="utf-8"), files), encoding="utf-8")
+        except (OSError, ValueError, KeyError) as e:
+            fail(f"téléchargements : {e}")
+        print("build_site: " + ", ".join(f"{s} {f[0]}" for s, f in files.items()))
+    for system in downloads.FILES:
+        folder = OUT / "download" / system
+        folder.mkdir(parents=True)
+        folder.joinpath("index.html").write_text(downloads.page(system, files[system][1] if files else f"{downloads.REPO}/releases/latest"), encoding="utf-8")
     if problems:
         fail("références absolues restantes (elles casseraient sous /BlinkerCode/demo/) :\n  " + "\n  ".join(problems))
     files = sum(1 for p in OUT.rglob("*") if p.is_file())
@@ -217,8 +235,9 @@ def serve(port):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--serve", type=int, metavar="PORT", help="sert _site/ sous /BlinkerCode/ après la construction")
+    ap.add_argument("--latest", action="store_true", help="liens directs vers les fichiers de la dernière release")
     args = ap.parse_args()
-    build()
+    build(args.latest)
     if args.serve:
         serve(args.serve)
 

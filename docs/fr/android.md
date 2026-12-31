@@ -44,7 +44,7 @@ De partout, sans VPN   téléphone ── HTTPS ──> proxy ──> passerelle
 
 **Mise en place**
 
-1. Télécharge `BlinkerCode-Android-v<version>.apk` depuis la [dernière version](https://github.com/MrDDream/BlinkerCode/releases/latest)
+1. Télécharge `BlinkerCode-Android-v<version>.apk` depuis la [dernière version](https://mrddream.github.io/BlinkerCode/download/android/)
    sur ton téléphone et ouvre-le. Android demande une fois si ton navigateur peut installer des apps.
 2. Dans **Paramètres › Accès mobile**, choisis **Réseau local ou VPN**, puis **Activer l'accès mobile** : il n'y a rien à installer
    ni à saisir. Ou choisis **De partout, sans VPN**, puis où va la passerelle :
@@ -63,7 +63,7 @@ propre port (8788) : retire-la dans **Paramètres › Accès mobile** pour passe
 La passerelle suit les mises à jour de BlinkerCode. Avec Docker Compose, tu peux aussi la lancer à la main :
 `docker compose --profile mobile -f deploy/docker-compose.yml --env-file deploy/.env up -d`.
 
-**Compilation** (seulement pour modifier l'app : l'APK prêt à installer est dans la [dernière version](https://github.com/MrDDream/BlinkerCode/releases/latest))
+**Compilation** (seulement pour modifier l'app : l'APK prêt à installer est dans la [dernière version](https://mrddream.github.io/BlinkerCode/download/android/))
 
 ```bash
 cd android                        # JDK 21 et SDK Android (ANDROID_HOME) nécessaires

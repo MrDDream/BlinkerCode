@@ -77,6 +77,9 @@ jobs:
       - name: JavaScript syntax
         run: python3 tests/check_js.py static/*.js static/ui/*.js site/demo/*.js site/assets/*.js
 
+      - name: Download links of the website
+        run: python3 tests/test_downloads.py
+
       - name: Website build
         run: python3 tools/build_site.py
 
