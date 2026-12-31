@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BlinkerCode installer: interactive, bilingual (English / Français), safe to re-run.
+# BlinkerCode installer: interactive, in English (French in the first menu or with --lang fr), safe to re-run.
 #
 #   curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash
 #   # or, from a clone:
@@ -45,7 +45,7 @@ Usage: install.sh [options]
   --headless            Without a web interface: BlinkerCode is set up from the desktop app (systemd only).
   --yes                 Accept the default answers (non-interactive). Never installs packages and
                         never runs sudo: those defaults are "no".
-  --lang en|fr          Language of the installer and initial language of BlinkerCode.
+  --lang en|fr          Language of the installer and initial language of BlinkerCode (default: en).
   --mode systemd|docker Installation mode (default: systemd).
   --dir PATH            Where to clone BlinkerCode when the installer is piped (default: ~/blinkercode).
   --projects PATH       Projects folder (default: ~/projects, or ~/projets in French, or the one that exists).
@@ -449,11 +449,6 @@ find_checkout() {
   dir=$(cd "$(dirname "$src")" && pwd)
   [ -f "$dir/server.py" ] && [ -f "$dir/blinkercode/__init__.py" ] || return 1
   APP_DIR=$dir
-}
-
-guess_language() {
-  if [ -n "$OPT_LANG" ]; then UI_LANG=$OPT_LANG; return 0; fi
-  case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in fr*|FR*) UI_LANG=fr ;; *) UI_LANG=en ;; esac
 }
 
 # First screen: quick or custom, and the other language
@@ -1063,7 +1058,7 @@ final_message() {
 # --- Main ----------------------------------------------------------------------------------------
 main() {
   parse_args "$@"
-  guess_language
+  UI_LANG=${OPT_LANG:-en}  # always English unless asked: the language of the system is not used
   if [ "$REMOVE_ADMIN" = 1 ]; then
     if [ -x "$ADMIN" ]; then run $SUDO "$ADMIN" remove; fi
     ok "BlinkerCode has no administrator permission any more." "BlinkerCode n'a plus d'autorisation d'administrateur."

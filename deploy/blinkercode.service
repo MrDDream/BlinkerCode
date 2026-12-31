@@ -1,5 +1,5 @@
 [Unit]
-Description=BlinkerCode — console web projets & sessions Claude
+Description=BlinkerCode, web console for your projects and coding agents
 After=network-online.target
 
 [Service]
@@ -11,7 +11,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=on-failure
 RestartSec=3
-# Ne tue que le serveur web à l'arrêt : le serveur tmux (et donc les sessions Claude) continue.
+# Stopping it only stops the web server: the tmux server, and so the agent sessions, keep running.
 KillMode=process
 
 [Install]

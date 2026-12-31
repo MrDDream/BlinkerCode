@@ -164,7 +164,7 @@ Il te faut un **serveur Linux** avec systemd (Ubuntu, Debian, Fedora, Arch, open
 le joindre. Colle cette ligne dans son terminal :
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash -s -- --lang fr
 ```
 
 Choisis « Rapide » : l'installeur dit ce qu'il va faire, demande un seul accord, puis installe ce qui manque, lance
@@ -174,6 +174,8 @@ BlinkerCode et affiche une adresse et un mot de passe. **Ouvre cette adresse : l
 2. Installe ton IA (Claude Code, Codex, Antigravity) et connecte-la à ton compte, sans terminal.
 3. Si tu veux mettre des projets en ligne, installe Coolify ou Dokploy : le compte et la liaison se font tout seuls.
 4. Relie ton téléphone, si tu as un nom de domaine.
+
+L'installeur est en anglais par défaut : `--lang fr` le met en français, comme le choix « Français » de son premier menu.
 
 Tout peut être passé, et se retrouve ensuite dans les Paramètres. Relance la même ligne plus tard pour **mettre à jour**.
 
@@ -186,7 +188,7 @@ Tu préfères lire le script avant :
 
 ```bash
 git clone https://github.com/MrDDream/BlinkerCode.git ~/blinkercode
-~/blinkercode/install.sh
+~/blinkercode/install.sh --lang fr
 ```
 
 <details>
@@ -244,7 +246,7 @@ Puis `~/blinkercode/install.sh`, choix « Personnalisé » : dossier, port, rés
 | Option | Effet |
 | --- | --- |
 | `--yes` | Accepter les valeurs par défaut (ne lance jamais sudo) |
-| `--lang en\|fr` | Langue de l'installeur et langue initiale de BlinkerCode |
+| `--lang en\|fr` | Langue de l'installeur et langue initiale de BlinkerCode (anglais par défaut) |
 | `--mode systemd\|docker` | Mode d'installation |
 | `--dir CHEMIN` | Où cloner BlinkerCode |
 | `--projects CHEMIN` | Dossier des projets |
@@ -440,7 +442,7 @@ d'avant revient (sauf avec Coolify : remets le numéro d'avant dans `BLINKERCODE
 
 ```bash
 # Installeur (garde tes réglages)
-~/blinkercode/install.sh
+~/blinkercode/install.sh --lang fr
 
 # systemd
 cd ~/blinkercode && git pull --ff-only && systemctl --user restart blinkercode

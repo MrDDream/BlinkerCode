@@ -243,7 +243,7 @@ Then `~/blinkercode/install.sh`, choice "Custom": folder, port, networks, passwo
 | Option | Effect |
 | --- | --- |
 | `--yes` | Accept the defaults (never runs sudo) |
-| `--lang en\|fr` | Language of the installer and initial language of BlinkerCode |
+| `--lang en\|fr` | Language of the installer and initial language of BlinkerCode (default: English) |
 | `--mode systemd\|docker` | Installation mode |
 | `--dir PATH` | Where to clone BlinkerCode |
 | `--projects PATH` | Projects folder |
