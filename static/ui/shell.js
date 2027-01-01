@@ -151,14 +151,16 @@ export function indexProjects(list) {
   projIndexAt = Date.now();
   drawSide();
 }
-export async function loadProjIndex() {
-  if (Date.now() - projIndexAt < 55000) return;
+let projIndexing = null;  // demande en cours : la page qui arrive pendant ce temps l'attend aussi, au lieu d'une liste vide
+export function loadProjIndex() {
+  if (Date.now() - projIndexAt < 55000) return projIndexing || Promise.resolve();
   projIndexAt = Date.now();
-  try { indexProjects(await api('GET', '/api/projects')); } catch (_) { projIndexAt = 0; }
+  projIndexing = api('GET', '/api/projects').then(indexProjects).catch(() => { projIndexAt = 0; }).finally(() => { projIndexing = null; });
+  return projIndexing;
 }
 // État d'un agent en une phrase ; rang : celui qui attend une réponse d'abord, puis ceux qui travaillent
 export function agentLine(r) {
-  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté · shell') };
+  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté') };
   if (r.status === 'waiting') return { rank: 0, dot: 'warn', text: t('Attend ta réponse') };
   if (r.status === 'busy') return { rank: 1, dot: 'accent', text: r.since ? t('Travaille depuis {time}', { time: since(r.since) }) : t('Travaille…') };
   return { rank: 2, dot: '', text: r.since ? t('Prêt · {ago}', { ago: ago(r.since) }) : t('Prêt') };

@@ -13,7 +13,9 @@ import io.github.mrddream.blinkercode.data.Fetch
 import io.github.mrddream.blinkercode.data.GitInfo
 import io.github.mrddream.blinkercode.data.Schedule
 import io.github.mrddream.blinkercode.data.Session
+import io.github.mrddream.blinkercode.data.FoundSkill
 import io.github.mrddream.blinkercode.data.Skill
+import io.github.mrddream.blinkercode.data.SkillSource
 import io.github.mrddream.blinkercode.data.fetchUpdate
 import io.github.mrddream.blinkercode.data.install
 import java.util.TimeZone
@@ -24,6 +26,15 @@ import kotlinx.coroutines.launch
 
 suspend fun AppViewModel.loadSkills() { quietly { api.skills() }?.let { skills = it } }
 fun AppViewModel.saveSkill(old: String?, s: Skill, done: () -> Unit) = action { api.saveSkill(old, s); done(); loadSkills() }
+fun AppViewModel.findSkills(text: String) = action { found = api.findSkills(text) }
+fun AppViewModel.findSkills(from: SkillSource, done: () -> Unit) = action { found = api.findSkills(from); done() }
+fun AppViewModel.importSkills(picks: List<FoundSkill>, all: Boolean, projects: List<String>, agents: List<String>, done: () -> Unit) = action {
+    val n = api.importSkills(picks, all, projects, agents).size
+    message = getApplication<Application>().inLanguage(prefs.language).resources.getQuantityString(R.plurals.skills_imported, n, n)
+    found = null
+    done()
+    loadSkills()
+}
 fun AppViewModel.deleteSkill(name: String) = action { api.deleteSkill(name); loadSkills() }
 
 suspend fun AppViewModel.loadSchedules() { quietly { api.schedules() }?.let { schedules = it } }

@@ -320,7 +320,9 @@ def _fail(ip, status=401):
 
 
 def pair(data, ip, desk=False):
-    """Demande d'ajout : {pub, name, model, mac}. L'appareil reste « en attente » jusqu'à la validation dans BlinkerCode."""
+    """Demande d'ajout : {pub, name, model, mac}. L'appareil reste « en attente » jusqu'à la validation dans BlinkerCode.
+    Un PC peut aussi se présenter à la passerelle, avec son propre lien : il n'y aura jamais que les droits d'un téléphone,
+    l'administration passant par l'entrée directe. L'inverse est refusé."""
     if _blocked(ip):
         raise Denied(429)
     pub, name, model, mac = (str(data.get(k) or "") for k in ("pub", "name", "model", "mac"))
@@ -329,8 +331,9 @@ def pair(data, ip, desk=False):
     except ValueError:
         raise _fail(ip, 403) from None
     with _lock:
-        if not _pairing or _pairing["exp"] < time.time() or _pairing["desk"] != desk:
+        if not _pairing or _pairing["exp"] < time.time() or (desk and not _pairing["desk"]):
             raise _fail(ip, 403)
+        desk = _pairing["desk"]
         s, rights = _pairing["secret"], _pairing["rights"]
         if not hmac.compare_digest(_mac(s, _label_of(desk) + "-pair", pub, name, model).hexdigest(), mac.lower()):
             raise _fail(ip, 403)

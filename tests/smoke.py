@@ -1535,6 +1535,10 @@ def main():
                 from datetime import datetime, timezone
                 d = datetime.fromtimestamp(r["seven_day"]["resets_at"], timezone.utc)
                 assert (d.month, d.day, d.hour, d.minute) == (11, 21, 4, 0), d
+                r = U.parse_usage("Current session: 12% used · 43m of 5h · resets Dec 31, 12:30pm (UTC)\n"
+                                  "Current week (all models): 7% used · day 6 of 7 · resets Jan 2, 2027, 4am (UTC)\nCurrent week (Opus): 0% used\n")
+                assert r["five_hour"]["used_percentage"] == 12 and r["five_hour"]["resets_at"], r
+                assert r["seven_day"] == {"used_percentage": 7, "resets_at": 1798862400} and r["seven_day_opus"]["resets_at"] is None, r
                 assert U.parse_usage("rien d'utile") == {}
             check("utilisation de Claude (sortie de /usage)", usage_cli_parse)
             def usage_every():

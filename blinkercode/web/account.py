@@ -199,4 +199,5 @@ def r_personal(req, m):
 @route("PUT", r"/api/personal")
 def r_personal_save(req, m):
     d = req.json()
-    return personal.save({k: d[k] for k in ("pins", "snippets") if k in d} if req.mobile else d)  # l'accueil est celui du web
+    # D'un appareil : ni l'accueil ni la barre du web, et les archives une par une (sa liste peut être ancienne)
+    return personal.save({k: d[k] for k in ("pins", "snippets", "archive", "unarchive") if k in d} if req.mobile else d)

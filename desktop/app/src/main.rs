@@ -5,12 +5,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Host, kind}, client::Client, live::Live, store::{Settings, Store}};
+use blinkercode_core::{alerts::{self, Note}, bridge::{Bridge, Caller, Host, MAIN, TALK, kind}, client::Client, live::Live, store::{Settings, Store}, update::{Kind, Offer}};
 use serde_json::{Value, json};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_global_shortcut::ShortcutState;
 
+#[cfg(not(windows))]
+mod install;
+#[cfg(not(windows))]
+mod linux;
+#[cfg(not(windows))]
+mod portal;
 mod quick;
 mod system;
 mod tray;
@@ -23,10 +29,13 @@ const SITE_SCHEME: &str = "blinkersite";
 const SITE: &str = if cfg!(windows) { "http://blinkersite.{}.localhost" } else { "blinkersite://{}.localhost" };
 /// Une règle CSP n'accepte de joker qu'en tête du nom.
 const FRAMES: &str = if cfg!(windows) { "http://*.localhost" } else { "blinkersite:" };
-const MAIN: &str = "main";
 const QUICK: &str = "quick";
 /// Donné par Windows à l'ouverture de la session : l'application reste près de l'horloge.
 const HIDDEN: &str = "--hidden";
+/// Ouvre la petite fenêtre : pour un raccourci créé dans les réglages du bureau.
+const NEW: &str = "--quick";
+/// Preuve d'un clic, passée par un second lancement (linux.rs).
+const TOKEN: &str = "--token=";
 /// Verrou choisi, aucune fenêtre à l'écran depuis ce temps : Windows Hello est redemandé.
 const AWAY: Duration = Duration::from_secs(5 * 60);
 
@@ -48,7 +57,8 @@ impl Host for Desk {
     }
     fn notify(&self, n: &Note) {
         let (app, tag) = (self.app.clone(), n.tag.clone());
-        let r = self.toasts.show(n, move |arg, text| {
+        let fr = self.app.try_state::<Arc<Bridge>>().is_some_and(|b| b.french());
+        let r = self.toasts.show(n, fr, move |arg, text| {
             let (app, tag) = (app.clone(), tag.clone());
             tauri::async_runtime::spawn(async move {
                 let b = app.state::<Arc<Bridge>>().inner().clone();
@@ -60,8 +70,26 @@ impl Host for Desk {
     fn dismiss(&self, tag: &str) {
         self.toasts.dismiss(tag);
     }
-    fn focused(&self) -> bool {
-        self.app.get_webview_window(MAIN).is_some_and(|w| w.is_focused().unwrap_or(false))
+    fn focused(&self) -> Option<String> {
+        self.app.webview_windows().into_iter().find(|(_, w)| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)).map(|(l, _)| l)
+    }
+    fn detach(&self, label: &str, page: &str) -> Result<(), String> {
+        let (app, label, page) = (self.app.clone(), label.to_owned(), page.to_owned());
+        // Comme la petite fenêtre : jamais depuis l'événement lui-même
+        std::thread::spawn(move || if let Err(e) = talk(&app, &label, &page) {
+            eprintln!("conversation détachée : {e}");
+            app.state::<Arc<Bridge>>().closed(&label);
+        });
+        Ok(())
+    }
+    fn raise(&self, label: &str) {
+        if let Some(w) = self.app.get_webview_window(label) { front(&w); }
+    }
+    fn close(&self, label: &str) {
+        if let Some(w) = self.app.get_webview_window(label) { let _ = w.close(); }
+    }
+    fn title(&self, label: &str, text: &str) {
+        if let Some(w) = self.app.get_webview_window(label) { let _ = w.set_title(if text.is_empty() { "BlinkerCode" } else { text }); }
     }
     fn apply(&self, before: &Settings, after: &Settings) -> Result<(), String> {
         if before.shortcut != after.shortcut {
@@ -71,16 +99,16 @@ impl Host for Desk {
             }
             self.taken.lock().unwrap().clear();
         }
+        if before.granted != after.granted { grant(&self.app, after)?; }
         if before.autostart != after.autostart { system::autostart(after.autostart)?; }
         tray::set(&self.app, after).map_err(|e| e.to_string())
     }
     fn status(&self) -> Value {
-        json!({ "hello": system::hello().name(), "blocked": self.toasts.blocked(), "shortcut": *self.taken.lock().unwrap(), "toast": *self.silent.lock().unwrap() })
+        json!({ "hello": system::hello().name(), "blocked": self.toasts.blocked(), "icons": system::icons(), "keys": system::keys(), "shortcut": *self.taken.lock().unwrap(), "toast": *self.silent.lock().unwrap() })
     }
     fn verify(&self) -> Result<bool, String> {
         let fr = self.app.state::<Arc<Bridge>>().french();
-        let quick = self.app.get_webview_window(QUICK).filter(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
-        let w = quick.or_else(|| self.app.get_webview_window(MAIN)).ok_or("window")?;
+        let w = self.focused().and_then(|l| self.app.get_webview_window(&l)).or_else(|| self.app.get_webview_window(MAIN)).ok_or("window")?;
         #[cfg(windows)]
         let hwnd = w.hwnd().map_err(|e| e.to_string())?.0 as isize;
         #[cfg(not(windows))]
@@ -91,14 +119,14 @@ impl Host for Desk {
         let w = self.app.get_webview_window(QUICK);
         if let Some(w) = &w { let _ = w.hide(); }
         std::thread::sleep(Duration::from_millis(250)); // le temps que Windows redessine ce qui était dessous
-        let r = system::shot();
+        let r = system::shot(&self.app);
         if let Some(w) = &w { let _ = w.show(); let _ = w.set_focus(); }
         r
     }
     fn machine(&self) -> (String, String) {
         (gethostname::gethostname().to_string_lossy().into_owned(), system::version())
     }
-    fn window(&self, act: &str) -> Result<bool, String> {
+    fn window(&self, from: &str, act: &str) -> Result<bool, String> {
         if let Some(act) = act.strip_prefix("quick-") {
             let w = self.app.get_webview_window(QUICK).ok_or("window")?;
             return match act {
@@ -109,7 +137,7 @@ impl Host for Desk {
             }.map(|()| false).map_err(|e| e.to_string());
         }
         if act == "main" { show(&self.app); }
-        let w = self.app.get_webview_window(MAIN).ok_or("window")?;
+        let w = self.app.get_webview_window(if act != "main" && from.starts_with(TALK) { from } else { MAIN }).ok_or("window")?;
         let big = w.is_maximized().unwrap_or(false);
         match act {
             "minimize" => w.minimize(),
@@ -120,6 +148,18 @@ impl Host for Desk {
             _ => return Ok(big),
         }.map_err(|e| e.to_string())?;
         Ok(if act == "maximize" { !big } else { big })
+    }
+    fn kind(&self) -> Option<Kind> {
+        system::kind()
+    }
+    fn install(&self, file: &std::path::Path, o: &Offer) -> Result<(), String> {
+        system::install(file, o)?;
+        let app = self.app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600)); // le temps de répondre à la page
+            quit(&app);
+        });
+        Ok(())
     }
     fn downloads(&self) -> Result<std::path::PathBuf, String> {
         self.app.path().download_dir().map_err(|e| e.to_string())
@@ -132,15 +172,31 @@ impl Host for Desk {
     }
 }
 
+fn front(w: &WebviewWindow) {
+    system::wake(w);
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
 /// Ramène la fenêtre devant, même réduite ou fermée.
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        front(&w);
         // Son bouton dans la barre des tâches est neuf : le point est à reposer
         if let Some(b) = app.try_state::<Arc<Bridge>>() { tray::count(app, b.live.peek().waiting()); }
     }
+}
+
+fn grant(app: &AppHandle, s: &Settings) -> Result<(), String> {
+    let to = app.clone();
+    system::grant(s.granted, &s.shortcut, s.lang != "en", move || quick::toggle(&to))
+}
+
+/// Un second lancement : ce qu'il demandait, dans l'application déjà ouverte.
+fn again(app: &AppHandle, args: &[String]) {
+    if let Some(t) = args.iter().find_map(|a| a.strip_prefix(TOKEN)) { system::token(t); }
+    if args.iter().any(|a| a == NEW) { quick::toggle(app) } else { show(app) }
 }
 
 fn quit(app: &AppHandle) {
@@ -176,36 +232,22 @@ async fn watch(app: AppHandle, bridge: Arc<Bridge>) {
             was = n;
             tray::count(&app, n);
         }
-        let there = [MAIN, QUICK].iter().filter_map(|w| app.get_webview_window(w)).any(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+        let there = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
         if there || bridge.locked() { seen = Instant::now(); } else if seen.elapsed() > AWAY { bridge.lock(); }
         let _ = tokio::time::timeout(Duration::from_secs(10), live.changed()).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
 }
 
-fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let data = app.path().app_local_data_dir()?;
-    std::fs::create_dir_all(&data)?;
-    let client = Arc::new(Client::new(Arc::new(Store::open(&data)), system::identity(&data))?);
-    let live = Arc::new(Live::default());
-    let desk = Arc::new(Desk { app: app.handle().clone(), toasts: system::Toasts::new(&app.config().identifier), taken: Mutex::default(), silent: Mutex::default() });
-    let bridge = Arc::new(Bridge::new(client.clone(), live.clone(), desk.clone(), ORIGIN, SITE, FRAMES));
-    app.manage(bridge.clone());
-    let chosen = client.store.get();
-    if let Err(e) = quick::shortcut(app.handle(), &chosen.shortcut) { *desk.taken.lock().unwrap() = e; }
-    if chosen.autostart { let _ = system::autostart(true); } // le programme a pu changer de place
-    // Sans icône, une fenêtre cachée serait introuvable
-    let hidden = tray::set(app.handle(), &chosen).is_ok() && chosen.tray && std::env::args().any(|a| a == HIDDEN);
-    tauri::async_runtime::spawn(async move { live.run(&client).await });
-    tauri::async_runtime::spawn(alerts::run(bridge.clone()));
-    tauri::async_runtime::spawn(watch(app.handle().clone(), bridge));
-
+/// Fenêtre de l'interface, sans barre du système : la grande, ou une conversation détachée. `hidden` : prête, mais pas montrée.
+fn window(app: &AppHandle, label: &str, page: &str, size: (f64, f64), least: (f64, f64), hidden: bool) -> Result<(), Box<dyn std::error::Error>> {
     let loaded = Arc::new(AtomicBool::new(false));
     let seen = loaded.clone();
-    let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::CustomProtocol(format!("{ORIGIN}/").parse()?))
+    let builder: WebviewWindowBuilder<'_, Wry, AppHandle> = WebviewWindowBuilder::new(app, label, WebviewUrl::CustomProtocol(format!("{ORIGIN}/{page}").parse()?));
+    let window = builder
         .title("BlinkerCode")
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(480.0, 480.0)
+        .inner_size(size.0, size.1)
+        .min_inner_size(least.0, least.1)
         .decorations(false) // boutons et déplacement : ui/window.js
         .shadow(true)
         .visible(false) // montrée une fois la page dessinée, sans éclair blanc
@@ -230,31 +272,68 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Conversation dans sa propre fenêtre. Sa place est retenue : elle se rouvre sur l'écran où on l'avait mise.
+fn talk(app: &AppHandle, label: &str, page: &str) -> Result<(), Box<dyn std::error::Error>> {
+    window(app, label, &format!("talk.html{page}"), (760.0, 820.0), (420.0, 420.0), false)
+}
+
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    system::begin();
+    let data = app.path().app_local_data_dir()?;
+    std::fs::create_dir_all(&data)?;
+    let client = Arc::new(Client::new(Arc::new(Store::open(&data)), system::identity(&data))?);
+    let live = Arc::new(Live::default());
+    let desk = Arc::new(Desk { app: app.handle().clone(), toasts: system::Toasts::new(&app.config().identifier), taken: Mutex::default(), silent: Mutex::default() });
+    let bridge = Arc::new(Bridge::new(client.clone(), live.clone(), desk.clone(), ORIGIN, SITE, FRAMES));
+    app.manage(bridge.clone());
+    let chosen = client.store.get();
+    if let Err(e) = quick::shortcut(app.handle(), &chosen.shortcut) { *desk.taken.lock().unwrap() = e; }
+    if chosen.granted && system::wayland() { let (app, s) = (app.handle().clone(), chosen.clone()); std::thread::spawn(move || if let Err(e) = grant(&app, &s) { eprintln!("raccourci : {e}") }); }
+    if chosen.autostart { let _ = system::autostart(true); } // le programme a pu changer de place
+    // Sans icône, une fenêtre cachée serait introuvable
+    let hidden = tray::set(app.handle(), &chosen).is_ok() && chosen.tray && std::env::args().any(|a| a == HIDDEN || a == NEW);
+    tauri::async_runtime::spawn(async move { live.run(&client).await });
+    tauri::async_runtime::spawn(alerts::run(bridge.clone()));
+    tauri::async_runtime::spawn(watch(app.handle().clone(), bridge));
+
+    window(app.handle(), MAIN, "", (1280.0, 820.0), (480.0, 480.0), hidden)?;
+    // À l'ouverture de la session, la place des icônes arrive parfois après l'application. Toujours aucune : la fenêtre se montre
+    let app = app.handle().clone();
+    if std::env::args().any(|a| a == NEW) { quick::toggle(&app); }
+    if hidden { std::thread::spawn(move || if !(0..20).any(|i| { if i > 0 { std::thread::sleep(Duration::from_secs(1)); } system::icons() }) { show(&app) }); }
+    Ok(())
+}
+
 fn main() {
     // Lancé par ssh pour poser une question : aucune fenêtre
     if let Some(code) = blinkercode_core::tunnel::helper() { std::process::exit(code); }
+    if let Some(code) = system::first() { std::process::exit(code); }
+    system::relay();
     let done = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| again(app, &args)))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, e| if e.state() == ShortcutState::Pressed { quick::toggle(app) }).build())
         .plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[QUICK]).with_state_flags(
             tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
         .on_window_event(|w, e| match e {
-            WindowEvent::CloseRequested { api, .. } => {
+            WindowEvent::CloseRequested { api, .. } if !w.label().starts_with(TALK) => {
                 api.prevent_close();
                 if w.label() == MAIN { closing(w.app_handle()); } else { let _ = w.hide(); }
             }
-            WindowEvent::Focused(true) if w.label() == MAIN => {
-                let b = w.state::<Arc<Bridge>>().inner().clone();
-                tauri::async_runtime::spawn(async move { b.alerts.seen(&b) });
+            WindowEvent::Destroyed if w.label().starts_with(TALK) => if let Some(b) = w.try_state::<Arc<Bridge>>() { b.closed(w.label()); },
+            WindowEvent::Focused(true) if w.label() != QUICK => {
+                let (b, label) = (w.state::<Arc<Bridge>>().inner().clone(), w.label().to_owned());
+                tauri::async_runtime::spawn(async move { b.alerts.seen(&b, &label) });
             }
             _ => {}
         })
-        .register_asynchronous_uri_scheme_protocol(SCHEME, |ctx, request, responder| {
-            if ![MAIN, QUICK].contains(&ctx.webview_label()) {
+        .register_asynchronous_uri_scheme_protocol(SCHEME, |ctx, mut request, responder| {
+            let from = ctx.webview_label();
+            if ![MAIN, QUICK].contains(&from) && !from.starts_with(TALK) {
                 responder.respond(tauri::http::Response::builder().status(403).body(Vec::new()).expect("réponse"));
                 return;
             }
             let Some(bridge) = ctx.app_handle().try_state::<Arc<Bridge>>().map(|b| b.inner().clone()) else { return };
+            request.extensions_mut().insert(Caller(from.to_owned()));
             tauri::async_runtime::spawn(async move { responder.respond(bridge.handle(request).await) });
         })
         .register_asynchronous_uri_scheme_protocol(SITE_SCHEME, |ctx, request, responder| {

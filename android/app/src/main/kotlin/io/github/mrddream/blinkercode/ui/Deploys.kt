@@ -1,5 +1,10 @@
 package io.github.mrddream.blinkercode.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,7 +47,7 @@ fun DeploysScreen(vm: AppViewModel) {
         val list = all.filter { it.name.contains(query.trim(), true) }.sortedWith(compareBy({ it.running }, { it.name.lowercase() }))
         if (list.isEmpty()) Text(stringResource(if (all.isEmpty()) R.string.deploys_none else R.string.no_result), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp)) {
-            items(list, { it.uuid }) { a -> Entry(a.name, listOf(appState(a), a.source).filter(String::isNotEmpty).joinToString(" · "), { open = a.uuid }) { AppDot(a) } }
+            items(list, { it.uuid }) { a -> Entry(a.name, listOf(appState(a), sites(a.fqdn).firstOrNull()?.substringAfter("://") ?: a.source).filter(String::isNotEmpty).joinToString(" · "), { open = a.uuid }) { AppDot(a) } }
         }
     }
     apps?.firstOrNull { it.uuid == open }?.let { a -> AppSheet(vm, a, { turn++ }) { open = null } }
@@ -77,6 +82,10 @@ private fun AppSheet(vm: AppViewModel, a: DeployApp, onChange: () -> Unit, onClo
             return@Sheet
         }
         Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { AppDot(a); Text(listOf(appState(a), a.source).filter(String::isNotEmpty).joinToString(" · "), style = MaterialTheme.typography.bodyMedium) }
+        val context = LocalContext.current
+        for (url in sites(a.fqdn)) Entry(url.substringAfter("://"), "", { try { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } catch (_: ActivityNotFoundException) { } }, tail = { Icon(painterResource(R.drawable.ic_open), stringResource(R.string.open_site), Modifier.size(20.dp)) }) {
+            Icon(painterResource(R.drawable.ic_globe), null, Modifier.size(22.dp))
+        }
         Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
             Button({ ask = "deploy" }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), !vm.busy) { Text(stringResource(R.string.redeploy), textAlign = TextAlign.Center) }
             FilledTonalButton({ ask = "restart" }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), !vm.busy) { Text(stringResource(R.string.restart_app), textAlign = TextAlign.Center) }

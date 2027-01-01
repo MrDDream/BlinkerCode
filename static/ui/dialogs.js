@@ -10,9 +10,9 @@ export function closeOutside(d) {
   d.addEventListener('pointerdown', (e) => { from = out(e); });
   d.addEventListener('click', (e) => { if (from && out(e)) d.close(); from = false; });
 }
-export function formDialog(html, onSave, okLabel = t('Enregistrer')) {
+export function formDialog(html, onSave, okLabel = t('Enregistrer'), cls = '') {
   const d = document.createElement('dialog');
-  d.className = 'startdlg fdlg';
+  d.className = `startdlg fdlg ${cls}`;
   d.innerHTML = `<form>${html}<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>${t('Annuler')}</button><button class="btn primary">${esc(okLabel)}</button></div></form>`;
   document.body.append(d);
   const f = $('form', d);

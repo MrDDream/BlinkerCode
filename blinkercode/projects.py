@@ -1606,7 +1606,7 @@ class _ClaudeLog(follow.Log):
 
     def __init__(self, path):
         super().__init__(path)
-        self.out, self.title, self.calls = [], "", {}
+        self.out, self.title, self.calls, self.cmd = [], "", {}, False
 
     def event(self, e, at):
         from . import attachments
@@ -1621,10 +1621,26 @@ class _ClaudeLog(follow.Log):
         if kind in ("custom-title", "ai-title"):
             self.title = e.get("customTitle") or e.get("aiTitle") or self.title
             return
-        if kind not in ("user", "assistant") or e.get("isMeta") or e.get("isSidechain"):
+        local = kind == "system" and e.get("subtype") == "local_command"
+        if not local and kind not in ("user", "assistant") or e.get("isMeta") or e.get("isSidechain"):
             return
-        content = (e.get("message") or {}).get("content")
+        content = e.get("content") if local else (e.get("message") or {}).get("content")
         when = e.get("timestamp") or ""
+        if (local or kind == "user") and isinstance(content, str) and content.lstrip().startswith("<"):
+            said, shown = _command(content), re.match(r"\s*<local-command-std(?:out|err)>(.*)</local-command-std", content, re.S)
+            if said is not None:
+                self.cmd = bool(said)
+                if said:
+                    out.append({"role": "user", "text": said[:8000], "when": when})
+                return
+            if shown:  # réponse d'une commande de Claude Code (/context, /cost…) : elle ne passe pas par le modèle
+                text = ANSI_RE.sub("", shown[1]).strip("\n")
+                if self.cmd and text.strip():
+                    out.append({"role": "assistant", "text": f"```\n{text[:8000]}\n```" if "\n" in text else text[:8000], "when": when})
+                self.cmd = False
+                return
+        if local:
+            return
         if isinstance(content, str):
             if kind == "user" and (not content.startswith("<") or _pasted(content)):
                 out.append({"role": "user", "text": content[:8000], "when": when})
@@ -1692,6 +1708,19 @@ def _session_label(slug, title):
     return title in names or any(title.startswith(f"{n} · ") for n in names)
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+SILENT = ("exit", "quit", "clear", "remote-control", "rc")  # tapées par BlinkerCode, ou sans rien à lire
+
+
+def _command(text):
+    """« /nom suite » d'une commande tapée dans Claude Code ; « » si elle ne se montre pas ; None si ce n'en est pas une."""
+    m = re.search(r"<command-name>\s*/?([^<]+?)\s*</command-name>", text)
+    if not m:
+        return None
+    args = re.search(r"<command-args>(.*?)</command-args>", text, re.S)
+    return "" if m[1] in SILENT else f"/{m[1]} {args[1].strip() if args else ''}".strip()
+
+
 def _pasted(text):
     """Un long message collé est entouré d'une balise par Claude Code ; les autres « <… » sont des messages internes."""
     return text.startswith("<pasted_content")
@@ -1736,7 +1765,7 @@ def transcripts(slug, limit=8):
                                 c = json.loads(line)["message"]["content"]
                                 if isinstance(c, list):
                                     c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-                                first = re.sub(r"^<pasted_content[^>]*>\s*", "", str(c).strip())[:120]
+                                first = (_command(str(c)) or re.sub(r"^<pasted_content[^>]*>\s*", "", str(c).strip()))[:120]
                             except (ValueError, KeyError, TypeError):
                                 pass
         except OSError:

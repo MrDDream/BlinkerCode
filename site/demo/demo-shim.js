@@ -113,7 +113,7 @@
       coolify_server_uuid: '', coolify_environment: 'production', domain_suffix: 'example.com', default_mode: 'acceptEdits',
       claude_bin: `${D.home}/.local/bin/claude`, dokploy_url: '', dokploy_public_url: '', dokploy_project_id: '', dokploy_environment_id: '',
       dokploy_server_id: '', ntfy_url: 'https://ntfy.example.com/blinkercode-7f3k9q2m', public_url: 'https://blinkercode.example.com',
-      notify_service: 'ntfy', gotify_url: '', default_agent: '', codex_bin: '/usr/local/bin/codex', codex_default_mode: 'auto', codex_usage_every: 5,
+      notify_service: 'ntfy', gotify_url: '', default_agent: '', codex_bin: '/usr/local/bin/codex', codex_default_mode: 'auto', local_ai_url: '', codex_usage_every: 5,
       antigravity_bin: `${D.home}/.local/bin/agy`, antigravity_default_mode: 'auto', antigravity_usage_every: 5, language: LANG,
       deploy_provider: 'coolify', notify_done: true, usage_every: 5, update_check: true,
       access: { lan: true, vpn: true, vpn_cidrs: [], domain: true, domains: ['blinkercode.example.com'], trusted_proxies: ['10.0.1.0/24'], ips: [] },
@@ -1145,20 +1145,30 @@
     r.model = String(b.model || '');
     return repoState(p, q.get('branch') || null, agent);
   });
+  route('GET', `${PP}/chat/commands`, (q, b, m) => {
+    const agent = agentQ(q), mine = SK.filter((x) => (x.all || (x.projects || []).includes(m.slug)) && (!(x.agents || []).length || x.agents.includes(agent)));
+    return [...mine.map((x) => ({ name: x.name, description: x.description, hint: '', text: `/${x.name}`, own: false })),
+      ...(q.get('stage') ? [] : [{ name: 'compact', description: L('Résume la conversation pour libérer du contexte', 'Sums up the conversation to free context'), hint: '', text: '/compact', own: true }])];
+  });
   route('GET', `${PP}/chat/files`, () => ({ sent: [], edited: [] }));
 
   /* --- skills and scheduled tasks --- */
   const SK = [
     { name: L('revue-de-code', 'code-review'), description: L('Quand on demande de relire du code ou une branche', 'When asked to review code or a branch'), body: L('Lis le diff en entier, puis classe les problèmes par gravité.', 'Read the whole diff, then rank the issues by severity.'), all: true, projects: [], updated: 0 },
-    { name: L('notes-de-version', 'release-notes'), description: L('Quand on prépare une version à publier', 'When preparing a release'), body: L('Regroupe les changements par thème, en phrases courtes.', 'Group the changes by theme, in short sentences.'), all: false, projects: ['atlas-web'], updated: 0 }];
+    { name: L('notes-de-version', 'release-notes'), description: L('Quand on prépare une version à publier', 'When preparing a release'), body: L('Regroupe les changements par thème, en phrases courtes.', 'Group the changes by theme, in short sentences.'), all: false, projects: ['atlas-web'], updated: 0 },
+    { name: L('test-d-abord', 'test-first'), description: L('Quand on corrige un défaut', 'When fixing a bug'), body: L('Écris un test qui échoue, puis corrige.', 'Write a failing test, then fix it.'), all: true, projects: [], agents: ['claude', 'codex'], updated: 0 },
+    { name: L('accessibilite', 'accessibility'), description: L('Quand une page ou un formulaire change', 'When a page or a form changes'), body: L('Vérifie le clavier, les contrastes et les libellés.', 'Check the keyboard, contrast and labels.'), all: false, projects: ['atlas-web', 'pocket-garden'], agents: ['antigravity'], updated: 0 },
+    { name: L('migration-sql', 'sql-migration'), description: L('Quand le schéma de la base change', 'When the database schema changes'), body: L('Écris aussi le retour en arrière.', 'Write the way back too.'), all: false, projects: ['ledger-api'], agents: ['codex'], updated: 0 }];
   const saveSkill = (b, old) => {
     const name = String(b.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || err(L('Donne un nom au skill', 'Give the skill a name'));
     if (SK.some((x) => x.name === name && x !== old)) err(L('Un skill porte déjà ce nom', 'A skill already has this name'), 409);
-    const x = Object.assign(old || {}, { name, description: b.description, body: b.body, all: !!b.all, projects: b.projects || [], updated: now() });
+    const x = Object.assign(old || {}, { name, description: b.description, body: b.body, all: !!b.all, projects: b.projects || [], agents: (b.agents || []).length === 3 ? [] : b.agents || [], files: (old && old.files) || [], updated: now() });
     if (!old) SK.push(x);
     return { ...x };
   };
   const skillOf = (n) => SK.find((x) => x.name === n) || err(L('Skill introuvable', 'Skill not found'), 404);
+  route('POST', '/api/skills/import', () => err(L('Indisponible dans la démo : elle ne lit aucun dépôt.', 'Not available in the demo: it reads no repository.'), 403));
+  route('GET', '/api/local-ai', () => ({ on: !!S.settings.local_ai_url, models: [], error: S.settings.local_ai_url ? L('Indisponible dans la démo.', 'Not available in the demo.') : '' }));
   route('GET', '/api/skills', () => SK.map((x) => ({ ...x })));
   route('POST', '/api/skills', (q, b) => saveSkill(b));
   route('PUT', '/api/skills/(?<name>[a-z0-9-]+)', (q, b, m) => saveSkill(b, skillOf(m.name)));
@@ -1484,10 +1494,15 @@
       projects: P.flatMap((p, i) => ['claude', 'codex'].map((agent) => ({ slug: p.slug, name: p.name, agent, tokens: part(agent, [0.42, 0.25, 0.17, 0.1, 0.06][i]) }))),
       models: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: part('claude', 0.8) }, { agent: 'claude', model: 'claude-haiku-5-5', tokens: part('claude', 0.2) }, { agent: 'codex', model: 'gpt-6-luna', tokens: part('codex', 1) }] };
   });
-  const PERSO = { pins: [], snippets: [L('Relis le code modifié et liste les problèmes, sans rien changer.', 'Review the changed code and list the problems, without changing anything.')], home: ['agents', 'digest', 'todo', 'tasks', 'pins', 'recent'].map((id) => ({ id, on: id !== 'pins', wide: id === 'agents' || id === 'recent' })),
+  const PERSO = { pins: [], archived: [], snippets: [L('Relis le code modifié et liste les problèmes, sans rien changer.', 'Review the changed code and list the problems, without changing anything.')], home: ['agents', 'digest', 'todo', 'tasks', 'pins', 'recent'].map((id) => ({ id, on: id !== 'pins', wide: id === 'agents' || id === 'recent' })),
     side: ['home', 'projets', 'skills', 'planifiees', 'agents', 'deploiements', 'serveur', 'terminal', 's-agents', 's-pins', 's-quota'].map((id) => ({ id, on: id !== 'agents' })) };
   route('GET', '/api/personal', () => structuredClone(PERSO));
-  route('PUT', '/api/personal', (q, b) => { Object.assign(PERSO, b); return structuredClone(PERSO); });
+  route('PUT', '/api/personal', (q, { archive, unarchive, ...b }) => {
+    const x = archive || unarchive;
+    if (x) b.archived = [...PERSO.archived.filter((p) => p.agent !== x.agent || p.id !== x.id), ...(archive ? [archive] : [])];
+    Object.assign(PERSO, b);
+    return structuredClone(PERSO);
+  });
   route('GET', '/api/passkeys', () => ({ keys: [], site: '' }));
   route('POST', '/api/passkeys/options', () => err(L('Indisponible dans la démo', 'Not available in the demo')));
   const DG = { settings: { on: true, time: '18:00', days: [0, 1, 2, 3, 4], tz: 'UTC', parts: ['done', 'waiting', 'failed', 'quota'], notify: true, empty: false } };
@@ -1533,7 +1548,7 @@
     rule: L('Réseau local', 'Local network'), via_proxy: false, source: 'settings' }));
   const SETTING_KEYS = ['projects_root', 'coolify_url', 'coolify_public_url', 'coolify_project_uuid', 'coolify_server_uuid', 'coolify_environment', 'domain_suffix', 'default_mode', 'claude_bin',
     'dokploy_url', 'dokploy_public_url', 'dokploy_project_id', 'dokploy_environment_id', 'dokploy_server_id', 'ntfy_url', 'public_url', 'notify_service', 'gotify_url',
-    'default_agent', 'codex_bin', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language', 'display_name'];
+    'default_agent', 'codex_bin', 'local_ai_url', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'language', 'display_name'];
   function oidcStatus() {
     const s = S.settings, configured = !!(s.oidc_issuer && s.oidc_client_id);
     return { configured, enabled: !!s.oidc_enabled, tested: !!s.oidc_tested, only: !!s.oidc_enabled, env_disabled: false, label: s.oidc_label || 'OIDC' };
@@ -1548,7 +1563,7 @@
     return { kind: j.kind, name: j.name, started: j.started, ended: over ? j.started + steps.length * 2 : 0, step: steps[n], link: over && j.tool ? 'done' : '', state: over ? 'done' : 'running',
       log: steps.slice(0, n + 1).map((x) => `${x}: ok`).join('\n'), ...(j.tool ? { tool: j.tool, open: `https://${j.tool}.example.com`, link_detail: '' } : {}) };
   };
-  const suName = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'codex-sandbox': 'Codex', coolify: 'Coolify', dokploy: 'Dokploy' };
+  const suName = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'codex-sandbox': 'Codex', 'antigravity-sandbox': 'Antigravity', coolify: 'Coolify', dokploy: 'Dokploy' };
   route('GET', '/api/setup', () => ({ first: false, job: suJob(), admin: { on: SU.admin, tools: S.settings.deploy_provider ? [S.settings.deploy_provider] : [], own: [], swarm: false, memory: 16000, disk: 200 },
     agents: ['claude', 'codex', 'antigravity'].map((id) => ({ id, label: suName[id], installed: true, account: { on: !SU.out[id], who: SU.out[id] || id !== 'claude' ? '' : 'alex@example.com' } })),
     deploy: { provider: S.settings.deploy_provider || '', coolify: S.settings.deploy_provider === 'coolify', dokploy: S.settings.deploy_provider === 'dokploy' }, initial_password: true }));

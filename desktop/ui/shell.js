@@ -7,7 +7,8 @@ import { AGENT_IDS } from './names.js';
 import { agentDef, agentId, agentLogo, agentShort, deployStatus, loadAgents } from './agents.js';
 import { brQ, claudeHash, projectIcon } from './common.js';
 import { openPalette } from './palette.js';
-import { drawPins, loadPersonal, personal, sideList, sideOn } from './personal.js';
+import { checkUpdate, drawUpdate } from './desk-update.js';
+import { archived, drawPins, loadPersonal, personal, sideList, sideOn } from './personal.js';
 import { loadUsages, USAGE, usageOn, usageTitle, usageTop } from './direct.js';
 import { openPop } from './menus.js';
 import { setDefaultModeCache } from './launch.js';
@@ -54,6 +55,7 @@ export function renderShell() {
         <section class="side-agents side-pins" id="side-pins" aria-label="${t('Épinglées')}" hidden></section>
         <section class="side-agents" id="side-past" aria-label="${t('Conversations passées')}" hidden></section></div>
       <div class="side-foot">
+        <div id="side-update" role="status"></div>
         <div class="side-quota" id="side-quota"></div>
         <div class="side-user"><button type="button" class="side-me" id="desk-me" data-side="me" aria-haspopup="menu" title="${t('Mon compte')}"><span class="side-av" id="side-av" aria-hidden="true"></span>
             <span class="two"><span class="ellipsis" id="side-name"></span><span class="sub desk-link" id="desk-link" role="status"></span></span></button>
@@ -84,15 +86,12 @@ export function renderShell() {
   first = loadHistory();
   loadDeploy();
   connectLive();
+  drawUpdate();
   if (window.__desk) return;
   window.__desk = true;
-  // Conversation qui vient de commencer : son titre est dans l'historique
-  let ids = '';
-  onLive((st) => {
-    drawSide(); loadProjIndex();
-    const now = (st.repos || []).map((r) => (r.id && !pastTitle(r.id) ? `${r.id} ${r.status}` : '')).join();
-    if (now !== ids) { ids = now; if (now.replaceAll(',', '')) loadHistory(); }
-  });
+  followTitles();
+  checkUpdate();
+  onLive(() => { drawSide(); loadProjIndex(); });
   let was = '';
   onLink((l) => { drawLink(l); if (l.link === 'up' && was === 'down') { loadProjIndex(true); loadHistory(); loadMe(); loadRights(); } was = l.link; });
   setInterval(() => { if (!document.hidden && $('#side-agents')) { loadHistory(); loadRights(); } }, 60000);
@@ -123,22 +122,36 @@ export function indexProjects(list) {
   drawPins();
   document.dispatchEvent(new CustomEvent('desk-projects'));
 }
-export async function loadProjIndex(force = false) {
-  if (!force && Date.now() - projIndexAt < 55000) return;
+let projIndexing = null;  // demande en cours : la page qui arrive pendant ce temps l'attend aussi, au lieu d'une liste vide
+export function loadProjIndex(force = false) {
+  if (!force && Date.now() - projIndexAt < 55000) return projIndexing || Promise.resolve();
   projIndexAt = Date.now();
-  try { indexProjects(await api('GET', '/api/projects')); } catch (_) { projIndexAt = 0; }
+  const p = projIndexing = api('GET', '/api/projects').then(indexProjects).catch(() => { projIndexAt = 0; }).finally(() => { if (projIndexing === p) projIndexing = null; });
+  return p;
 }
 export const setProjIndexAt = (v) => { projIndexAt = v; };
 
 /* --- conversations --- */
-async function loadHistory() {
+let histAsk = 0;
+export async function loadHistory() {
   // Toutes : les titres des agents ouverts ; filtrées : la liste de la barre
+  const ask = ++histAsk;
   try {
-    if (pastPref().slug) [history, past] = await Promise.all([api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)), loadPast()]);
-    else history = past = await loadPast();
-  } catch (_) { /* au prochain passage */ }
+    const shown = loadPast(), all = pastPref().slug || pastPref().arch || personal().archived?.length !== 0 ? api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)) : shown;
+    const [h, p] = await Promise.all([all, shown]);
+    if (ask !== histAsk) return;  // le filtre a changé entre-temps : la réponse suivante est la bonne
+    [history, past] = [h, p];
+  } catch (_) { if (ask !== histAsk) return; /* sinon, au prochain passage */ }
   drawSide();
   document.dispatchEvent(new CustomEvent('desk-history'));
+}
+/** Conversation qui vient de commencer : son titre est dans l'historique. */
+export function followTitles() {
+  let ids = '';
+  onLive((st) => {
+    const now = (st.repos || []).map((r) => (r.id && !pastTitle(r.id) ? `${r.id} ${r.status}` : '')).join();
+    if (now !== ids) { ids = now; if (now.replaceAll(',', '')) loadHistory(); }
+  });
 }
 // Coolify ou Dokploy : un appareil ne sait pas lequel, seulement s'il répond
 async function loadDeploy() {
@@ -150,11 +163,11 @@ async function loadDeploy() {
 /** Conversations d'un projet : ouvertes, puis passées. */
 export function talksOf(slug) {
   const live = liveAgents().filter((a) => a.slug === slug), open = new Set(live.filter((a) => a.id).map((a) => `${a.agent} ${a.id}`));
-  const past = (history || []).filter((c) => c.slug === slug && !open.has(`${agentId(c.agent)} ${c.id}`));
+  const past = (history || []).filter((c) => c.slug === slug && !archived(c) && !open.has(`${agentId(c.agent)} ${c.id}`));
   return (live.length ? `<h2>${t('En cours')}</h2>${agentRows(live)}` : '') + (past.length ? `<h2>${t('Conversations passées')}</h2>${past.map(pastRow).join('')}` : '');
 }
 export function agentLine(r) {
-  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté · shell') };
+  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté') };
   if (r.status === 'waiting') return { rank: 0, dot: 'warn', text: t('Attend ta réponse') };
   if (r.status === 'busy') return { rank: 1, dot: 'accent', text: r.since ? t('Travaille depuis {time}', { time: since(r.since) }) : t('Travaille…') };
   return { rank: 2, dot: '', text: r.since ? t('Prêt · {ago}', { ago: ago(r.since) }) : t('Prêt') };
@@ -184,7 +197,7 @@ document.addEventListener('contextmenu', (e) => {
 export const agentRows = (list) => list.map((a) => `<a class="ag-row ${a.dot}" href="${a.href}" title="${esc([a.name, a.text].join(' · '))}" ${a.live ? renAttr(a.slug, a.agent, a.branch, '', a.title) : ''}>${duoIcon(a.slug, a.agent)}<span class="two"><span class="ellipsis">${esc(a.name)}</span><span class="sub ellipsis">${esc([a.project, a.branch, a.text].filter(Boolean).join(' · '))}</span>${a.question ? `<span class="desk-ask">${esc(a.question.trim().replace(/\s+/g, ' '))}</span>` : ''}</span><span class="sr">${agentShort(a.agent)}</span><span class="dot ${a.dot}" aria-hidden="true"></span></a>`).join('');
 
 export const pastHash = (c) => `#/conversation/${enc(c.slug)}/${enc(c.id)}?agent=${agentId(c.agent)}`;
-const pastRow = (c) => `<a class="ag-row" href="${pastHash(c)}" title="${esc(c.title)}" ${renAttr(c.slug, agentId(c.agent), null, c.id, c.title)}>${duoIcon(c.slug, c.agent)}<span class="two"><span class="ellipsis">${esc(c.title)}</span><span class="sub ellipsis">${esc(c.project)} · ${ago(c.mtime)}</span></span><span class="sr">${agentShort(c.agent)}</span></a>`;
+const pastRow = (c) => `<a class="ag-row" href="${pastHash(c)}" title="${esc(c.title)}" ${renAttr(c.slug, agentId(c.agent), null, c.id, c.title)}>${duoIcon(c.slug, c.agent)}<span class="two"><span class="ellipsis">${esc(c.title)}</span><span class="sub ellipsis">${esc(c.project)}${c.mtime ? ` · ${ago(c.mtime)}` : ''}</span></span><span class="sr">${agentShort(c.agent)}</span></a>`;
 
 // Menus choisis et rangés par la personne, les mêmes que sur le web
 function drawNav() {
@@ -213,9 +226,9 @@ function drawPast() {
   const box = $('#side-past');
   if (!box) return;
   const above = new Set([...liveAgents().filter((a) => a.id).map((a) => `${a.agent} ${a.id}`), ...(sideOn('s-pins') ? personal().pins : []).map((p) => `${p.agent} ${p.id}`)]);
-  const { n, name } = pastPref(), list = (past || []).filter((c) => !above.has(`${agentId(c.agent)} ${c.id}`)).slice(0, n);
-  box.hidden = !sideOn('s-past') || !(list.length || name);
-  if (!box.hidden) setHTML(box, `<h2><a href="#/agents" title="${t('Agents')}">${name ? esc(name) : t('Conversations passées')}</a>${pastButton()}</h2>${list.map(pastRow).join('') || `<p class="side-none">${t('Aucune autre conversation dans ce projet.')}</p>`}`);
+  const { n, name, arch } = pastPref(), title = [arch && t('Archives'), name].filter(Boolean).join(' · '), list = (past || []).filter((c) => !above.has(`${agentId(c.agent)} ${c.id}`)).slice(0, n);
+  box.hidden = !sideOn('s-past') || !(list.length || title);
+  if (!box.hidden) setHTML(box, `<h2><a href="#/agents" title="${t('Agents')}">${title ? esc(title) : t('Conversations passées')}</a>${pastButton()}</h2>${list.map(pastRow).join('') || `<p class="side-none">${arch ? t('Aucune conversation archivée.') : t('Aucune autre conversation dans ce projet.')}</p>`}`);
 }
 export function drawQuota() {
   const box = $('#side-quota');

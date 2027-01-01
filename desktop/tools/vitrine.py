@@ -86,8 +86,13 @@ def main():
         write(s.tmp / "home", atlas, SID + "0", TALK, 0.1)
         for i, (slug, title, hours) in enumerate(OLD, 1):
             write(s.tmp / "home", s.tmp / "projets" / slug, SID + str(i), [("user", title), ("assistant", "Done.")], hours)
-        for slug in ("ledger-api", "weather"):
-            s.web.call("POST", f"/api/projects/{slug}/claude/repo/open", {"mode": "default"})
+        (s.tmp / "bin/agy").write_text(TALKS)
+        (s.tmp / "bin/agy").chmod(0o755)
+        s.web.call("PUT", "/api/settings", {"antigravity_bin": str(s.tmp / "bin/agy")})
+        for name, text in (("release", "Prepare a release: notes, version, tag"), ("review", "Read the changes and look for mistakes"), ("test-first", "Write the test before the fix")):
+            s.web.call("POST", "/api/skills", {"name": name, "description": text, "body": "x", "all": True})
+        for slug, agent in (("ledger-api", "codex"), ("weather", "antigravity")):
+            s.web.call("POST", f"/api/projects/{slug}/claude/repo/open?agent={agent}", {"trust": True})
         chrome = screens.Chrome(screens.find_chrome(os.environ.get("CHROME")), profile)
         try:
             for i, theme in enumerate(("light", "dark")):
@@ -110,9 +115,20 @@ def main():
                 tab.js("document.querySelector('#desk-panel [data-p]') || document.querySelector('[data-act=desk-panel]').click()")
                 tab.js("[...document.querySelectorAll('#desk-panel [role=tab]')][1]?.click()")
                 tab.js("Promise.all([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]).then(() => 1)")
-                data = base64.b64decode(tab("Page.captureScreenshot", format="webp", quality=86)["data"])
-                (out / f"windows-chat-{theme}.webp").write_bytes(data)
-                print(f"windows-chat-{theme}.webp", len(data) // 1024, "Ko")
+                def shot(name, tab=tab, theme=theme):
+                    data = base64.b64decode(tab("Page.captureScreenshot", format="webp", quality=86)["data"])
+                    (out / f"windows-{name}-{theme}.webp").write_bytes(data)
+                    print(f"windows-{name}-{theme}.webp", len(data) // 1024, "Ko")
+                shot("chat")
+                tab.js("location.hash = '#/'")
+                if not tab.until("!!document.querySelector('#home-form textarea, .home textarea')", 15):
+                    sys.exit("l'accueil reste vide")
+                time.sleep(1.5)
+                shot("home")
+                tab.js("document.querySelector('#home-form textarea, .home textarea').focus()")
+                tab("Input.insertText", text="/")
+                time.sleep(1.5)
+                shot("slash")
         finally:
             chrome.close()
 

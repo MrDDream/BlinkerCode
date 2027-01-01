@@ -404,5 +404,7 @@ export async function viewProject(main, slug, tab, query) {
   document.addEventListener('blinkercode-key', onDigit);
   const onTasksChanged = () => api('GET', `/api/tasks?project=${enc(slug)}&limit=10`).then((list) => { S.tasks = list; page.drawTasks(); }).catch(() => {});
   document.addEventListener('tasks-changed', onTasksChanged);
-  onLeave(() => { document.removeEventListener('keydown', onKeys); document.removeEventListener('blinkercode-key', onDigit); document.removeEventListener('tasks-changed', onTasksChanged); });
+  const onPast = () => { if (S.tab === 'claude') page.drawAgentHistory(); };
+  document.addEventListener('past-pref', onPast);
+  onLeave(() => { document.removeEventListener('keydown', onKeys); document.removeEventListener('blinkercode-key', onDigit); document.removeEventListener('tasks-changed', onTasksChanged); document.removeEventListener('past-pref', onPast); });
 }

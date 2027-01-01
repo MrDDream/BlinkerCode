@@ -44,6 +44,9 @@ jobs:
       - name: Skills, scheduled tasks, models and gateway installation
         run: python3 tests/features.py
 
+      - name: Skills per AI, import from a repository and local AIs
+        run: python3 tests/skills_ia.py
+
       - name: Safeguards (locks, crafted repositories, sessions, files)
         run: python3 tests/gardefous.py
 
@@ -56,11 +59,17 @@ jobs:
         run: python3 tests/versions.py
       - name: Installation made under the former name
         run: python3 tests/legacy.py
+      - name: Question taller than the terminal
+        run: python3 tests/tall_question.py
+
       - name: Handover between AIs, automatic backup and daily summary
         run: python3 tests/routine.py
 
       - name: Installations from the web interface, AI sign-in and administrator program
         run: python3 tests/setup.py
+
+      - name: Uninstall
+        run: python3 tests/uninstall.py
 
       - name: Update check
         run: python3 tests/test_updates.py
@@ -70,6 +79,9 @@ jobs:
 
       - name: JavaScript syntax
         run: python3 tests/check_js.py static/*.js static/ui/*.js site/demo/*.js site/assets/*.js
+
+      - name: Download links of the website
+        run: python3 tests/test_downloads.py
 
       - name: Website build
         run: python3 tools/build_site.py

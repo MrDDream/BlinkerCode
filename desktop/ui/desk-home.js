@@ -6,13 +6,13 @@ import { $, ago, api, DEPLOY, enc, every, fail, ic, isStale, onLeave, routeGen, 
 import { modeIcon, modeLabel } from './status.js';
 import { AGENT_LABELS } from './names.js';
 import {
-  agentDefaultMode, agentLogo, agentModels, agentModes, agentPref, agentShort, availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setAgentPref, setModelPref,
-} from './agents.js';
+  agentStartMode, agentLogo, agentModels, agentModes, agentPref, agentShort, availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setAgentPref, setModelPref, setModePref, localMark } from './agents.js';
 import { brQ, claudeHash, FREE, openTask, projectIcon, taskRows } from './common.js';
 import { answerMenu, growArea, menuCard, sendKey } from './home.js';
 import { homeDialog } from './custom.js';
 import { delegationDialog, deployApp } from './launch.js';
 import { menu, pickProject } from './menus.js';
+import { wireSlash } from './slash.js';
 import { loadPersonal, personal, pinRows, snippets } from './personal.js';
 import { bind, route } from './router.js';
 import { chatKey, queueMessage, sendFile, takeBack } from './desk-queue.js';
@@ -52,8 +52,8 @@ export function drawComposer() {
   $('#new-m').hidden = !fresh;
   $('#new-o').hidden = !fresh || !agentModels(C.agent).length;
   setHTML($('#new-m'), `${C.mode ? ic(modeIcon(C.mode), 18, 2) : ''}<span class="ellipsis">${esc(C.mode ? modeLabel(C.mode, C.agent) : '…')}</span>${down}`);
-  setHTML($('#new-o'), `<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
-  if (!C.mode) { const a = C.agent; agentDefaultMode(a).then((m) => { if (C.agent === a && !C.mode) { C.mode = m; drawComposer(); } }); }
+  setHTML($('#new-o'), `${localMark(C.model)}<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
+  if (!C.mode) { const a = C.agent; agentStartMode(a).then((m) => { if (C.agent === a && !C.mode) { C.mode = m; drawComposer(); } }); }
   setHTML($('#new-open'), open ? `<label class="check"><span><b>${t('Repartir d’une nouvelle conversation')}</b><small>${C.restart ? t('Celle qui est ouverte sera fermée. Tu la retrouveras dans la liste.') : t('{agent} est déjà ouvert dans {name} : ton message ira dans cette conversation.', { agent: name, name: esc(p.name) })}</small></span><input type="checkbox" role="switch" class="switch" data-act="new-restart" ${C.restart ? 'checked' : ''}></label>` : '');
   setHTML($('#new-files'), C.files.map((f, i) => `<span class="fchip ${seen(f) ? 'pic' : ''}">${seen(f) ? `<img src="${seen(f)}" alt="${esc(f.name)}" title="${esc(f.name)}">` : `${ic('file', 18, 2)}<span class="ellipsis" title="${esc(f.name)}">${esc(f.name)}</span>`}<button type="button" data-act="new-file-del" data-i="${i}" aria-label="${t('Retirer {name}', { name: esc(f.name) })}">${ic('x', 14, 2.4)}</button></span>`).join(''));
 }
@@ -103,6 +103,7 @@ export function wireComposer(done) {
   growArea(ta);
   ta.oninput = () => { C.text = ta.value; keep(DRAFT, C.text); growArea(ta); };
   ta.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); form.requestSubmit(); } };
+  wireSlash(ta, () => C.slug && C.agent && { slug: C.slug, agent: C.agent, stage: 'new' });
   ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
   form.ondragover = (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); form.classList.add('drop'); } };
   form.ondragleave = (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('drop'); };
@@ -119,7 +120,7 @@ export const composerActs = (ta, small = false) => ({
     'new-restart': (el) => { C.restart = el.checked; drawComposer(); $('[data-act=new-restart]')?.focus(); },
     'new-project': (el) => pickProject(el, projects(), C.slug, (slug) => { C.slug = slug; C.agent = null; drawComposer(); ta.focus(); }, true),
     'new-agent': (el) => menu(el, availableAgents().map((a) => ({ label: AGENT_LABELS[a], lead: agentLogo(a, 18), checked: a === C.agent, run: () => { C.agent = a; C.mode = null; C.model = modelPref(a); drawComposer(); ta.focus(); } }))),
-    'new-mode': (el) => menu(el, agentModes(C.agent).map((m) => ({ label: m.label, icon: modeIcon(m.id), checked: m.id === C.mode, run: () => { C.mode = m.id; drawComposer(); ta.focus(); } }))),
+    'new-mode': (el) => menu(el, agentModes(C.agent).map((m) => ({ label: m.label, icon: modeIcon(m.id), checked: m.id === C.mode, run: () => { C.mode = m.id; setModePref(C.agent, m.id); drawComposer(); ta.focus(); } }))),
     'new-model': (el) => pickModel(el, C.agent, C.model, (m) => { C.model = m; setModelPref(C.agent, m); drawComposer(); ta.focus(); }),
 });
 /** Vise la conversation ouverte d'un projet. */

@@ -25,7 +25,9 @@ pub struct Settings {
     pub alerts: bool,
     /// Raccourci de la petite fenêtre, « Ctrl+Alt+B » ; vide : aucun.
     pub shortcut: String,
-    /// Windows Hello demandé à l'ouverture.
+    /// Linux, Wayland : la personne a demandé le raccourci au bureau, qui a dit oui.
+    pub granted: bool,
+    /// Windows Hello, ou le mot de passe de la session sous Linux, demandé à l'ouverture.
     pub lock: bool,
     /// Langue des notifications et du menu de l'icône, celle de l'interface.
     pub lang: String,
@@ -36,7 +38,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self { server: String::new(), desk: Vec::new(), print: String::new(), ssh: None, device: String::new(), code: String::new(), name: String::new(), tray: true, autostart: false, alerts: true,
-            shortcut: "Ctrl+Alt+B".into(), lock: false, lang: String::new(), told: false }
+            shortcut: "Ctrl+Alt+B".into(), granted: false, lock: false, lang: String::new(), told: false }
     }
 }
 

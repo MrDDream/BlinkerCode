@@ -5,7 +5,7 @@ import { api } from './core.js';
 
 /* -------------------------------------------------------------- terminal */
 export const TERM_FONT = () => { try { return Math.min(22, Math.max(10, +localStorage.getItem('blinkercode.termFont') || 13)); } catch (_) { return 13; } };
-export async function mountTerminal(box, target, slug, { name = null, onOpen = null, branch = null, agent = null } = {}) {
+export async function mountTerminal(box, target, slug, { name = null, onOpen = null, onEnter = null, branch = null, agent = null } = {}) {
   loadStyle(CDN + '@xterm/xterm@6.0.0/css/xterm.css');
   await loadScript(CDN + '@xterm/xterm@6.0.0/lib/xterm.js');
   await loadScript(CDN + '@xterm/addon-fit@0.11.0/lib/addon-fit.js');
@@ -39,7 +39,7 @@ export async function mountTerminal(box, target, slug, { name = null, onOpen = n
     if (r.name) { target = 'session'; name = r.name; }  // ensuite : la même session, jamais une nouvelle
     es = new EventSource(`/api/term/${id}/stream`);
     es.onmessage = (ev) => term.write(Uint8Array.from(atob(ev.data), (c) => c.charCodeAt(0)));
-    es.addEventListener('exit', () => { es.close(); dead = true; note(t('[terminal fermé]')); });
+    es.addEventListener('exit', () => { es.close(); dead = true; note(t('[terminal fermé]')); onEnter?.(); });
     // Le serveur a redémarré : il ne connaît plus ce terminal, mais la session tmux continue. On s'y rattache.
     es.onerror = () => { if (es.readyState === EventSource.CLOSED && !dead) { dead = true; note(t('[connexion perdue, nouvel essai…]'), 33); again(0); } };
     return r;
@@ -64,6 +64,7 @@ export async function mountTerminal(box, target, slug, { name = null, onOpen = n
   term.onData((d) => {
     if (dead) return;
     buf += d;
+    if (onEnter && /[\r\x03\x04]/.test(d)) onEnter(); // de quoi quitter le programme : la page va voir s'il tourne encore
     if (!timer) timer = setTimeout(() => {
       const data = buf; buf = ''; timer = null;
       queue = queue.then(() => api('POST', `/api/term/${id}/input`, { data }).catch(() => {}));

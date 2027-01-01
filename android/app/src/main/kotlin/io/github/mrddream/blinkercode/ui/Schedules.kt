@@ -12,7 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -72,7 +73,7 @@ private fun every(minutes: Int) = if (minutes % 60 != 0) stringResource(R.string
 private fun timingText(w: Timing, lang: java.util.Locale = locale()): String = when (w.type) {
     "once" -> LocalDateTime.parse(w.at).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale()))
     "interval" -> every(w.minutes ?: 60)
-    "weekly" -> stringResource(R.string.at_time, w.days.orEmpty().joinToString(", ") { d -> DayOfWeek.of(d + 1).getDisplayName(TextStyle.SHORT, lang) }, timeText(w.time ?: "09:00"))
+    "weekly" -> stringResource(R.string.at_time, if (w.workdays) stringResource(R.string.workdays) else w.days.orEmpty().joinToString(", ") { d -> DayOfWeek.of(d + 1).getDisplayName(TextStyle.SHORT, lang) }, timeText(w.time ?: "09:00"))
     "monthly" -> stringResource(R.string.at_time, stringResource(R.string.day_of_month, w.day ?: 1), timeText(w.time ?: "09:00"))
     else -> stringResource(R.string.at_time, stringResource(R.string.daily), timeText(w.time ?: "09:00"))
 }
@@ -88,13 +89,21 @@ private val openSaver = Saver<Schedule?, String>({ s -> s?.let { Json.encodeToSt
 fun SchedulesScreen(vm: AppViewModel) {
     var edit by rememberSaveable(stateSaver = openSaver) { mutableStateOf<Schedule?>(null) }
     var task by rememberSaveable { mutableStateOf<String?>(null) }
-    val new = { edit = Schedule(agent = vm.currentAgent?.id ?: "claude", mode = vm.mode, timing = Timing("daily", time = "09:00")) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pick by rememberSaveable { mutableStateOf("") }
+    val new = { edit = Schedule(agent = vm.currentAgent?.id ?: "claude", mode = vm.currentAgent?.default_mode.orEmpty(), timing = Timing("daily", time = "09:00")) }
     Screen(vm, stringResource(R.string.schedules), null, lead = { BackButton { vm.tab = Tab.Settings } }, actions = { AddButton(stringResource(R.string.new_schedule), new) }) {
         WhileVisible("schedules") { while (true) { vm.loadSchedules(); delay(10_000) } }
         Offline(vm.offline)
         val list = vm.schedules ?: return@Screen Skeleton(6, Modifier.padding(24.dp))
         if (list.isEmpty()) return@Screen EmptyAction(R.drawable.ic_calendar, stringResource(R.string.no_schedule), stringResource(R.string.schedule_example), stringResource(R.string.create_schedule), new)
-        LazyColumn(contentPadding = PaddingValues(12.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(list, { it.id }) { s -> ScheduleRow(vm, s, { edit = s }) { task = it } } }
+        if (list.size > 1) QuickFilter(query, { query = it }, stringResource(R.string.filter_schedules),
+            listOf("" to stringResource(R.string.filter_all), "on" to stringResource(R.string.filter_on), "off" to stringResource(R.string.paused), "bad" to stringResource(R.string.filter_failed)), pick) { pick = it }
+        val global = stringResource(R.string.global)
+        val command = stringResource(R.string.command)
+        val shown = if (list.size > 1) list.filter { it.fits(pick) && has(query, it.title, it.text, it.slug.ifEmpty { global }, it.name_project, if (it.agent.isEmpty()) command else agentName(it.agent)) } else list
+        if (shown.isEmpty()) Text(stringResource(R.string.no_match), Modifier.padding(28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(contentPadding = PaddingValues(12.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(shown, { it.id }) { s -> ScheduleRow(vm, s, { edit = s }) { task = it } } }
     }
     edit?.let { ScheduleSheet(vm, it) { edit = null } }
     task?.let { TaskSheet(vm, it) { task = null } }
@@ -113,7 +122,7 @@ private fun ScheduleRow(vm: AppViewModel, s: Schedule, onEdit: () -> Unit, onTas
         Column(Modifier.weight(1f).alpha(if (s.enabled) 1f else .6f), Arrangement.spacedBy(3.dp)) {
             Text(s.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             Text((if (s.slug.isEmpty()) stringResource(R.string.global) else s.name_project) + " · " + timingText(s.timing) + if (s.tz.isEmpty() || s.tz == ZoneId.systemDefault().id) "" else " (${s.tz})", style = MaterialTheme.typography.bodyMedium, color = grey)
-            Text(if (s.missing) stringResource(R.string.project_gone) else s.next?.let { stringResource(R.string.next_run, nextText(it)) } ?: stringResource(R.string.paused), style = MaterialTheme.typography.bodySmall, color = grey)
+            Text(if (s.missing) stringResource(R.string.project_gone) else s.next?.let { stringResource(R.string.next_run, nextText(it)) } ?: stringResource(if (s.over) R.string.already_run else R.string.paused), style = MaterialTheme.typography.bodySmall, color = grey)
             s.runs.firstOrNull()?.let { r ->
                 Row(Modifier.padding(top = 4.dp).clip(CircleShape).clickable(r.task != null) { r.task?.let(onTask) }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     StatusChip(r.status); Text(ago(r.at), style = MaterialTheme.typography.bodySmall, color = grey)
@@ -125,6 +134,14 @@ private fun ScheduleRow(vm: AppViewModel, s: Schedule, onEdit: () -> Unit, onTas
             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
             DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
                 DropdownMenuItem({ Text(stringResource(R.string.run_now)) }, { menu = false; vm.runSchedule(s) }, leadingIcon = { Icon(painterResource(R.drawable.ic_play), null, Modifier.size(20.dp)) })
+                // Les derniers lancements, pour relire ce que chacun a fait
+                for (r in s.runs.filter { it.task != null }.take(4)) DropdownMenuItem({ Text(stringResource(R.string.run_of, nextText(r.at))) }, { menu = false; r.task?.let(onTask) }, leadingIcon = {
+                    when (r.status) {
+                        "ok" -> Icon(Icons.Default.Check, stringResource(R.string.d_done), Modifier.size(20.dp), plusColor())
+                        "error" -> Icon(Icons.Default.Close, stringResource(R.string.filter_failed), Modifier.size(20.dp), MaterialTheme.colorScheme.error)
+                        else -> Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(20.dp))
+                    }
+                })
                 DropdownMenuItem({ Text(stringResource(R.string.delete)) }, { menu = false; confirm = true }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp)) })
             }
         }

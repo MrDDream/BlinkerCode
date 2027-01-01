@@ -5,7 +5,7 @@ import { renderDiff } from '../diff.js';
 import { renderMarkdown } from '../md.js';
 import { $, $$, ago, api, confirmBox, enc, every, fail, ic, isStale, routeGen, setHTML, toast } from './core.js';
 import { AGENT_LABELS } from './names.js';
-import { agentDefaultMode, agentLogo, agentModels, agentModes, agentShort, availableAgents, loadAgents, modelLabel, modelPref, pickModel } from './agents.js';
+import { agentDefaultMode, agentLogo, agentModels, agentModes, agentShort, availableAgents, loadAgents, modelLabel, modelPref, pickModel, localMark } from './agents.js';
 import { bind } from './router.js';
 import { openTask, pageHeader } from './common.js';
 import { formDialog } from './dialogs.js';
@@ -92,7 +92,7 @@ export async function versusDialog(slug, prompt = '', sent = () => {}) {
     sent();
     location.hash = `#/comparer/${r.id}`;
   }, t('Comparer'));
-  const draw = () => { for (const b of $$('[data-m]', f)) b.innerHTML = `<span class="ellipsis">${esc(models[b.dataset.m] ? modelLabel(b.dataset.m, models[b.dataset.m]) : t('Modèle'))}</span>${ic('chevronDown', 16, 2)}`; };
+  const draw = () => { for (const b of $$('[data-m]', f)) b.innerHTML = `${localMark(models[b.dataset.m])}<span class="ellipsis">${esc(models[b.dataset.m] ? modelLabel(b.dataset.m, models[b.dataset.m]) : t('Modèle'))}</span>${ic('chevronDown', 16, 2)}`; };
   const drawFiles = () => setHTML($('#vs-files', f), files.map((x, i) => `<span class="fchip">${x.done ? ic('file', 18, 2) : '<span class="spin sm"></span>'}<span class="ellipsis" title="${esc(x.name)}">${esc(x.name)}</span><button type="button" data-rm="${i}" aria-label="${t('Retirer {name}', { name: esc(x.name) })}">${ic('x', 16, 2)}</button></span>`).join(''));
   $('#vs-add', f).onchange = async (e) => {
     const picked = [...e.target.files].slice(0, 10 - files.length);

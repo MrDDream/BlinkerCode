@@ -3,6 +3,7 @@ package io.github.mrddream.blinkercode
 import androidx.compose.ui.graphics.Color
 import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.Git
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.ChatFile
 import io.github.mrddream.blinkercode.data.ChatState
@@ -34,6 +35,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
+    @Test fun slash() {
+        assertEquals("", slashQuery("/")); assertEquals("outils:tr", slashQuery("/outils:tr"))
+        assertNull(slashQuery("/relire tout")); assertNull(slashQuery("voir /tmp")); assertNull(slashQuery("/a\nb"))
+        val rows = listOf(Command("compact", "Résume la conversation", own = true), Command("outils:relire"), Command("prerelire"), Command("relire"))
+        assertEquals(listOf("outils:relire", "relire", "prerelire"), suggest(rows, "reli").map { it.name })
+        assertEquals(listOf("compact"), suggest(rows, "resume").map { it.name })
+        assertEquals("compact", suggest(rows.reversed(), "").first().name)
+        assertEquals(4, suggest(rows, "").size); assertTrue(suggest(rows, "zzz").isEmpty())
+    }
+
     @Test fun pictures() {
         fun pic(id: String, type: String = "image/png", exists: Boolean = true) = ChatFile(id, "$id.png", type, exists = exists)
         val rows = listOf(ChatRow.User(Message("user", files = listOf(pic("a"), pic("b", "text/plain")))), ChatRow.Reply("x"),
@@ -214,6 +225,55 @@ class LogicTest {
         val a = Conversation("1", agent = "claude"); val b = Conversation("1", agent = "codex")
         assertEquals(listOf(b), listOf(a, b).shelf(setOf(a.key), false))
         assertEquals(listOf(a), listOf(a, b).shelf(setOf(a.key), true))
+    }
+
+    @Test fun sharedArchives() {
+        val recent = listOf(Conversation("1", "Une", 20.0, "claude", "web", "Web"), Conversation("2", "Deux", 30.0, "codex", "web", "Web"))
+        val kept = listOf(io.github.mrddream.blinkercode.data.Pin("web", "claude", "1", "Ancien titre"), io.github.mrddream.blinkercode.data.Pin("vieux", "claude", "9", "Très vieille"))
+        // Connue de l'historique : son titre et sa date à jour ; trop vieille pour lui : ce que le serveur en garde
+        assertEquals(listOf("Une" to 20.0, "Très vieille" to 0.0), archives(kept, recent, setOf("claude:1", "claude:9"), emptyList()).map { it.title to it.mtime })
+        // Serveur plus ancien : celles de ce téléphone
+        assertEquals(listOf("2"), archives(null, recent, setOf("codex:2"), emptyList()).map { it.id })
+        // Pas encore connue du serveur : elle reste rangée
+        assertEquals(listOf("2", "1", "9"), archives(kept, recent, setOf("claude:1", "claude:9", "codex:2"), emptyList()).map { it.id })
+    }
+
+    @Test fun quickFilters() {
+        assertTrue(has(" resume  LUNDI ", "Résumé du lundi"))
+        assertTrue(has("", "x"))
+        assertFalse(has("résumé mardi", "Résumé du lundi"))
+        val run = { s: String -> io.github.mrddream.blinkercode.data.Run(1.0, "t", s) }
+        val ok = io.github.mrddream.blinkercode.data.Schedule(runs = listOf(run("ok"), run("error")), next = 5.0)
+        assertTrue(ok.fits("") && ok.fits("on") && !ok.fits("off") && !ok.fits("bad"))
+        assertTrue(ok.copy(runs = listOf(run("error"))).fits("bad") && ok.copy(missing = true).fits("bad") && ok.copy(enabled = false).fits("off"))
+        val once = ok.copy(next = null, timing = io.github.mrddream.blinkercode.data.Timing("once"))
+        assertTrue(once.over && !once.copy(runs = emptyList()).over && !ok.copy(next = null).over)
+        val week = io.github.mrddream.blinkercode.data.Timing("weekly", days = listOf(4, 0, 1, 2, 3))
+        assertTrue(week.workdays && !week.copy(days = listOf(0, 1, 2, 3, 4, 5)).workdays && !week.copy(type = "daily").workdays)
+    }
+
+    @Test fun skillsToImport() {
+        fun found(known: String = "", error: String = "") = io.github.mrddream.blinkercode.data.FoundSkill("s", known = known, error = error)
+        fun box(plugin: Boolean, vararg s: io.github.mrddream.blinkercode.data.FoundSkill) = io.github.mrddream.blinkercode.data.SkillsFound(s.toList(), plugin).preset()
+        assertEquals(setOf(0), box(false, found()))
+        assertEquals(setOf(1), box(false, found(), found("same"), found("other")))
+        assertEquals(setOf(0, 1), box(true, found(), found("same"), found("other"), found(error = "illisible")))
+        assertEquals(setOf(1), box(false, found("other"), found()))
+        val s = io.github.mrddream.blinkercode.data.Skill("s", agents = listOf("codex"))
+        assertTrue(s.usedBy("") && s.usedBy("codex") && !s.usedBy("claude") && s.copy(agents = emptyList()).usedBy("claude"))
+    }
+
+    @Test fun deployedSites() {
+        assertEquals(listOf("https://a.example", "http://b.example:81/x", "https://c.example"), sites("https://a.example, http://b.example:81/x,,c.example"))
+        assertEquals(emptyList<String>(), sites("javascript://a.example/%0aalert(1), intent://x#Intent;end, https://moi@piege.example, file:///etc/passwd"))
+        assertEquals(emptyList<String>(), sites(""))
+    }
+
+    @Test fun localModels() {
+        val web = mapOf("local/qwen3-coder:30b" to "qwen", "local/unsloth/Devstral-24B-GGUF" to "mistral", "local/gpt-oss:20b" to "openai", "local/phi-4" to "phi", "local/deepseek-r1-distill-qwen" to "deepseek",
+            "local/command-r" to "cohere", "local/chatglm3" to "glm", "local/inconnu" to null, "local/dolphin" to null, "local/llama3.3@high" to "llama")
+        assertEquals(web, web.mapValues { maker(it.key) })
+        assertTrue(isLocal("local/x") && !isLocal("gpt-5"))
     }
 
     @Test fun sharedWithTheWeb() {

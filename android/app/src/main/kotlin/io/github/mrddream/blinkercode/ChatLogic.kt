@@ -4,6 +4,7 @@ import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.ChatFile
 import io.github.mrddream.blinkercode.data.ChatState
 import io.github.mrddream.blinkercode.data.ChatTarget
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.Delegation
 import io.github.mrddream.blinkercode.data.LocalFile
@@ -14,6 +15,12 @@ import io.github.mrddream.blinkercode.data.Limit
 import io.github.mrddream.blinkercode.data.Usage
 import io.github.mrddream.blinkercode.data.Personal
 import io.github.mrddream.blinkercode.data.Pin
+import io.github.mrddream.blinkercode.data.FoundSkill
+import io.github.mrddream.blinkercode.data.Schedule
+import io.github.mrddream.blinkercode.data.Skill
+import io.github.mrddream.blinkercode.data.SkillsFound
+import io.github.mrddream.blinkercode.data.Timing
+import java.text.Normalizer
 import java.time.Instant
 import java.util.UUID
 import java.time.LocalDate
@@ -41,6 +48,52 @@ val Conversation.key get() = "$agent:$id"
 
 /** Conversations passées, sans (ou seulement) celles rangées dans les archives. */
 fun List<Conversation>.shelf(archived: Set<String>, inArchive: Boolean) = filter { (it.key in archived) == inArchive }
+
+/** Conversations archivées : ce que le serveur en garde, complété par l'historique. Sans liste du serveur, celles de ce téléphone. */
+fun archives(shared: List<Pin>?, recent: List<Conversation>?, here: Set<String>, projects: List<Project>): List<Conversation> {
+    val known = recent.orEmpty()
+    val list = shared?.shown(known, projects).orEmpty()
+    return (list + known.shelf(here, true)).distinctBy { it.key }.sortedByDescending { it.mtime }
+}
+
+// --- Filtres des skills et des tâches planifiées, les mêmes que sur le web
+
+/** Sans accents ni majuscules. */
+fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+
+/** Chaque mot cherché est quelque part dans ces textes. */
+fun has(q: String, vararg texts: String): Boolean { val all = plain(texts.joinToString(" ")); return plain(q.trim()).split(Regex("\\s+")).all { it in all } }
+
+fun Schedule.fits(pick: String) = when (pick) { "on" -> enabled; "off" -> !enabled; "bad" -> missing || runs.firstOrNull()?.status == "error"; else -> true }
+val Schedule.over get() = next == null && timing.type == "once" && runs.isNotEmpty()
+val Timing.workdays get() = type == "weekly" && days?.sorted() == listOf(0, 1, 2, 3, 4)
+
+// --- Skills
+
+/** Toutes les IA cochées : aucune limite. Vide se lit de la même façon. */
+val AGENTS = listOf("claude", "codex", "antigravity")
+fun Skill.usedBy(agent: String) = agent.isEmpty() || agents.isEmpty() || agent in agents
+val FoundSkill.free get() = error.isEmpty() && known != "other"
+/** L'auteur ne veut pas que l'IA le charge d'elle-même. */
+val BY_NAME = "disable-model-invocation"
+/** Cochés d'avance : tout pour un plugin demandé par son nom ou un seul skill, sinon ceux à mettre à jour. */
+fun SkillsFound.preset(): Set<Int> { val ok = skills.indices.filter { skills[it].free }; return ok.filter { plugin || ok.size == 1 || skills[it].known == "same" }.toSet() }
+
+// --- Divers
+
+/** Adresses d'une application déployée, à ouvrir dans le navigateur : http et https seulement. */
+fun sites(fqdn: String) = fqdn.split(',').map(String::trim).filter(String::isNotEmpty).map { if ("://" in it) it else "https://$it" }
+    .filter { Regex("https?://[^\\s/@]+(/\\S*)?", RegexOption.IGNORE_CASE).matches(it) }
+
+/** Qui a fait un modèle local, d'après son nom : le premier reconnu l'emporte (MAKERS, dans static/ui/agents.js). */
+private val MAKERS = listOf("qwen" to "qwen|qwq|qvq", "mistral" to "mi[sx]tral|devstral|codestral|magistral|ministral|pixtral", "deepseek" to "deepseek", "gemma" to "gemma", "openai" to "gpt-?oss",
+    "llama" to "llama", "phi" to "(?:^|[/_-])phi-?\\d", "glm" to "(?:^|[/_-])(?:chat)?glm", "kimi" to "kimi", "granite" to "granite", "nemotron" to "nemotron", "cohere" to "command-?[ar]|(?:^|[/_-])aya",
+    "minimax" to "minimax").map { (id, re) -> id to Regex(re) }
+fun isLocal(model: String) = model.startsWith("local/")
+fun maker(model: String): String? {
+    val name = modelId(model).removePrefix("local/").lowercase()
+    return MAKERS.mapNotNull { (id, re) -> re.find(name)?.let { id to it.range.first } }.minByOrNull { it.second }?.first
+}
 
 /**
  * Première fois : ce que ce téléphone avait gardé rejoint ce qu'a le serveur, sans rien perdre du serveur.
@@ -254,3 +307,20 @@ fun isRefusal(option: String) = Regex("^(no|non|deny|reject|cancel|annuler|refus
 
 /** Nom d'un dépôt d'après son adresse : « git@hote:groupe/mon-app.git » → « mon-app ». */
 fun repoName(url: String) = url.trim().trimEnd('/').removeSuffix(".git").let { if ('/' in it || ':' in it) it.substringAfterLast('/').substringAfterLast(':') else "" }
+
+/** « / » en début de message : les commandes de l'IA, puis les skills ; dans chaque groupe, le début du nom d'abord, puis un morceau du nom, puis la description. Null : ce n'est pas une commande en cours d'écriture. */
+fun slashQuery(draft: String) = Regex("^/([\\w:.-]*)$").find(draft)?.groupValues?.get(1)
+
+fun suggest(rows: List<Command>, typed: String): List<Command> {
+    fun plain(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    val q = plain(typed)
+    fun rank(c: Command) = plain(c.name).let { n ->
+        when {
+            n.startsWith(q) || n.substringAfterLast(':').startsWith(q) -> 0
+            q in n -> 1
+            q.length > 2 && q in plain(c.description) -> 2
+            else -> 3
+        }
+    }
+    return rows.filter { rank(it) < 3 }.sortedWith(compareBy({ !it.own }, ::rank))
+}

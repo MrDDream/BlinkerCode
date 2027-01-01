@@ -2,14 +2,19 @@ name: Website
 
 # Site vitrine (site/) et démo navigable (static/ + site/demo/), publiés sur GitHub Pages :
 # https://mrddream.github.io/BlinkerCode/
+# Une release relance ce workflow sur main : l'environnement github-pages n'accepte que cette branche, pas une étiquette.
 on:
+  release:
+    types: [published, deleted]
   push:
     branches: [main]
     paths:
       - "site/**"
       - "static/**"
       - "tools/build_site.py"
+      - "tools/downloads.py"
       - "tools/screenshots.py"
+      - "tools/mockups.py"
       - "tests/screens.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -18,11 +23,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'release' && 'release' || 'site' }}
   cancel-in-progress: false
 
 jobs:
+  release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Rebuild the site from main, with the new files
+        run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,10 +53,15 @@ jobs:
           python-version: "3.14"
 
       - name: Build the site and the demo
-        run: python3 tools/build_site.py
+        run: python3 tools/build_site.py --latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Screenshots of the demo (headless Chrome)
         run: python3 tools/screenshots.py --chrome google-chrome
+
+      - name: Mockups of the README and the website
+        run: python3 tools/mockups.py --chrome google-chrome
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

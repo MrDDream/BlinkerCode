@@ -1,5 +1,5 @@
 """Routes : fichiers joints, délégations, appareils, passerelle, application mobile."""
-from .. import attachments, delegate, desk, devices, gateway_setup, mobile_app
+from .. import attachments, delegate, desk, desktop_app, devices, gateway_setup, mobile_app
 from ..i18n import _
 from ..util import ApiError
 from .agents import send_open
@@ -159,6 +159,35 @@ def r_device_revoke(req, m):
 def r_app(req, m):
     mobile_app.refresh()
     return mobile_app.info()
+
+
+# Application Windows : pareil ; elle contrôle elle-même la signature
+@route("GET", r"/api/app/windows")
+def r_app_windows(req, m):
+    desktop_app.refresh()
+    return desktop_app.info()
+
+
+@route("GET", r"/api/app/windows/exe")
+def r_app_windows_exe(req, m):
+    card, f = desktop_app.latest()
+    if not card:
+        raise ApiError(_("Fichier introuvable"), 404)
+    return send_open(req, f.name, "application/octet-stream", open(f, "rb"))
+
+
+@route("GET", r"/api/app/linux/(deb|rpm)")
+def r_app_linux(req, m):
+    desktop_app.refresh(m.group(1))
+    return desktop_app.info(m.group(1))
+
+
+@route("GET", r"/api/app/linux/(deb|rpm)/file")
+def r_app_linux_file(req, m):
+    card, f = desktop_app.latest(m.group(1))
+    if not card:
+        raise ApiError(_("Fichier introuvable"), 404)
+    return send_open(req, f.name, "application/octet-stream", open(f, "rb"))
 
 
 @route("GET", r"/api/app/apk")

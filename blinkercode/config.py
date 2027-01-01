@@ -83,6 +83,8 @@ DEFAULTS = {
     "default_agent": "",   # "" = Claude Code s'il est installé, sinon le premier agent disponible (voir agents.py)
     "codex_bin": "",
     "codex_default_mode": "auto",
+    "local_ai_url": "",    # serveur de modèles locaux, utilisés par Codex (voir localai.py)
+    "local_ai_key": "",
     "antigravity_bin": "",
     "antigravity_default_mode": "auto",
     "display_name": "",    # pseudo affiché dans l'interface ; vide = compte du serveur

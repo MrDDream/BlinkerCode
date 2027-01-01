@@ -13,12 +13,12 @@ umask 022
 SRC=$(readlink -f "${BASH_SOURCE[0]}")
 cd /
 
-VERSION=1
+VERSION=2
 DIR=/usr/local/lib/blinkercode
 SELF=$DIR/blinkercode-admin
 RULE=/etc/sudoers.d/blinkercode
 STATE=/var/lib/blinkercode-admin
-ACTIONS=(status codex-sandbox coolify coolify-account coolify-link dokploy remove)
+ACTIONS=(status codex-sandbox antigravity-sandbox coolify coolify-account coolify-link dokploy remove)
 COOLIFY_URL=https://cdn.coollabs.io/coolify/install.sh
 DOKPLOY_URL=https://dokploy.com/install.sh
 MIN_MEM_MB=1700
@@ -109,6 +109,27 @@ do_sandbox() {
   fi
 }
 
+do_antigravity_sandbox() {
+  # Antigravity isolates its own commands with user namespaces, refused by Ubuntu to programs without a profile. This profile
+  # allows them to one file only, in the home folder of the person who asks. The system-wide protection stays on.
+  local home agy file=/etc/apparmor.d/blinkercode-antigravity tmp
+  step profile
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+  have apparmor_parser || fail profile
+  home=$(getent passwd "${SUDO_UID:-0}" | cut -d: -f6)
+  home=$(readlink -e -- "${home:-/nonexistent}") || fail profile
+  [[ $home =~ ^(/[A-Za-z0-9._-]+)+$ ]] || fail profile  # nothing AppArmor could read as a pattern
+  agy=$home/.local/bin/agy
+  tmp=$(mktemp)
+  printf '%s\n' '# Written by BlinkerCode: lets Antigravity isolate the commands it runs. Remove with:' \
+    "# sudo apparmor_parser -R $file; sudo rm $file" 'abi <abi/4.0>,' 'include <tunables/global>' '' \
+    "profile blinkercode-antigravity $agy flags=(unconfined) {" '  userns,' '}' >"$tmp"
+  if ! apparmor_parser -Q -K "$tmp" || ! install -o root -g root -m 644 "$tmp" "$file" || ! apparmor_parser -r "$file"; then
+    rm -f "$tmp"; fail profile
+  fi
+  rm -f "$tmp"
+}
+
 do_coolify() {
   read_account
   check_room 80 443 8000
@@ -193,6 +214,7 @@ do_setup() {  # sudo bash blinkercode-admin setup USER
 case ${1:-} in
   status) do_status ;;
   codex-sandbox) do_sandbox ;;
+  antigravity-sandbox) do_antigravity_sandbox ;;
   coolify) do_coolify ;;
   coolify-account) do_coolify_account ;;
   coolify-link) do_coolify_link ;;

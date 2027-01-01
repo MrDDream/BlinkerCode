@@ -31,7 +31,7 @@ act('state');
 
 // Windows déplace la fenêtre lui-même (« app-region ») ; ailleurs, on le lui demande
 if (!CSS.supports('app-region', 'drag') && !CSS.supports('-webkit-app-region', 'drag')) {
-  const zone = (e) => e.target.closest?.('.winbar, .side-top, .mobar') && !e.target.closest('a, button');
+  const zone = (e) => e.target.closest?.('.winbar, .side-top, .mobar, [data-solo] .desk-head') && !e.target.closest('a, button');
   document.addEventListener('mousedown', (e) => {
     if (e.button || !zone(e)) return;
     const move = (m) => { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 4) { stop(); act('drag'); } };

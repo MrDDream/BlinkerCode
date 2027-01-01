@@ -1,23 +1,33 @@
 """Skills : consignes réutilisables que les agents chargent d'eux-mêmes quand la tâche s'y prête.
 
-Écrits une fois ici (DATA_DIR/skills.json), rattachés à des projets ou à tous, puis copiés dans chaque projet là où
-les agents les lisent : .claude/skills/<nom>/SKILL.md (Claude Code) et .agents/skills/<nom>/SKILL.md (Codex,
-Antigravity). Ces copies sont ignorées par Git (.git/info/exclude) ; un skill que le dépôt fournit lui-même sous le
-même nom n'est jamais remplacé."""
+Écrits une fois ici (DATA_DIR/skills.json, fichiers joints dans DATA_DIR/skills-fichiers), rattachés à des projets ou à
+tous, puis copiés dans chaque projet là où les agents les lisent :
+  .claude/skills  Claude Code seul        .codex/skills  Codex seul
+  .agents/skills  Codex et Antigravity    .agent/skills  Antigravity seul (son ancien dossier, qu'il lit encore)
+Un skill limité à une IA va donc dans le dossier que les autres ne regardent pas. Ces copies sont ignorées par Git
+(.git/info/exclude) ; un skill que le dépôt fournit lui-même sous le même nom n'est jamais remplacé."""
+import base64
 import json
+import os
 import re
+import shutil
 import threading
 import time
+from pathlib import Path
 
 from . import config
 from .i18n import _
 from .util import ApiError, log_activity
 
 NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
-BASES = (".claude/skills", ".agents/skills")
+BASES = (".claude/skills", ".agents/skills", ".codex/skills", ".agent/skills")
 MARK = ".blinkercode"  # présent dans un dossier que BlinkerCode a créé : lui seul peut être modifié ou retiré
 MARKS = (MARK, ".helmshell")  # le second : dossiers créés avant le changement de nom
-MAX_BODY = 60_000
+MAX_BODY = 200_000
+MAX_DESC = 1000
+OPTIONS = ("disable-model-invocation", "argument-hint")  # réglages gardés à l'import : aucun ne donne un droit
+MAX_FILES = 200           # fichiers joints d'un skill (scripts, modèles…)
+MAX_SIZE = 10_000_000
 _lock = threading.RLock()
 
 
@@ -44,7 +54,65 @@ def _save(d):
 
 def _public(name, s):
     return {"name": name, "description": s.get("description", ""), "body": s.get("body", ""), "all": bool(s.get("all")),
-            "projects": list(s.get("projects") or []), "updated": s.get("updated", 0)}
+            "projects": list(s.get("projects") or []), "agents": list(s.get("agents") or []), "source": s.get("source"), "options": dict(s.get("options") or {}),
+            "files": [rel for rel, _f in _own_files(name)], "updated": s.get("updated", 0)}
+
+
+def bases(only):
+    """Dossiers où copier un skill réservé à ces agents (vide : tous)."""
+    who = set(only or ("claude", "codex", "antigravity"))
+    out = {".claude/skills"} if "claude" in who else set()
+    if {"codex", "antigravity"} <= who:
+        return out | {".agents/skills"}
+    return out | ({".codex/skills"} if "codex" in who else set()) | ({".agent/skills"} if "antigravity" in who else set())
+
+
+# --- Fichiers joints : ce qu'un skill importé contient en plus de SKILL.md ---
+
+def _files_dir(name):
+    return config.DATA_DIR / "skills-fichiers" / name
+
+
+def _own_files(name):
+    top = _files_dir(name)
+    return sorted((f.relative_to(top).as_posix(), f) for f in top.rglob("*") if f.is_file()) if top.is_dir() else []
+
+
+def _clean_rel(rel):
+    """Chemin d'un fichier joint, sûr à écrire et à retirer dans un projet."""
+    parts = str(rel).split("/")
+    return (bool(rel) and len(str(rel)) <= 300 and not re.search(r"[\\\x00-\x1f]", str(rel)) and rel != "SKILL.md"
+            and not any(p in ("", ".", "..", ".git") for p in parts) and parts[0] not in MARKS)
+
+
+def _inside(d, rel):
+    """Ce fichier dans la copie `d`, ou None si un lien symbolique mène ailleurs."""
+    p = d
+    for part in rel.split("/"):
+        p = p / part
+        if p.is_symlink():
+            return None
+    return p
+
+
+def _keep_files(name, files):
+    """Remplace les fichiers joints : [(chemin, contenu, exécutable)]."""
+    top = _files_dir(name)
+    shutil.rmtree(top, ignore_errors=True)
+    for rel, data, x in files:
+        if not _clean_rel(rel):
+            continue
+        f = top / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+        f.chmod(0o755 if x else 0o644)
+
+
+def export():
+    """Pour la sauvegarde : les skills et leurs fichiers joints."""
+    with _lock:
+        return {n: dict(s, files=[[rel, base64.b64encode(f.read_bytes()).decode(), os.access(f, os.X_OK)] for rel, f in _own_files(n)])
+                for n, s in _load().items()}
 
 
 def listing():
@@ -72,8 +140,17 @@ def _projects(values):
     return out
 
 
-def save(data, name=None):
-    """Crée un skill (`name` vide) ou modifie celui qui existe ; les projets concernés sont mis à jour aussitôt."""
+def _agents(values):
+    """Agents à qui le skill est réservé ; vide : tous (aussi quand ils sont tous cochés)."""
+    from . import agents
+    out = [a for a in agents.AGENTS if isinstance(values, list) and a in values]
+    return [] if len(out) == len(agents.AGENTS) else out
+
+
+def save(data, name=None, files=None, source=None, options=None, spread=True):
+    """Crée un skill (`name` vide) ou modifie celui qui existe ; les projets concernés sont mis à jour aussitôt.
+    Import (skills_import.py) : `files` remplace les fichiers joints, `source` dit d'où il vient,
+    `options` garde ses autres réglages (n'être lancé qu'à la demande, par exemple)."""
     from . import projects
     with _lock:
         all_ = _load()
@@ -94,17 +171,28 @@ def save(data, name=None):
             raise ApiError(_("Explique quand utiliser ce skill : c'est ce que l'agent lit pour décider"))
         if not body:
             raise ApiError(_("Écris les consignes du skill"))
-        if len(desc) > 1000 or len(body) > MAX_BODY:
+        if len(desc) > MAX_DESC or len(body) > MAX_BODY:
             raise ApiError(_("Skill trop long"))
         s = {"description": desc, "body": body, "updated": time.time(),
              "all": bool(data.get("all", old.get("all"))),
-             "projects": _projects(data["projects"]) if "projects" in data else list(old.get("projects") or [])}
+             "projects": _projects(data["projects"]) if "projects" in data else list(old.get("projects") or []),
+             "agents": _agents(data["agents"]) if "agents" in data else list(old.get("agents") or [])}
+        if source or old.get("source"):
+            s["source"] = source or old["source"]
+        if options or options is None and old.get("options"):
+            s["options"] = options or old["options"]
         if name and new != name:
             all_.pop(name)
+            shutil.rmtree(_files_dir(new), ignore_errors=True)
+            if _files_dir(name).is_dir():
+                _files_dir(name).rename(_files_dir(new))
+        if files is not None or not name:
+            _keep_files(new, files or [])
         all_[new] = s
         _save(all_)
     log_activity(_("Skill « {name} » enregistré", name=new), "claude")
-    sync_all()
+    if spread:
+        sync_all()
     return get(new)
 
 
@@ -131,26 +219,70 @@ def delete(name):
             raise ApiError(_("Skill introuvable"), 404)
         all_.pop(name)
         _save(all_)
+        shutil.rmtree(_files_dir(name), ignore_errors=True)
     log_activity(_("Skill « {name} » supprimé", name=name), "claude")
     sync_all()
 
 
 def render(name, s):
     # Une chaîne JSON est aussi une chaîne YAML valide : pas d'échappement à inventer
-    return f"---\nname: {name}\ndescription: {json.dumps(s['description'], ensure_ascii=False)}\n---\n\n{s['body']}\n"
+    more = "".join(f"{k}: {'true' if v == 'true' else json.dumps(str(v), ensure_ascii=False)}\n" for k, v in (s.get("options") or {}).items() if k in OPTIONS)
+    return f"---\nname: {name}\ndescription: {json.dumps(s['description'], ensure_ascii=False)}\n{more}---\n\n{s['body']}\n"
 
 
 def _marked(d):
     return any((d / m).is_file() for m in MARKS)
 
 
+def _copied(d):
+    """Fichiers joints que BlinkerCode a copiés là, notés dans son repère. Relus avec prudence : un agent peut y écrire."""
+    try:
+        lines = (d / MARK).read_text(errors="replace").splitlines()[1:]
+    except OSError:
+        return []
+    return [x for x in lines if _clean_rel(x)]
+
+
+def _forget(d, rels):
+    for rel in rels:
+        f = _inside(d, rel)
+        if not f or not f.is_file():
+            continue
+        f.unlink()
+        for up in f.relative_to(d).parents:
+            try:
+                (d / up).rmdir() if up != Path(".") else None
+            except OSError:
+                break
+
+
 def _drop(d):
+    _forget(d, _copied(d))
     for f in ("SKILL.md", *MARKS):
         (d / f).unlink(missing_ok=True)
     try:
         d.rmdir()  # fichiers ajoutés à la main dedans : le dossier reste
     except OSError:
         pass
+
+
+def _copy_files(d, name):
+    """Met à jour les fichiers joints de la copie `d`. Vrai si quelque chose a changé."""
+    own, old, wrote = _own_files(name), _copied(d), False
+    _forget(d, set(old) - {rel for rel, _f in own})
+    for rel, src in own:
+        f = _inside(d, rel)
+        if not f or f.is_dir():
+            continue
+        x = os.access(src, os.X_OK)
+        if not f.is_file() or f.stat().st_size != src.stat().st_size or f.read_bytes() != src.read_bytes() or os.access(f, os.X_OK) != x:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(src.read_bytes())
+            f.chmod(0o755 if x else 0o644)
+            wrote = True
+    if wrote or old != [rel for rel, _f in own]:
+        (d / MARK).write_text("\n".join(["Copie gérée par BlinkerCode : modifie ce skill dans BlinkerCode.", *(rel for rel, _f in own)]) + "\n")
+    return wrote
 
 
 def sync(slug, path=None):
@@ -161,10 +293,10 @@ def sync(slug, path=None):
     root = base.resolve()
     with _lock:
         all_ = _load()
-        wanted = {n for n in attached(slug)}
+        mine = {n: bases(all_[n].get("agents")) for n in attached(slug)}
         conflicts, wrote = set(), False
         for rel in BASES:
-            top = base / rel
+            top, wanted = base / rel, {n for n, where in mine.items() if rel in where}
             try:
                 # Dossier du dépôt pointant ailleurs : on n'écrit pas hors du projet
                 if root not in top.resolve().parents:
@@ -185,9 +317,11 @@ def sync(slug, path=None):
                         continue
                     if not f.is_file() or f.read_text(errors="replace") != text:
                         d.mkdir(parents=True, exist_ok=True)
-                        (d / MARK).write_text("Copie gérée par BlinkerCode : modifie ce skill dans BlinkerCode.\n")
+                        if not (d / MARK).is_file():  # sinon il garde la liste des fichiers joints déjà copiés
+                            (d / MARK).write_text("Copie gérée par BlinkerCode : modifie ce skill dans BlinkerCode.\n")
                         f.write_text(text)
                         wrote = True
+                    wrote = _copy_files(d, n) or wrote
                 for d in (top, top.parent):
                     if not wanted and d.is_dir() and not d.is_symlink():
                         try:
@@ -197,8 +331,21 @@ def sync(slug, path=None):
             except OSError as e:
                 raise ApiError(_("Impossible d'écrire les skills dans ce projet : {error}", error=e)) from None
         if wrote:
-            attachments.exclude(base, [f"/{rel}/{n}/" for rel in BASES for n in sorted(wanted - conflicts)])
+            attachments.exclude(base, [f"/{rel}/{n}/" for rel in BASES for n in sorted(set(mine) - conflicts) if rel in mine[n]])
     return sorted(conflicts)
+
+
+CODEX_OWN = {"review", "model", "plan", "status", "init", "new", "resume", "diff", "compact", "mcp", "skills", "permissions", "approvals", "help"}
+
+
+def spoken(agent, text, path):
+    """« /skill suite » marche dans Claude et Antigravity ; Codex appelle ses skills par « $skill » et refuse le reste."""
+    m = re.match(r"/([a-z0-9][a-z0-9-]{0,63})(?=\s|$)", text) if agent == "codex" else None
+    if not m or m[1] in CODEX_OWN:
+        return text
+    tops = [path / b for b in (".agents/skills", ".codex/skills")] + [config.HOME / b for b in (".agents/skills", ".codex/skills")]
+    # L'espace ferme la liste de choix de Codex : sans lui, Entrée choisirait dedans au lieu d'envoyer
+    return f"${text[1:]}" + ("" if " " in text else " ") if any((t / m[1] / "SKILL.md").is_file() for t in tops) else text
 
 
 def sync_quiet(slug, path=None):
@@ -209,14 +356,32 @@ def sync_quiet(slug, path=None):
         pass
 
 
+def _saved_files(rows):
+    out, total = [], 0
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            rel, data, x = str(row[0]), base64.b64decode(row[1], validate=True), bool(row[2])
+        except (ValueError, TypeError, IndexError, KeyError):
+            continue
+        total += len(data)
+        if total > MAX_SIZE or len(out) >= MAX_FILES:
+            break
+        out.append((rel, data, x))
+    return out
+
+
 def restore(items):
     with _lock:
         all_ = _load()
         for name, s in items.items():
             desc, body = s.get("description"), s.get("body")
             if NAME_RE.match(name) and isinstance(desc, str) and desc and isinstance(body, str) and body:
-                all_[name] = {"description": desc[:1000], "body": body[:MAX_BODY], "updated": time.time(), "all": bool(s.get("all")),
-                              "projects": [str(p) for p in s.get("projects") or []] if isinstance(s.get("projects"), list) else []}
+                src = s.get("source")
+                all_[name] = {"description": desc[:MAX_DESC], "body": body[:MAX_BODY], "updated": time.time(), "all": bool(s.get("all")),
+                              "projects": [str(p) for p in s.get("projects") or []] if isinstance(s.get("projects"), list) else [],
+                              "agents": _agents(s.get("agents")), **({"source": src} if isinstance(src, dict) else {}),
+                              **({"options": {k: str(v)[:200] for k, v in s["options"].items() if k in OPTIONS}} if isinstance(s.get("options"), dict) else {})}
+                _keep_files(name, _saved_files(s.get("files")))
         _save(all_)
     sync_all()
 

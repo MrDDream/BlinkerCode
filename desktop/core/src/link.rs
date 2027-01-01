@@ -18,6 +18,8 @@ pub struct PairLink {
 pub struct Desk {
     pub urls: Vec<Url>,
     pub print: [u8; 32],
+    /// Passerelle du même serveur, joignable de partout, avec les droits d'un téléphone.
+    pub gate: Option<Url>,
 }
 
 impl PairLink {
@@ -35,12 +37,17 @@ impl PairLink {
         if !desk { return Ok(Self { server: parse_server(&get("url"))?, secret, desk: None }); }
         let urls = uri.query_pairs().filter(|(n, _)| n == "url").take(8).map(|(_, v)| parse_desk(&v)).collect::<Option<Vec<_>>>().ok_or(LinkError::Invalid)?;
         let print = parse_print(&get("fp")).ok_or(LinkError::Invalid)?;
-        Ok(Self { server: urls.first().ok_or(LinkError::Invalid)?.clone(), secret, desk: Some(Desk { urls, print }) })
+        Ok(Self { server: urls.first().ok_or(LinkError::Invalid)?.clone(), secret, desk: Some(Desk { urls, print, gate: parse_server(&get("gate")).ok() }) })
     }
 
     /// Réseau local ou VPN, sans HTTPS : possible, mais à signaler.
     pub fn cleartext(&self) -> bool {
-        self.server.scheme() == "http"
+        self.shown().scheme() == "http"
+    }
+
+    /// Adresse à montrer : le domaine de la passerelle, plus parlant que l'adresse IP de l'entrée directe.
+    pub fn shown(&self) -> &Url {
+        self.desk.as_ref().and_then(|d| d.gate.as_ref()).unwrap_or(&self.server)
     }
 }
 
@@ -146,7 +153,11 @@ mod tests {
         let l = PairLink::parse(&format!("blinkercode://desk?url=https%3A%2F%2F192.168.1.4%3A8787&url=https%3A%2F%2F100.64.0.2%3A8787&s={S}&fp={fp}")).unwrap();
         let d = l.desk.unwrap();
         assert_eq!((d.urls.len(), d.urls[1].as_str(), d.print), (2, "https://100.64.0.2:8787/", [0xab; 32]));
-        assert_eq!(l.server.as_str(), "https://192.168.1.4:8787/");
+        assert_eq!((l.server.as_str(), d.gate), ("https://192.168.1.4:8787/", None));
+        for (gate, shown) in [("https%3A%2F%2Fcode.example.com", "https://code.example.com/"), ("http%3A%2F%2Fcode.example.com", "https://192.168.1.4:8787/"), ("pirate", "https://192.168.1.4:8787/")] {
+            let l = PairLink::parse(&format!("blinkercode://desk?gate={gate}&url=https%3A%2F%2F192.168.1.4%3A8787&s={S}&fp={fp}")).unwrap();
+            assert_eq!((l.shown().as_str(), l.server.as_str()), (shown, "https://192.168.1.4:8787/"));
+        }
         assert_eq!(PairLink::parse(&format!("blinkercode://pair?url=https%3A%2F%2F192.168.1.4%3A8787&s={S}&fp={fp}")).err(), Some(LinkError::Phone));
         for bad in [format!("url=http://192.168.1.4&s={S}&fp={fp}"), format!("url=https://8.8.8.8&s={S}&fp={fp}"), format!("s={S}&fp={fp}"), format!("url=https://192.168.1.4&s={S}"),
             format!("url=https://192.168.1.4&url=https://1.2.3.4&s={S}&fp={fp}"), format!("url=https://192.168.1.4&s={S}&fp={}", &fp[1..]), format!("url=https://192.168.1.4&s={S}&fp={}é", &fp[2..])] {

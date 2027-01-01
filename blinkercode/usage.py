@@ -56,7 +56,8 @@ def _epoch(v):
     return None
 
 
-USAGE_LINE = re.compile(r"^\s*Current (session|week \(([^)]+)\)):\s*([\d.]+)%\s*used(?:\s*·\s*resets\s+(.+?))?\s*$", re.M)
+USAGE_LINE = re.compile(r"^\s*Current (session|week \(([^)]+)\)):\s*([\d.]+)%\s*used\b(.*)$", re.M)
+RESETS = re.compile(r"\bresets\s+(.+?)\s*$")  # Claude Code 2.1.3xx glisse « 43m of 5h » ou « day 6 of 7 » avant
 _cli = {"t": 0, "running": False}
 REFRESH = 180  # quand l'Accueil est ouvert : au plus une lecture de /usage toutes les 3 min
 USAGE_EVERY = (0, 2, 5, 10, 15, 30, 60)  # choix proposés dans les Paramètres (minutes)
@@ -73,24 +74,24 @@ def every(key="usage_every"):
 
 
 def _parse_reset(text, now=None):
-    """« Nov 18, 6:20pm (UTC) » ou « Nov 21, 4am (Europe/Paris) » -> secondes depuis 1970."""
+    """« Nov 18, 6:20pm (UTC) », « Nov 21, 4am (Europe/Paris) » ou « Jan 2, 2027, 4am (UTC) » -> secondes depuis 1970."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    m = re.match(r"([A-Z][a-z]{2})\s+(\d{1,2}),\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:\(([^)]+)\))?", text.strip(), re.I)
+    m = re.match(r"([A-Z][a-z]{2})\s+(\d{1,2})(?:,\s*(\d{4})(?=,))?,\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:\(([^)]+)\))?", text.strip(), re.I)
     if not m:
         return None
     months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     try:
         month = months.index(m.group(1).lower()) + 1
-        hour = int(m.group(3)) % 12 + (12 if (m.group(5) or "").lower() == "pm" else 0) if m.group(5) else int(m.group(3))
-        tz = ZoneInfo(m.group(6)) if m.group(6) else ZoneInfo("UTC")
+        hour = int(m.group(4)) % 12 + (12 if m.group(6).lower() == "pm" else 0) if m.group(6) else int(m.group(4))
+        tz = ZoneInfo(m.group(7)) if m.group(7) else ZoneInfo("UTC")
     except (ValueError, KeyError, Exception):  # noqa: BLE001 - fuseau inconnu
         return None
     now = now or time.time()
     year = datetime.fromtimestamp(now, tz).year
-    for y in (year, year + 1):
-        ts = datetime(y, month, int(m.group(2)), hour, int(m.group(4) or 0), tzinfo=tz).timestamp()
-        if ts > now - 86400:
+    for y in (int(m.group(3)),) if m.group(3) else (year, year + 1):
+        ts = datetime(y, month, int(m.group(2)), hour, int(m.group(5) or 0), tzinfo=tz).timestamp()
+        if m.group(3) or ts > now - 86400:
             return ts
     return None
 
@@ -99,14 +100,14 @@ def parse_usage(text):
     """Sortie de `claude -p /usage` -> rate_limits au format de la ligne d'état."""
     out = {}
     for m in USAGE_LINE.finditer(text or ""):
-        kind, model, pct, reset = m.group(1), m.group(2), float(m.group(3)), m.group(4)
+        kind, model, pct, reset = m.group(1), m.group(2), float(m.group(3)), RESETS.search(m.group(4))
         if kind == "session":
             key = "five_hour"
         elif (model or "").lower() in ("all models", "tous les modèles"):
             key = "seven_day"
         else:
             key = "seven_day_" + re.sub(r"[^a-z0-9]+", "_", (model or "").lower()).strip("_")
-        out[key] = {"used_percentage": pct, "resets_at": _parse_reset(reset) if reset else None}
+        out[key] = {"used_percentage": pct, "resets_at": _parse_reset(reset.group(1)) if reset else None}
     return out
 
 
@@ -323,6 +324,14 @@ def refresh_agent(agent_id, force=False, max_age=REFRESH):
         return
     st.update(running=True, t=time.time())
     threading.Thread(target=_refresh_agent, args=(agent_id,), daemon=True).start()
+
+
+def after_login(agent_id):
+    """Compte tout juste relié : ses chiffres tout de suite, sans attendre le prochain passage de la boucle."""
+    if agent_id == "claude":
+        refresh(force=True)
+    else:
+        refresh_agent(agent_id, force=True)
 
 
 def agent_summary(agent_id):

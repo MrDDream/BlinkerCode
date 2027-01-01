@@ -6,12 +6,12 @@ import { agentDef, agentLogo, loadAgents } from './agents.js';
 import { formDialog } from './dialogs.js';
 import { mountTerminal } from './term.js';
 import { copyText } from './menus.js';
-import { refreshOverview } from './direct.js';
+import { loadUsages, refreshOverview } from './direct.js';
 
 const TOOL = { coolify: 'Coolify', dokploy: 'Dokploy' };
 const ACCOUNT = () => ({ claude: t('ton compte Claude'), codex: t('ton compte ChatGPT'), antigravity: t('ton compte Google') });
 const STEPS = () => ({
-  check: t('Vérification du serveur…'), download: t('Téléchargement…'), install: t('Installation…'), packages: t('Installation du paquet…'),
+  check: t('Vérification du serveur…'), download: t('Téléchargement…'), install: t('Installation…'), packages: t('Installation du paquet…'), profile: t('Correction en cours…'),
   start: t('Démarrage…'), account: t('Création de ton compte…'),
 });
 // Ce qui a bloqué, et quoi faire
@@ -27,6 +27,7 @@ function reason(job) {
     nosystemd: t('Ce système n’a pas systemd, nécessaire à cette installation.'),
     download: t('Le téléchargement a échoué. Vérifie que ce serveur a accès à Internet, puis réessaie.'),
     packages: t('Le paquet n’a pas pu être installé. Le détail dit pourquoi.'),
+    profile: t('Le système a refusé la correction. Le détail dit pourquoi.'),
     install: t('L’installation s’est arrêtée. Le détail dit pourquoi.'),
     start: t('{name} est installé, mais ne répond pas encore. Attends quelques minutes.', { name: job.name }),
     missing: t('L’installation est finie, mais la commande reste introuvable. Le détail dit pourquoi.'),
@@ -57,9 +58,13 @@ export function mountSetup(root, { done = null } = {}) {
     if (job?.state === 'running') return progress(job);
     if (job?.state === 'failed') return failed(job);
     const data = `data-agent="${a.id}"`;
+    if (!a.installed && a.cpu?.lacks) {
+      return `<div class="notice warn stack" style="gap:8px">${noCpu(a)}<div class="row" style="gap:8px">${btn('su-recheck', t('Vérifier à nouveau'), 'refresh', 'sm')}${btn('su-install', t('Installer quand même'), '', 'sm ghost', `data-kind="${a.id}" ${st.job?.state === 'running' ? 'disabled' : ''}`)}</div></div>`;
+    }
     if (!a.installed) {
       return `<div class="su-line"><span class="hint grow">${t('Pas encore installé sur ce serveur.')}</span>${btn('su-install', t('Installer'), 'download', 'primary', `data-kind="${a.id}" ${st.job?.state === 'running' ? 'disabled' : ''}`)}</div>`;
     }
+    if (a.account.cpu) return `<div class="notice err stack" style="gap:8px">${noCpu(a)}<div>${btn('su-recheck', t('Vérifier à nouveau'), 'refresh', 'sm')}</div></div>`;
     if (a.account.on) {
       return `<div class="su-line">${line('ok', a.account.who ? t('Connecté avec {who}', { who: `<b>${esc(a.account.who)}</b>` }) : t('Compte connecté'))}<span class="grow"></span>${btn('su-login', t('Changer de compte'), '', 'sm', data)}${btn('su-logout', t('Déconnecter'), '', 'sm ghost', data)}</div>`;
     }
@@ -67,11 +72,21 @@ export function mountSetup(root, { done = null } = {}) {
       ${a.id === 'antigravity' ? `<p class="hint">${t('Ou une clé API Gemini, voir le README.')}</p>` : ''}`;
   };
 
+  const askAdmin = () => `<div class="su-box stack"><b>${t('Autoriser les installations système')}</b>
+      <p class="hint">${t('Coolify, Dokploy et les bacs à sable de Codex et d’Antigravity demandent les droits d’administrateur. Tu tapes une seule fois le mot de passe de ton compte sur le serveur ; BlinkerCode ne pourra faire que ces installations, rien d’autre. Toute personne connectée à BlinkerCode pourra alors les lancer. Tu peux retirer cette autorisation quand tu veux.')}</p>
+      <div>${btn('su-admin', t('Autoriser'), 'shield', 'tonal')}</div></div>`;
+
+  // Bac à sable d'une IA bloqué par le système : un bouton le débloque, pour elle seule
+  const boxFix = (k, job) => {
+    if (job?.state === 'running') return progress(job);
+    if (job?.state === 'failed') return failed(job);
+    if (!st.admin.on || (st.admin.old && k === 'antigravity-sandbox')) return askAdmin();
+    return `${k === 'antigravity-sandbox' ? `<p class="hint" style="margin:0 0 10px">${t('La correction ne concerne que le programme d’Antigravity. La protection du reste du système ne change pas.')}</p>` : ''}${btn('su-install', t('Corriger'), 'check', 'primary sm', `data-kind="${k}"`)}`;
+  };
+
   const adminBox = () => (st.admin.on
     ? `<div class="su-line">${line('ok', t('Installations système autorisées'))}<span class="grow"></span>${btn('su-admin-off', t('Retirer l’autorisation'), '', 'sm ghost')}</div>`
-    : `<div class="su-box stack"><b>${t('Autoriser les installations système')}</b>
-      <p class="hint">${t('Coolify, Dokploy et le bac à sable de Codex demandent les droits d’administrateur. Tu tapes une seule fois le mot de passe de ton compte sur le serveur ; BlinkerCode ne pourra faire que ces installations, rien d’autre. Toute personne connectée à BlinkerCode pourra alors les lancer. Tu peux retirer cette autorisation quand tu veux.')}</p>
-      <div>${btn('su-admin', t('Autoriser'), 'shield', 'tonal')}</div></div>`);
+    : askAdmin());
 
   // Clé à coller à la main, quand la liaison automatique n'a pas marché ou que l'outil était déjà là
   const guide = (tool, open) => {
@@ -110,7 +125,7 @@ export function mountSetup(root, { done = null } = {}) {
       const k = el.dataset.su, a = st.agents.find((x) => x.id === k);
       const job = st.job?.kind === k ? st.job : null;
       const h = a ? agentBox(a) : k === 'admin' ? adminBox() : k === 'deploy' ? deployBox()
-        : k === 'codex-sandbox' ? (job?.state === 'running' ? progress(job) : job?.state === 'failed' ? failed(job) : st.admin.on ? btn('su-install', t('Corriger'), 'check', 'primary sm', 'data-kind="codex-sandbox"') : adminBox()) : '';
+        : BOXES[k] ? boxFix(k, job) : '';
       if (el._h === h) continue;
       const pre = $('.su-log', el), at = pre && pre.scrollTop + pre.clientHeight < pre.scrollHeight - 20 ? pre.scrollTop : null;
       el._h = h;
@@ -121,9 +136,11 @@ export function mountSetup(root, { done = null } = {}) {
         now.closest('details').ontoggle = (e) => { openLog = e.target.open; if (openLog) now.scrollTop = now.scrollHeight; };
       }
     }
+    const sbx = $('#agy-sbx', root);  // réglage d'AppArmor : sans intérêt tant qu'Antigravity ne démarre pas
+    if (sbx) sbx.hidden = !!st.agents.find((x) => x.id === 'antigravity')?.account.cpu;
     for (const el of $$('[data-su-pill]', root)) {
       const a = st.agents.find((x) => x.id === el.dataset.suPill);
-      el.innerHTML = a?.installed && a.account.on === false ? `<span class="pill sm warn">${t('À connecter')}</span>` : '';
+      el.innerHTML = !a?.installed || a.account.on !== false ? '' : a.account.cpu ? `<span class="pill sm err">${t('Ne démarre pas')}</span>` : `<span class="pill sm warn">${t('À connecter')}</span>`;
     }
     root.dispatchEvent(new CustomEvent('setup', { detail: st }));
   };
@@ -132,7 +149,7 @@ export function mountSetup(root, { done = null } = {}) {
     draw();
     if (st.job?.state === 'running') follow();
   };
-  const changed = async () => { await loadAgents(true).catch(() => {}); refreshOverview(); await load(true); if (done && here()) done(st); };
+  const changed = async () => { refreshOverview(); await Promise.all([loadAgents(true).catch(() => {}), load(true)]); draw(); loadUsages(); if (done && here()) done(st); };
   const follow = () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -144,10 +161,10 @@ export function mountSetup(root, { done = null } = {}) {
         const { kind, name } = st.job;
         await api('DELETE', '/api/setup/job').catch(() => {});
         await changed();
-        const box = kind === 'codex-sandbox' && !!agentDef('codex')?.sandbox?.ok;
-        toast(kind !== 'codex-sandbox' ? t('{name} est installé', { name }) : box ? t('Bac à sable de Codex opérationnel.') : t('Le bac à sable de Codex ne démarre toujours pas.'), kind === 'codex-sandbox' && !box);
+        const box = BOXES[kind], works = !!(box && agentDef(box.agent)?.sandbox?.ok);
+        toast(!box ? t('{name} est installé', { name }) : works ? box.ok() : box.no(), !!box && !works);
         const a = here() && st.agents.find((x) => x.id === kind);
-        if (a?.installed && !a.account.on) signIn(a);  // la suite logique : relier le compte
+        if (a?.installed && !a.account.on && !a.account.cpu) signIn(a);  // la suite logique : relier le compte
       } else await changed();
     }, 1500);
   };
@@ -162,7 +179,12 @@ export function mountSetup(root, { done = null } = {}) {
     if (f.password.value !== f.again.value) throw new Error(t('Les deux mots de passe sont différents'));
     await onSave({ email: f.email.value.trim(), password: f.password.value });
   }, kind === tool ? t('Installer') : t('Continuer'));
-  const signIn = (a) => loginDialog(a, changed);
+  // Connecté : la carte le dit tout de suite, sans attendre que les autres IA aient répondu
+  const signIn = (a) => loginDialog(a, changed, (account) => {
+    const x = st?.agents.find((y) => y.id === a.id);
+    if (x && account) { x.account = account; draw(); }
+    loadUsages();
+  });
 
   load();
   return {
@@ -194,9 +216,10 @@ export function mountSetup(root, { done = null } = {}) {
     'su-dismiss': async () => { try { await api('DELETE', '/api/setup/job'); st.job = null; draw(); } catch (e) { fail(e); } },
     'su-admin': () => terminalDialog('admin', t('Autoriser les installations système'), changed),
     'su-admin-off': async () => {
-      if (!await confirmBox(t('Retirer l’autorisation ?'), t('BlinkerCode ne pourra plus installer Coolify, Dokploy ni corriger le bac à sable de Codex. Ce qui est déjà installé ne change pas.'), t('Retirer'))) return;
+      if (!await confirmBox(t('Retirer l’autorisation ?'), t('BlinkerCode ne pourra plus installer Coolify, Dokploy ni corriger les bacs à sable de Codex et d’Antigravity. Ce qui est déjà installé ne change pas.'), t('Retirer'))) return;
       try { st.admin = (await api('DELETE', '/api/setup/admin')).admin; draw(); toast(t('Autorisation retirée')); } catch (e) { fail(e); }
     },
+    'su-recheck': async (el) => { el.disabled = true; await load(true); if (el.isConnected) el.disabled = false; },
     'su-login': (el) => signIn(st.agents.find((x) => x.id === el.dataset.agent)),
     'su-logout': async (el) => {
       const a = st.agents.find((x) => x.id === el.dataset.agent);
@@ -206,6 +229,17 @@ export function mountSetup(root, { done = null } = {}) {
     },
   };
 }
+
+const BOXES = {
+  'codex-sandbox': { agent: 'codex', ok: () => t('Bac à sable de Codex opérationnel.'), no: () => t('Le bac à sable de Codex ne démarre toujours pas.') },
+  'antigravity-sandbox': { agent: 'antigravity', ok: () => t('Mode Automatique d’Antigravity disponible.'), no: () => t('Le mode Automatique d’Antigravity n’est toujours pas disponible.') },
+};
+
+/* IA installée que le processeur du serveur ne sait pas exécuter (« Illegal instruction ») */
+const noCpu = (a) => `<b>${a.installed ? t('{agent} est bien installé, mais le processeur de ce serveur ne peut pas le lancer.', { agent: esc(a.label) }) : t('Le processeur de ce serveur ne peut pas lancer {agent}.', { agent: esc(a.label) })}</b>
+  ${a.cpu?.vm === false ? `<span>${t('Ce processeur est trop ancien pour cette IA. Les autres IA peuvent marcher.')}</span>` : `<span>${t('Cette machine virtuelle cache une partie du vrai processeur. Ça se règle en trois clics dans la page de Proxmox, sans commande :')}</span>
+  <ol class="su-guide"><li>${t('{a} : arrête la machine.', { a: '<b>Shutdown</b>' })}</li><li>${t('{a} : choisis {b}.', { a: '<b>Hardware › Processors › Type</b>', b: '<b>host</b>' })}</li><li>${t('{a} : redémarre-la, puis reviens ici.', { a: '<b>Start</b>' })}</li></ol>
+  <span class="small">${t('Avec un autre outil, cherche le type de processeur « host » ou « host-passthrough ».')}</span>`}`;
 
 /* Terminal dans une fenêtre, commande déjà lancée */
 async function terminalDialog(kind, title, onClose) {
@@ -223,7 +257,7 @@ async function terminalDialog(kind, title, onClose) {
 }
 
 /* Connexion d'une IA : on ouvre sa page officielle, puis un code passe dans un sens ou dans l'autre */
-function loginDialog(a, changed) {
+function loginDialog(a, changed, onDone) {
   const d = document.createElement('dialog');
   d.className = 'startdlg su-login';
   document.body.append(d);
@@ -237,6 +271,7 @@ function loginDialog(a, changed) {
       return `<div class="su-ok">${ic('check', 28, 2.4)}<b>${t('{agent} est prêt', { agent: a.label })}</b>${s.account?.who ? `<span class="muted">${esc(s.account.who)}</span>` : ''}</div>
         <div class="row su-foot"><span class="grow"></span><button type="button" class="btn primary" data-close>${t('Terminer')}</button></div>`;
     }
+    if (s.cpu) return `<div class="notice err stack" style="gap:8px">${noCpu(a)}</div><div class="row su-foot"><span class="grow"></span><button type="button" class="btn primary" data-close>${t('Fermer')}</button></div>`;
     if (s.state === 'failed' || s.state === 'off') {
       return `<div class="notice err">${t('La connexion n’a pas marché.')}${s.error ? `<br><span class="small">${esc(s.error)}</span>` : ''}</div>
         <div class="row su-foot"><button type="button" class="btn ghost" data-term>${t('Utiliser le terminal')}</button><span class="grow"></span><button type="button" class="btn ghost" data-close>${t('Annuler')}</button><button type="button" class="btn primary" data-again>${t('Réessayer')}</button></div>`;
@@ -254,6 +289,7 @@ function loginDialog(a, changed) {
     const k = `${s.state}|${s.url}|${s.code}|${s.state === 'starting' && Date.now() - began > 20000}`;
     if (k === key) return;  // le code en cours de saisie reste
     key = k;
+    if (s.state === 'done') onDone(s.account);
     d.innerHTML = `<div class="stack"><h2 class="su-h">${agentLogo(a.id, 26)}${t('Connecter {agent}', { agent: a.label })}</h2>${body()}</div>`;
     for (const b of $$('[data-close]', d)) b.onclick = () => d.close();
     const term = $('[data-term]', d), again = $('[data-again]', d), copy = $('[data-copy]', d), f = $('form', d);
@@ -278,7 +314,7 @@ function loginDialog(a, changed) {
       try { s = await api('GET', url); } catch (e) { if (e.status === 401) { d.close(); return; } }
       draw();
       poll();
-    }, 1500);
+    }, s.state === 'checking' ? 700 : 1500);
   };
   const begin = async () => {
     s = { state: 'starting' };

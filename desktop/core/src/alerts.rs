@@ -54,6 +54,19 @@ pub fn tag(slug: &str, branch: &str, agent: &str) -> String {
     short_tag(&format!("{slug}|{branch}|{agent}"))
 }
 
+fn query(branch: &str, agent: &str) -> String {
+    let mut q = url::form_urlencoded::Serializer::new(String::new());
+    if !branch.is_empty() { q.append_pair("branch", branch); }
+    if agent != "claude" { q.append_pair("agent", agent); }
+    let q = q.finish();
+    if q.is_empty() { q } else { format!("?{q}") }
+}
+
+/// Page d'une conversation. L'interface nomme « branche » ce que le serveur nomme « branch » (static/ui/common.js, claudeHash).
+pub fn page(slug: &str, branch: &str, agent: &str) -> String {
+    format!("#/projets/{slug}/claude{}", query(branch, agent).replacen("?branch=", "?branche=", 1))
+}
+
 fn short_tag(of: &str) -> String {
     hex(&sha256(of.as_bytes()))[..16].into()
 }
@@ -99,19 +112,12 @@ impl Alert {
     }
 
     fn query(&self) -> String {
-        let mut q = url::form_urlencoded::Serializer::new(String::new());
-        if !self.branch.is_empty() { q.append_pair("branch", &self.branch); }
-        if self.agent != "claude" { q.append_pair("agent", &self.agent); }
-        let q = q.finish();
-        if q.is_empty() { q } else { format!("?{q}") }
+        query(&self.branch, &self.agent)
     }
 
     /// Page de l'interface où mène un clic.
     pub fn page(&self) -> String {
-        if self.chat() {
-            // L'interface nomme « branche » ce que le serveur nomme « branch » (static/ui/common.js, claudeHash)
-            return format!("#/projets/{}/claude{}", self.slug, self.query().replacen("?branch=", "?branche=", 1));
-        }
+        if self.chat() { return page(&self.slug, &self.branch, &self.agent); }
         match self.open.split_once(':') {
             Some(("versus", id)) if id.chars().all(|c| c.is_ascii_hexdigit()) => format!("#/comparer/{id}"),
             _ if self.open == "usage" => "#/utilisation".into(),
@@ -190,18 +196,19 @@ impl Note {
 pub struct Alerts {
     /// Notifications affichées : celle d'une conversation remplace la précédente.
     shown: Mutex<HashMap<String, Alert>>,
-    /// Conversation à l'écran : inutile d'en prévenir tant que la fenêtre est devant.
-    here: Mutex<String>,
+    /// Conversation à l'écran, par fenêtre : inutile d'en prévenir tant que cette fenêtre est devant.
+    here: Mutex<HashMap<String, String>>,
 }
 
 impl Alerts {
-    pub fn at(&self, tag: String) {
-        *self.here.lock().unwrap() = tag;
+    pub fn at(&self, window: &str, tag: String) {
+        let mut here = self.here.lock().unwrap();
+        if tag.is_empty() { here.remove(window); } else { here.insert(window.into(), tag); }
     }
 
     /// La fenêtre est devant : la notification de la conversation affichée n'a plus d'objet.
-    pub fn seen(&self, bridge: &Bridge) {
-        let here = self.here.lock().unwrap().clone();
+    pub fn seen(&self, bridge: &Bridge, window: &str) {
+        let here = self.here.lock().unwrap().get(window).cloned().unwrap_or_default();
         if !here.is_empty() && self.shown.lock().unwrap().remove(&here).is_some() { bridge.host.dismiss(&here); }
     }
 
@@ -220,7 +227,7 @@ impl Alerts {
             return;
         }
         let tag = a.tag();
-        if a.chat() && !bridge.locked() && *self.here.lock().unwrap() == tag && bridge.host.focused() { return; }
+        if a.chat() && !bridge.locked() && bridge.host.focused().is_some_and(|w| self.here.lock().unwrap().get(&w) == Some(&tag)) { return; }
         let note = a.note(bridge.french(), bridge.locked());
         self.shown.lock().unwrap().insert(tag, a);
         bridge.host.notify(&note);
@@ -232,6 +239,7 @@ impl Alerts {
         let text = text.trim();
         let choice = arg.strip_prefix('o').and_then(|n| n.parse::<usize>().ok());
         if bridge.locked() || (choice.is_none() && (arg != "reply" || text.is_empty())) {
+            if a.chat() && bridge.raise(&a.slug, &a.branch, &a.agent) { return false; }
             bridge.live.go(&a.page());
             return true;
         }

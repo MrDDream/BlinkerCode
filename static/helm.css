@@ -21,6 +21,16 @@
 
 /* Zone de saisie (accueil, conversation) */
 .composer { display: flex; flex-direction: column; gap: 6px; padding: 14px 10px 10px; border: 1px solid var(--m-outline-variant); border-radius: 28px; background: var(--m-s-low); box-shadow: 0 6px 24px rgba(0, 0, 0, .06); }
+.composer { position: relative; }
+/* Skills et commandes proposés après « / » */
+.slash { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 8px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--m-outline-variant); border-radius: 20px; background: var(--m-s-lowest, var(--m-surface)); box-shadow: 0 10px 34px rgba(0, 0, 0, .16);
+  &.up { top: auto; bottom: calc(100% + 8px); } &[hidden] { display: none; } }
+.sl-row { display: flex; align-items: baseline; gap: 14px; min-height: 40px; padding: 9px 12px; border-radius: 12px; cursor: pointer; font-size: 14.5px;
+  & .sl-n { flex: 0 1 auto; min-width: 170px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; & b { font-weight: 500; } & span { color: var(--m-on-surface-variant); } }
+  & small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--m-on-surface-variant); }
+  &:hover { background: var(--m-s-low); } &[aria-selected="true"] { background: var(--m-s-high); } }
+.sl-h { padding: 8px 12px 4px; font-size: 12.5px; font-weight: 500; color: var(--m-on-surface-variant); }
+@media (max-width: 700px) { .sl-row { flex-direction: column; align-items: stretch; gap: 2px; min-height: 48px; & .sl-n { max-width: none; } } }
 .composer:focus-within { border-color: var(--m-outline); }
 .composer textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; padding: 2px 12px; font-size: 16px; line-height: 24px; min-height: 28px; overflow-y: auto; }
 .composer textarea::placeholder { color: var(--m-on-surface-variant); opacity: 1; }
@@ -112,8 +122,10 @@ dialog.plandlg { width: min(860px, calc(100vw - 32px)); max-height: calc(100dvh 
 .chat { position: relative; display: flex; flex-direction: column; height: calc(100dvh - 300px); min-height: 440px; }
 .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; outline-offset: -2px; overscroll-behavior: contain; }
 .chat-in { max-width: 760px; margin: 0 auto; padding: 12px 24px 28px; display: flex; flex-direction: column; gap: 20px; font-size: 15px; min-height: 100%; }
+.chat-end { width: 100%; max-width: 808px; margin: 0 auto; padding: 12px 24px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; &[hidden] { display: none; } & .row { gap: 8px; } }
+.vsw[hidden] { display: none; }
 .chat-foot { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 24px 20px; display: flex; flex-direction: column; gap: 10px; }
-.ctab.wide .chat-in, .ctab.wide .chat-foot { max-width: none; }
+.ctab.wide :is(.chat-in, .chat-foot, .chat-end) { max-width: none; }
 .cwide { position: absolute; top: 8px; right: 18px; z-index: 2; background: var(--m-surface) !important; color: var(--m-on-surface-variant) !important; &:hover { background: var(--m-s-high) !important; color: var(--m-on-surface) !important; } }
 /* En-tête d'une conversation à l'étroit : seule l'IA affichée garde son nom */
 @media (min-width: 1001px) { .cterm { container-type: inline-size; } @container (max-width: 860px) { .agsel button:not([aria-pressed="true"]) .agsel-n { display: none; } } }
@@ -193,6 +205,19 @@ dialog.wide:has(.tdlg) { max-width: 860px; padding: 0; overflow: hidden; }
 .srow-l { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; } .srow-l:disabled { cursor: default; }
 .srow .next { display: flex; align-items: center; gap: 6px; } .srow.off :is(.srow-t, .duo, .picon) { opacity: .6; }
 .fdlg { max-width: 680px; } .fdlg .mono { font-size: 13.5px; } .fdlg [hidden] { display: none !important; } .flabel { font-size: 15px; font-weight: 500; }
+/* Formulaire large : deux colonnes qui se partagent la hauteur de la fenêtre. Le formulaire ne défile pas : les listes et le grand champ de texte prennent ce qui reste */
+.fdlg.wide { max-width: none; width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; &[open] { display: flex; } & > form { flex: 1; min-width: 0; min-height: 0; & > * { flex: none; } & > .fd-cols { flex: 0 1 auto; } } }
+.fd-cols { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 16px 28px; min-height: 0; } .fd-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; & > * { flex: none; } }
+.fd-col > .fill { flex: 1 1 auto; min-height: 120px; & textarea { flex: 1; min-height: 80px; resize: none; } } .fd-col .fgrid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.fd-col > .fd-list { flex: 0 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 100px; & > .pchecks { flex: 0 1 auto; min-height: 48px; } } .fd-lh { display: flex; align-items: center; gap: 16px; flex: none; & .fpop-search { flex: 1; margin: 0; } }
+@media (max-height: 720px) and (min-width: 861px) { .fdlg.wide > form { padding: 18px 24px; gap: 12px; } .fd-col { gap: 12px; } .fd-col .check { padding-block: 0; min-height: 0; } }
+.ag-pick { display: flex; flex-wrap: wrap; gap: 8px; & input { position: absolute; opacity: 0; } & span { display: flex; align-items: center; gap: 10px; justify-content: center; width: 56px; height: 44px; border-radius: 14px; border: 1px solid var(--m-outline-variant); cursor: pointer; opacity: .45; } & input:checked + span { opacity: 1; border-color: var(--m-on-surface); box-shadow: inset 0 0 0 1px var(--m-on-surface); } & input:focus-visible + span { outline: 2px solid var(--m-primary); outline-offset: 2px; } }
+.tchip.ag-only { gap: 8px; } #lai-list:empty { display: none; } #lai-list .tchip { gap: 8px; } .mlogo { flex: none; object-fit: contain; } .sk-files { font-size: 14px; & summary { cursor: pointer; } & > div { display: flex; flex-direction: column; gap: 2px; max-height: 120px; overflow: auto; padding: 8px 0 0 4px; font-size: 12.5px; overflow-wrap: anywhere; } }
+.fd-col > .im-list { flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; min-height: 110px; max-height: 300px; overflow: auto; } .im-row { display: flex; align-items: center; gap: 12px; flex: none; min-height: 52px; padding: 4px 8px; border-radius: 14px; &.on { background: var(--m-s-high); } & > .two { flex: 1; min-width: 0; text-align: left; cursor: pointer; } & .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } & .tchip { flex: none; } }
+.im-view { max-height: 560px; overflow: auto; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--h-soft, var(--m-s-low)); & > * { flex: none; margin: 0; } & pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; background: none; padding: 0; } }
+.toolbar.qf[hidden] { display: none; }
+@media (max-width: 700px) { .toolbar.qf .seg { display: flex; max-width: 100%; margin-left: 0; overflow-x: auto; } }
+@media (max-width: 860px) { .fdlg.wide { overflow: auto; &[open] { display: block; } } .fd-cols { grid-template: none / minmax(0, 1fr); } .fd-col > .fill textarea { min-height: 200px; } .fd-col > .im-list { max-height: 240px; } .im-view { max-height: 320px; } }
 .pchecks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; max-height: 230px; overflow: auto; }
 .pchecks label { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 8px; border-radius: 12px; cursor: pointer; min-width: 0; } .pchecks label:hover { background: color-mix(in srgb, var(--m-on-surface) 5%, transparent); }
 .pchecks label > .ellipsis { flex: 1; } .pchecks .picon { width: 32px; height: 32px; }
@@ -527,6 +552,7 @@ td.app-acts { width: 1%; }
     & > summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 18px; cursor: pointer; list-style: none; border-radius: 20px; font-size: 16px; & b { font-weight: 600; } & > svg { flex: none; transition: transform .15s; } &::-webkit-details-marker { display: none; } }
     &[open] > summary > svg { transform: rotate(180deg); } }
   & .agcard-in { display: flex; flex-direction: column; gap: 18px; padding: 8px 18px 20px; }
+  @media (max-width: 600px) { & .agcard > summary { flex-wrap: wrap; row-gap: 6px; position: relative; padding-right: 48px; & > svg:last-child { position: absolute; right: 16px; top: 18px; } & > .grow { display: none; } } }
   & .forge-list { margin: 0; }
   & .pgrid { gap: 48px; }
   & .project { background: var(--m-surface); border: 1px solid var(--m-outline-variant); border-radius: 24px; }

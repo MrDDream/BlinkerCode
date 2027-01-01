@@ -75,7 +75,7 @@ export function bindPanel(box, slug, branch, insert) {
     grip.onkeydown = (e) => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { e.preventDefault(); size(el.clientWidth + d); set('panelw', el.clientWidth); } };
   };
   const toggle = () => { if (el) { close(); set('panel', ''); } else open(get('panelt', 'fichiers')); };
-  const key = (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j' && !$('dialog[open]')) { e.preventDefault(); toggle(); } };
+  const key = (e) => { if (!e.target.closest?.('.xterm') && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j' && !$('dialog[open]')) { e.preventDefault(); toggle(); } };
   const fit = () => { if (el) size(+get('panelw') || 460); };
   document.addEventListener('keydown', key);
   addEventListener('resize', fit);
