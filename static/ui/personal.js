@@ -1,8 +1,9 @@
-// Préférences gardées sur le serveur : conversations épinglées, messages enregistrés, blocs de l'accueil, barre latérale.
+// Préférences gardées sur le serveur : conversations épinglées ou archivées, messages enregistrés, blocs de l'accueil, barre latérale.
 import { t } from '../i18n.js';
 import { esc } from '../load.js';
 import { $, $$, api, enc, fail, ic, setHTML, toast } from './core.js';
 import { duoIcon } from './shell.js';
+import { agentId } from './agents.js';
 import { openTranscript } from './common.js';
 import { formDialog } from './dialogs.js';
 
@@ -12,8 +13,10 @@ try { P.side = (JSON.parse(localStorage.getItem('blinkercode.sidebar')) || []).f
 export const sideList = () => P.side;
 export const sideOn = (id) => P.side.find((b) => b.id === id)?.on ?? id !== 'agents';
 let ready = null;
+let raw = ''; // dernière réponse du serveur, telle quelle
 export const personal = () => P;
 const apply = (d) => {
+  raw = JSON.stringify(d);
   P = { side: [], ...d };
   try { localStorage.setItem('blinkercode.sidebar', JSON.stringify(P.side)); } catch (_) { /* rien */ }
   drawPins();
@@ -21,6 +24,12 @@ const apply = (d) => {
   return P;
 };
 export const loadPersonal = () => (ready ??= api('GET', '/api/personal').then(apply).catch((e) => { ready = null; throw e; }));
+/** Relues : un autre appareil a pu épingler ou archiver depuis. La page n'est redessinée que si quelque chose a changé. */
+export async function freshPersonal() {
+  if (!ready) return loadPersonal();
+  const d = await api('GET', '/api/personal');
+  return JSON.stringify(d) === raw ? P : apply(d);
+}
 export const savePersonal = async (patch) => { await loadPersonal(); return apply(await api('PUT', '/api/personal', patch)); };
 
 /* --- épingles --- */
@@ -44,6 +53,27 @@ document.addEventListener('click', async (e) => {
     await savePersonal(pinned(x) ? { unpin: x } : { pin: x });
     for (const o of $$('[data-pin]')) { const on = pinned(JSON.parse(o.dataset.pin)); o.setAttribute('aria-pressed', String(on)); o.title = pinTitle(on); o.setAttribute('aria-label', o.title); }
   } catch (err) { fail(err); }
+});
+
+/* --- archives : rangées sur tous les appareils, jamais supprimées --- */
+/** Faux avec un serveur d'avant les archives communes : rien n'est proposé. */
+export const canArchive = () => Array.isArray(P.archived);
+export const archived = (x) => !!P.archived?.some((p) => p.agent === agentId(x.agent) && p.id === x.id);
+const archTitle = (on) => (on ? t('Sortir des archives') : t('Archiver la conversation'));
+export const archiveButton = (x) => { const on = archived(x); return canArchive() ? `<button type="button" class="btn icon sm ghost" data-arch="${esc(JSON.stringify(x))}" aria-label="${archTitle(on)}" title="${archTitle(on)}">${ic(on ? 'undo' : 'archive', 16, 2)}</button>` : ''; };
+/** Archive, ou sort des archives. */
+export async function archive({ slug, agent, id, title }) {
+  const x = { slug, agent: agentId(agent), id, title: title || '' }, on = !archived(x);
+  await savePersonal(on ? { archive: x } : { unarchive: x });
+  toast(on ? t('Conversation archivée') : t('Conversation sortie des archives'), false, { label: t('Annuler'), run: () => { if (archived(x) === on) archive(x).catch(fail); } });
+  document.dispatchEvent(new Event('past-pref'));
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('[data-arch]');
+  if (!b) return;
+  b.disabled = true;
+  try { await archive(JSON.parse(b.dataset.arch)); } catch (err) { fail(err); }
+  b.disabled = false;
 });
 
 /* --- messages enregistrés --- */

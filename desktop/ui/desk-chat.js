@@ -15,7 +15,7 @@ import { mountTerminal } from './term.js';
 import { can } from './rights.js';
 import { handoverDialog } from './handover.js';
 import { menu } from './menus.js';
-import { pinButton, snippets } from './personal.js';
+import { archive, archived, canArchive, pinButton, snippets } from './personal.js';
 import { wireSlash } from './slash.js';
 import { pointsDialog } from './points.js';
 import { takeDraft } from './site.js';
@@ -309,6 +309,7 @@ export async function viewPast(main, slug, id, a) {
     'desk-panel': panel,
     'desk-more': (el) => menu(el, [
       { label: t('Renommer'), icon: 'edit', run: async () => { await renameChat({ slug, agent, branch: null, id, title: title() }); if (!isStale(g)) $('#dh-t').textContent = title(); } },
+      canArchive() && { label: archived({ agent, id }) ? t('Sortir des archives') : t('Archiver la conversation'), icon: archived({ agent, id }) ? 'undo' : 'archive', run: () => archive({ slug, agent, id, title: title() }).catch(fail) },
       availableAgents().length > 1 && { label: t('Continuer avec une autre IA'), icon: 'split', run: () => handoverDialog(slug, null, agent, id).catch(fail) }]),
   });
   requestAnimationFrame(() => $('#past-scroll')?.scrollTo(0, 1e9));

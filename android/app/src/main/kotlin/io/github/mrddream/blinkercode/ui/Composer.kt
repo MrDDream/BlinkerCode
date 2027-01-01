@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Réglage proposé dans le « + » : sa valeur actuelle, et le panneau qui la change. */
-class Setting(val icon: Painter, val label: Int, val value: String, val onClick: () -> Unit)
+class Setting(val icon: Painter, val label: Int, val value: String, val model: String = "", val onClick: () -> Unit)
 
 /** Dictée du téléphone ; null s'il n'en a pas. */
 @Composable
@@ -225,11 +225,11 @@ private fun PlusSheet(vm: AppViewModel, shown: Boolean, settings: List<Setting>,
             }
         }
         @Composable
-        fun entry(icon: Painter, label: Int, value: String, run: () -> Unit) = Row(
+        fun entry(icon: Painter, label: Int, value: String, model: String = "", run: () -> Unit) = Row(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onClose(); run() }.heightIn(min = 56.dp).padding(horizontal = 8.dp),
             Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
         ) {
-            Icon(icon, null, Modifier.size(24.dp))
+            if (isLocal(model)) ModelLogo(model, 24.dp) else Icon(icon, null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
                 if (value.isNotEmpty()) Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -254,9 +254,9 @@ private fun PlusSheet(vm: AppViewModel, shown: Boolean, settings: List<Setting>,
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Column {
                 SheetLabel(stringResource(R.string.conversation_settings))
-                for (x in settings) entry(x.icon, x.label, x.value, x.onClick)
-                if (onDelegate != null) entry(painterResource(R.drawable.ic_delegate), R.string.delegate, "", onDelegate)
-                if (onBack != null) entry(painterResource(R.drawable.ic_restore), R.string.go_back, "", onBack)
+                for (x in settings) entry(x.icon, x.label, x.value, x.model, x.onClick)
+                if (onDelegate != null) entry(painterResource(R.drawable.ic_delegate), R.string.delegate, "", run = onDelegate)
+                if (onBack != null) entry(painterResource(R.drawable.ic_restore), R.string.go_back, "", run = onBack)
             }
         }
     }

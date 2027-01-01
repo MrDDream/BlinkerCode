@@ -133,7 +133,7 @@ fun SessionsScreen(vm: AppViewModel, onMenu: (() -> Unit)?) = Screen(vm, stringR
     val none = when (shelf) {
         Shelf.Open -> vm.sessions.none { it.alive }
         Shelf.Past -> vm.pastFilter.isEmpty() && vm.recent?.shelf(vm.archived, false)?.isEmpty() == true
-        Shelf.Archived -> vm.recent?.shelf(vm.archived, true)?.isEmpty() == true
+        Shelf.Archived -> vm.recent != null && vm.archives.isEmpty()
     }
     if (none) return@Screen Empty(stringResource(when (shelf) { Shelf.Open -> R.string.no_session; Shelf.Past -> R.string.no_recent; Shelf.Archived -> R.string.no_archive }))
     LazyColumn(contentPadding = Pad) {

@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "blinkercode-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "blinkercode-desktop"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "arboard",
  "blinkercode-core",

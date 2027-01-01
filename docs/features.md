@@ -9,6 +9,8 @@
 - **Background tasks**: hand off a job, read the result later, get notified at the end.
 - **Skills**: write one once, attach it to your projects; every agent finds it there, or only the ones you pick. Import them
   from a Git repository, or by pasting the author's `claude plugin install`, `codex plugin add` or `npx skills add` lines.
+- **The same everywhere**: pinned and archived conversations, saved messages and skills follow you in the browser, on Windows, Linux
+  and Android. Archiving only puts a conversation away: search still finds it.
 - **Type `/`** in a message to pick a skill or a command the agent understands, in the browser, on Windows, Linux and Android.
 - **Local AIs**: Qwen, Devstral, gpt-oss… from Ollama, LM Studio or vLLM, run by Codex without an OpenAI account.
 - **Scheduled tasks**: a prompt or a command, once or on a schedule, on a project or for the whole server.

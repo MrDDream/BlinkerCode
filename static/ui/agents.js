@@ -147,6 +147,10 @@ export function pickModel(anchor, a, cur, run) {
     l[Math.max(0, Math.min(l.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
   };
 }
+// Dernière permission choisie au départ d'une conversation, gardée par IA sur cet appareil ; sans choix, celle des Paramètres
+export const modePref = (a) => { try { const v = localStorage.getItem(`blinkercode.mode.${agentId(a)}`) || ''; return agentModes(a).some((m) => m.id === v) ? v : ''; } catch (_) { return ''; } };
+export const setModePref = (a, v) => { try { localStorage.setItem(`blinkercode.mode.${agentId(a)}`, v || ''); } catch (_) { /* rien */ } };
+export async function agentStartMode(a) { try { await loadAgents(); } catch (_) { /* celle d'origine */ } return modePref(a) || agentDefaultMode(a); }
 export async function agentDefaultMode(a) { return agentId(a) === 'claude' ? defaultMode() : (agentDef(a)?.default_mode || 'auto'); }
 // Dernier agent choisi dans l'onglet Agents d'un projet (mémorisé sur cet appareil)
 export const agentPref = (slug) => { try { return agentId(localStorage.getItem(`blinkercode.agent.${slug}`)); } catch (_) { return 'claude'; } };

@@ -1,4 +1,4 @@
-"""Préférences de l'interface web : conversations épinglées, messages enregistrés, blocs de l'accueil, barre latérale."""
+"""Préférences de l'interface web : conversations épinglées ou archivées, messages enregistrés, blocs de l'accueil, barre latérale."""
 import re
 
 from . import config
@@ -10,7 +10,7 @@ WIDE = ("agents", "recent")  # toute la largeur, par défaut
 # Menus de la barre latérale, puis ses sections (« s-… »)
 SIDE = ("home", "projets", "skills", "planifiees", "agents", "deploiements", "serveur", "terminal", "s-agents", "s-pins", "s-quota")
 OFF = {"home": ("pins",), "side": ("agents",)}  # masqués par défaut
-MAX_PINS, MAX_SNIPPETS, MAX_TEXT = 30, 60, 8000
+MAX_PINS, MAX_ARCHIVED, MAX_SNIPPETS, MAX_TEXT = 30, 500, 60, 8000
 
 
 def _pin(x):
@@ -27,6 +27,8 @@ def _clean(data):
         if len(pins) > MAX_PINS:
             raise ApiError(_("Trop de conversations épinglées ({n} au plus)", n=MAX_PINS))
         out["pins"] = list(pins.values())
+    if "archived" in data:  # les plus anciennes ressortent des archives, rien n'est supprimé
+        out["archived"] = list({(p["agent"], p["id"]): p for p in map(_pin, data["archived"])}.values())[-MAX_ARCHIVED:]
     if "snippets" in data:
         texts = list(dict.fromkeys(str(s).strip() for s in data["snippets"] if str(s).strip()))
         if len(texts) > MAX_SNIPPETS or any(len(s) > MAX_TEXT for s in texts):
@@ -46,7 +48,8 @@ def get():
         d = {}
     home, side = d.get("home") or [], d.get("side") or []
     known, seen = {b["id"] for b in home}, {b["id"] for b in side}
-    return {"pins": [dict(p, title=config.title_of(p["agent"], p["id"]) or p["title"]) for p in d.get("pins") or []],
+    named = {k: [dict(p, title=config.title_of(p["agent"], p["id"]) or p["title"]) for p in d.get(k) or []] for k in ("pins", "archived")}
+    return {**named,
             "snippets": d.get("snippets") or [], "home": home + [{"id": i, "on": i not in OFF["home"], "wide": i in WIDE} for i in BLOCKS if i not in known],
             "side": side + [{"id": i, "on": i not in OFF["side"]} for i in SIDE if i not in seen]}
 
@@ -54,17 +57,23 @@ def get():
 def _one(data):
     """Un seul ajout ou retrait, appliqué à la liste du serveur : une page restée ouverte ne remet pas son ancienne liste."""
     now = config.get("personal") or {}
-    pins, texts = list(now.get("pins") or []), list(now.get("snippets") or [])
+    pins, texts, kept = list(now.get("pins") or []), list(now.get("snippets") or []), list(now.get("archived") or [])
     if "pin" in data:
         x = _pin(data["pin"])
         pins = [p for p in pins if (p["agent"], p["id"]) != (x["agent"], x["id"])] + [x]
     if "unpin" in data:
         pins = [p for p in pins if (p["agent"], p["id"]) != (data["unpin"].get("agent"), data["unpin"].get("id"))]
+    if "archive" in data:  # une conversation, ou plusieurs à la fois (celles qu'un téléphone gardait pour lui)
+        new = [_pin(x) for x in (data["archive"] if isinstance(data["archive"], list) else [data["archive"]])]
+        seen = {(x["agent"], x["id"]) for x in new}
+        kept = [p for p in kept if (p["agent"], p["id"]) not in seen] + new
+    if "unarchive" in data:
+        kept = [p for p in kept if (p["agent"], p["id"]) != (data["unarchive"].get("agent"), data["unarchive"].get("id"))]
     if "snippet" in data:
         texts.append(str(data["snippet"]))
     if "forget" in data:
         texts = [s for s in texts if s != str(data["forget"])]
-    return {**({"pins": pins} if {"pin", "unpin"} & set(data) else {}), **({"snippets": texts} if {"snippet", "forget"} & set(data) else {})}
+    return {**({"pins": pins} if {"pin", "unpin"} & set(data) else {}), **({"archived": kept} if {"archive", "unarchive"} & set(data) else {}), **({"snippets": texts} if {"snippet", "forget"} & set(data) else {})}
 
 
 def save(data):

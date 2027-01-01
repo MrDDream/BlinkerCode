@@ -19,7 +19,8 @@
 - **Site preview**: see a project's site, start it and stop it. **Off by default**: give this right to the phone in **My
   account › Devices**. Read only (a form sends nothing there), and only sites started from the project.
 - **Home screen**: a widget shows current sessions and the ones waiting for you; the app icon has shortcuts.
-- **Shared with the web**: pinned conversations and saved messages.
+- **Skills**: write them, pick the AIs and projects that use them, or import them from a repository after reading what they contain.
+- **Shared with the web**: pinned and archived conversations, saved messages.
 
 **How it connects.** On your local network or VPN, the app connects straight to BlinkerCode, over an encrypted connection on the
 port already in use. From the Internet, it goes through a small gateway, the only thing exposed:

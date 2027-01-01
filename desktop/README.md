@@ -47,6 +47,7 @@ python3 tools/essai_admin.py 1                         # 1, 2, 3: rights and enc
 python3 tools/essai_maj.py shots/ exe                  # exe, deb, rpm: new version announced, checked, installed (fake file); add « tel » to go through the gateway
 python3 tools/essai_bureau.py 1 shots/                 # 1, 2: notifications; settings of the PC, small window, lock
 python3 tools/essai_compte.py shots/                   # account, settings, scroll bars
+python3 tools/essai_archives.py shots/                 # archives shared by the browser and the PC, last permission kept
 python3 tools/essai_lien.py shots/                     # pairing links
 python3 tools/essai_linux.py shots/                    # what the interface says on Linux
 tools/essai_trousseau.sh                               # key of the PC with a real GNOME keyring, then without any

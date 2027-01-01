@@ -351,6 +351,15 @@ def main():
                 before = c.call("GET", "/api/personal")["home"]
                 r = ph.call("PUT", "/api/personal", {"snippets": ["Relis"], "pins": [{"slug": slug, "agent": "claude", "id": "abc", "title": "T"}], "home": [{"id": "todo", "on": False}]})
                 assert c.call("GET", "/api/personal")["snippets"] == ["Relis"] and r["pins"][0]["title"] == "T" and r["home"] == before
+                # Archives communes : une à la fois d'un téléphone, jamais sa liste entière
+                talk = {"slug": slug, "agent": "claude", "id": "range-1", "title": "Rangée"}
+                assert [x["id"] for x in ph.call("PUT", "/api/personal", {"archive": talk})["archived"]] == ["range-1"]
+                c.call("PUT", "/api/personal", {"archive": {**talk, "id": "range-2"}})
+                r = ph.call("PUT", "/api/personal", {"archived": [], "archive": [{**talk, "id": "range-3"}]})
+                assert [x["id"] for x in r["archived"]] == ["range-1", "range-2", "range-3"] and r["pins"][0]["title"] == "T", r
+                ph.call("PUT", "/api/personal", {"unarchive": {**talk, "id": "range-2"}})
+                assert [x["id"] for x in c.call("GET", "/api/personal")["archived"]] == ["range-1", "range-3"]
+                refus("PUT", "/api/personal", {"archive": {**talk, "slug": "../x"}}, 400)
                 assert "settings" in ph.call("GET", "/api/digest")
                 assert len(ph.call("GET", "/api/usage/history?days=7&per=day&tz=UTC")["series"]) == 7
                 ph.call("POST", "/api/usage/history", {}, expect=404)

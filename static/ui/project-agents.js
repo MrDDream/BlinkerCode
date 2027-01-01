@@ -14,7 +14,7 @@ import { keep } from './drafts.js';
 import { growArea } from './home.js';
 import { contPref, defaultMode, startDialog } from './launch.js';
 import { mountTerminal } from './term.js';
-import { pinButton } from './personal.js';
+import { archiveButton, archived, loadPersonal, pinButton } from './personal.js';
 import { AGENT_IDS, AGENT_LABELS } from './names.js';
 import { closePop, copyText, drawQr, menu, popover } from './menus.js';
 import { answerClaude } from './direct.js';
@@ -335,12 +335,13 @@ export function agentsPart(page) {
     const ag = S.agent;
     try {
       // Conversations vides (lancement abandonné, question de confiance…) : rien à lire ni à reprendre
-      const list = isOther(ag) ? await api('GET', `${P}/agents/history?agent=${ag}&limit=12`) : await api('GET', `${P}/claude/history`);
-      const h = list.filter((x) => x.prompts > 0);
+      const list = isOther(ag) ? await api('GET', `${P}/agents/history?agent=${ag}&limit=40`) : await api('GET', `${P}/claude/history`);
+      await loadPersonal().catch(() => { /* sans archives */ });
+      const h = list.filter((x) => x.prompts > 0 && !archived({ agent: ag, id: x.id }));
       if (!$('#history') || ag !== S.agent) return;
       $('#history').innerHTML = h.length ? h.slice(0, 12).map((x) => `<div class="chist-row">
           <button type="button" class="chist-main" data-act="transcript" data-id="${esc(x.id)}" title="${t('Lire la conversation')}"><span class="ellipsis">${esc(x.title)}</span><span class="small muted">${ago(x.mtime)} · ${tp(x.prompts, '{n} message', '{n} messages')}${x.task ? ` · ${t('tâche de fond')}` : ''}</span></button>
-          ${pinButton({ slug, agent: ag, id: x.id, title: x.title })}
+          ${pinButton({ slug, agent: ag, id: x.id, title: x.title })}${archiveButton({ slug, agent: ag, id: x.id, title: x.title })}
           <button type="button" class="btn icon sm" data-act="h-resume" data-id="${esc(x.id)}" aria-label="${t('Reprendre cette conversation dans le terminal')}" title="${t('Reprendre dans le terminal')}">${ic('play', 16, 2)}</button></div>`).join('')
         : `<div class="empty small">${t('Aucune conversation enregistrée pour ce dossier.')}</div>`;
     } catch (_) { if ($('#history') && ag === S.agent) $('#history').innerHTML = `<div class="empty small">${t('Aucune conversation enregistrée pour ce dossier.')}</div>`; }
@@ -474,7 +475,7 @@ export function agentsPart(page) {
     openClaude();
   };
 
-  Object.assign(page, { disposeRepoTerm, drawEnded: drawRepoParts, setView, drawClaudeTab, drawCopies, loadClaude, loadCopies, loadRepo, modeOptions, newCopy, taskAgent });
+  Object.assign(page, { drawAgentHistory, disposeRepoTerm, drawEnded: drawRepoParts, setView, drawClaudeTab, drawCopies, loadClaude, loadCopies, loadRepo, modeOptions, newCopy, taskAgent });
   return {
     // Une seule IA installée : on l'ouvre ; les deux : fenêtre de choix
     'claude-open': async () => {

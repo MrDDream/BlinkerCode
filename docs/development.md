@@ -50,6 +50,8 @@ python3 tools/make_icons.py             # logo and app icons
 python3 tools/fetch_platform_logos.py   # platform logos
 python3 tools/build_site.py && python3 tools/screenshots.py && python3 tools/mockups.py   # website, its screenshots and mockups
 python3 android/tools/captures.py emulator-5590     # pictures of the Android app, in a running emulator
+python3 android/tools/essai.py emulator-5590 skills  # the real app against a throwaway server (also: pages, conversations, rename, models)
+CHROME=… python3 android/tools/logos.py            # local model logos for Android
 python3 desktop/tools/vitrine.py                    # pictures of the Windows app
 python3 tools/build_site.py --serve 8799   # website and demo on http://127.0.0.1:8799/BlinkerCode/
 ```

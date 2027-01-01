@@ -431,7 +431,7 @@
     <string name="compare_dropped">Abandoned</string>
     <string name="compare_choose">Pick a version</string>
     <string name="compare_drop">Abandon the comparison</string>
-    <string name="no_comparison">No comparison yet. Start one from a new conversation, in the “+”.</string>
+    <string name="no_comparison">No comparison yet</string>
     <string name="see_changes">See the changes</string>
     <string name="keep_version">Keep this version</string>
     <string name="keep_title">Keep %s’s version?</string>
@@ -533,4 +533,47 @@
     <string name="hide_table">Hide the table</string>
     <string name="models">Models</string>
     <string name="agent_commands">%1$s commands</string>
+    <string name="import_skills">Import from a repository</string>
+    <string name="repo_skills">Skills in the repository</string>
+    <string name="import_label">Repository address, or install commands</string>
+    <string name="import_help">Paste the lines the author gives: “claude plugin install”, “codex plugin add”, “npx skills add”… They are not run: BlinkerCode only reads where the skills are.</string>
+    <string name="see_skills">See the skills</string>
+    <string name="import_do">Import</string>
+    <string name="import_warning">A skill tells the AI what to do, and its files can be run. Read it before importing it, like any program from elsewhere.</string>
+    <string name="import_plugin">From a plugin, only the skills are taken, not its hooks or MCP servers.</string>
+    <string name="import_replaces">Already imported: its instructions and files will be replaced, its projects and AIs kept.</string>
+    <string name="check_all">Check all</string>
+    <string name="uncheck_all">Uncheck all</string>
+    <string name="to_update">To update</string>
+    <string name="name_taken">Another skill already has this name</string>
+    <string name="update_from_repo">Update from the repository</string>
+    <string name="imported_from">Imported from %1$s</string>
+    <string name="used_by">AIs that use it</string>
+    <string name="pick_ai">Pick at least one AI</string>
+    <string name="skill_call">To call it yourself in a conversation: /%1$s.</string>
+    <string name="skill_by_name">Its author does not want the AI to load it on its own.</string>
+    <string name="filter_skills">Name, use or project</string>
+    <string name="filter_schedules">Name, instructions or project</string>
+    <string name="filter_everyone">All</string>
+    <string name="filter_all">All</string>
+    <string name="filter_on">Active</string>
+    <string name="filter_failed">Failed</string>
+    <string name="no_match">Nothing matches this filter.</string>
+    <string name="workdays">Monday to Friday</string>
+    <string name="already_run">Already run</string>
+    <string name="run_of">Run of %1$s</string>
+    <string name="open_site">Open in the browser</string>
+    <string name="compare_two">At least two installed AIs are needed to compare.</string>
+    <plurals name="skills_imported">
+        <item quantity="one">%d skill imported</item>
+        <item quantity="other">%d skills imported</item>
+    </plurals>
+    <plurals name="skills_picked">
+        <item quantity="one">%d skill picked</item>
+        <item quantity="other">%d skills picked</item>
+    </plurals>
+    <plurals name="skill_files">
+        <item quantity="one">%d attached file</item>
+        <item quantity="other">%d attached files</item>
+    </plurals>
 </resources>

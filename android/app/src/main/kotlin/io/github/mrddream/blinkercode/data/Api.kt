@@ -295,9 +295,24 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
 
     suspend fun skills(): List<Skill> = get("m/api/skills")
     suspend fun saveSkill(old: String?, s: Skill) {
-        val body = json.encodeToString(s).toByteArray()
+        // Seulement ce qui se modifie ici : d'où il vient et ses fichiers restent au serveur
+        val body = buildJsonObject {
+            put("name", s.name); put("description", s.description); put("body", s.body); put("all", s.all)
+            put("projects", names(s.projects)); put("agents", names(s.agents))
+        }.toString().toByteArray()
         if (old == null) bytes("m/api/skills", "POST", body) else bytes("m/api/skills/$old", "PUT", body)
     }
+    private fun names(l: List<String>) = JsonArray(l.map(::JsonPrimitive))
+
+    /** Ce que contient un dépôt : son adresse, ou les commandes d'installation de l'auteur, lues sans être lancées. */
+    suspend fun findSkills(text: String): SkillsFound = json.decodeFromString(slow("m/api/skills/import", buildJsonObject { put("text", text) }))
+    suspend fun findSkills(from: SkillSource): SkillsFound = json.decodeFromString(slow("m/api/skills/import", buildJsonObject { put("source", json.encodeToJsonElement(from)) }))
+    /** À la version exacte qui a été montrée : si le dépôt a changé depuis, le serveur refuse. */
+    suspend fun importSkills(picks: List<FoundSkill>, all: Boolean, projects: List<String>, agents: List<String>): List<String> =
+        json.decodeFromString<SkillsImported>(slow("m/api/skills/import", buildJsonObject {
+            put("picks", JsonArray(picks.map { json.encodeToJsonElement(SkillSource(it.url, it.branch, it.path, it.commit)) }))
+            put("all", all); put("projects", names(projects)); put("agents", names(agents))
+        })).imported
     suspend fun deleteSkill(name: String) { bytes("m/api/skills/$name", "DELETE") }
 
     suspend fun schedules(): List<Schedule> = get("m/api/schedules")
@@ -383,6 +398,10 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     // --- Partagé avec le web
 
     suspend fun personal(): Personal = get("m/api/personal")
+    /** Range des conversations dans les archives communes, ou en ressort une. Un serveur plus ancien répond sans `archived`. */
+    suspend fun archive(pins: List<Pin>): Personal = personal(buildJsonObject { put("archive", json.encodeToJsonElement(pins)) })
+    suspend fun unarchive(pin: Pin): Personal = personal(buildJsonObject { put("unarchive", json.encodeToJsonElement(pin)) })
+    private suspend fun personal(change: JsonObject): Personal = json.decodeFromString(String(bytes("m/api/personal", "PUT", change.toString().toByteArray())))
     suspend fun savePersonal(p: Personal): Personal = json.decodeFromString(String(bytes("m/api/personal", "PUT", json.encodeToString(p).toByteArray())))
     suspend fun digests(): Digests = get("m/api/digest")
     suspend fun saveDigest(s: DigestSettings): Digests = json.decodeFromString(String(bytes("m/api/digest", "PUT", json.encodeToString(s).toByteArray())))

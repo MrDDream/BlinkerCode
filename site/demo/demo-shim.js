@@ -1494,10 +1494,15 @@
       projects: P.flatMap((p, i) => ['claude', 'codex'].map((agent) => ({ slug: p.slug, name: p.name, agent, tokens: part(agent, [0.42, 0.25, 0.17, 0.1, 0.06][i]) }))),
       models: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: part('claude', 0.8) }, { agent: 'claude', model: 'claude-haiku-5-5', tokens: part('claude', 0.2) }, { agent: 'codex', model: 'gpt-6-luna', tokens: part('codex', 1) }] };
   });
-  const PERSO = { pins: [], snippets: [L('Relis le code modifié et liste les problèmes, sans rien changer.', 'Review the changed code and list the problems, without changing anything.')], home: ['agents', 'digest', 'todo', 'tasks', 'pins', 'recent'].map((id) => ({ id, on: id !== 'pins', wide: id === 'agents' || id === 'recent' })),
+  const PERSO = { pins: [], archived: [], snippets: [L('Relis le code modifié et liste les problèmes, sans rien changer.', 'Review the changed code and list the problems, without changing anything.')], home: ['agents', 'digest', 'todo', 'tasks', 'pins', 'recent'].map((id) => ({ id, on: id !== 'pins', wide: id === 'agents' || id === 'recent' })),
     side: ['home', 'projets', 'skills', 'planifiees', 'agents', 'deploiements', 'serveur', 'terminal', 's-agents', 's-pins', 's-quota'].map((id) => ({ id, on: id !== 'agents' })) };
   route('GET', '/api/personal', () => structuredClone(PERSO));
-  route('PUT', '/api/personal', (q, b) => { Object.assign(PERSO, b); return structuredClone(PERSO); });
+  route('PUT', '/api/personal', (q, { archive, unarchive, ...b }) => {
+    const x = archive || unarchive;
+    if (x) b.archived = [...PERSO.archived.filter((p) => p.agent !== x.agent || p.id !== x.id), ...(archive ? [archive] : [])];
+    Object.assign(PERSO, b);
+    return structuredClone(PERSO);
+  });
   route('GET', '/api/passkeys', () => ({ keys: [], site: '' }));
   route('POST', '/api/passkeys/options', () => err(L('Indisponible dans la démo', 'Not available in the demo')));
   const DG = { settings: { on: true, time: '18:00', days: [0, 1, 2, 3, 4], tz: 'UTC', parts: ['done', 'waiting', 'failed', 'quota'], notify: true, empty: false } };

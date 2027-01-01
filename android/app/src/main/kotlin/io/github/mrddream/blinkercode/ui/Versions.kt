@@ -115,7 +115,7 @@ fun CompareSheet(vm: AppViewModel, slug: String, onClose: () -> Unit) = Sheet(st
                     Text(agentName(a.id), style = MaterialTheme.typography.bodyLarge)
                 }
                 if (on) FlowRow(Modifier.padding(start = 46.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                    if (a.models.isNotEmpty()) Pill(modelText(a, models[a.id].orEmpty()), { pick = a }, arrow = true)
+                    if (a.models.isNotEmpty()) Pill(modelText(a, models[a.id].orEmpty()), { pick = a }, arrow = true, lead = if (isLocal(models[a.id].orEmpty())) ({ ModelLogo(models[a.id].orEmpty(), 16.dp) }) else null)
                     a.modes.firstOrNull { it.id == modes[a.id] }?.let { m -> Pill(m.label, { allow = a }, arrow = true, icon = modeIcon(m.id)) }
                 }
             }
@@ -134,14 +134,23 @@ fun CompareSheet(vm: AppViewModel, slug: String, onClose: () -> Unit) = Sheet(st
 fun VersusScreen(vm: AppViewModel) {
     val id = vm.versusId
     if (id.isNotEmpty()) return VersusDetail(vm, id)
-    Screen(vm, stringResource(R.string.comparisons), null, lead = { BackButton(vm::back) }) {
+    // Le projet d'abord : chaque IA travaille dans une copie de ses fichiers
+    var step by rememberSaveable { mutableStateOf("") }
+    var slug by rememberSaveable { mutableStateOf("") }
+    val can = vm.agents.size > 1
+    when (step) {
+        "project" -> ProjectSheet(vm, vm.project?.slug, { if (step == "project") step = "" }, free = false) { slug = it; step = "ask" }
+        "ask" -> CompareSheet(vm, slug) { step = "" }
+    }
+    Screen(vm, stringResource(R.string.comparisons), null, lead = { BackButton(vm::back) }, actions = { if (can) AddButton(stringResource(R.string.compare)) { step = "project" } }) {
         var ready by remember { mutableStateOf(false) }
         var list by remember { mutableStateOf<List<Versus>?>(null) }
         WhileVisible("versus") { while (true) { vm.comparisons()?.let { list = it }; ready = true; delay(5_000) } }
         val l = list
         when {
             l == null -> if (ready) Muted(stringResource(R.string.error_network), Modifier.padding(28.dp)) else Skeleton(6, Modifier.padding(24.dp))
-            l.isEmpty() -> Muted(stringResource(R.string.no_comparison), Modifier.padding(28.dp))
+            l.isEmpty() && can -> EmptyAction(R.drawable.ic_swap, stringResource(R.string.no_comparison), stringResource(R.string.compare_help), stringResource(R.string.compare), { step = "project" })
+            l.isEmpty() -> Muted(stringResource(R.string.compare_two), Modifier.padding(28.dp))
             else -> LazyColumn(contentPadding = PaddingValues(12.dp, 16.dp)) {
                 items(l, { it.id }) { v -> Entry(v.prompt.lineSequence().first(), v.name + " · " + versusState(v), { vm.openVersus(v.id) }, end = ago(v.created)) { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (a in v.agents) AgentLogo(a, 18.dp) } } }
             }

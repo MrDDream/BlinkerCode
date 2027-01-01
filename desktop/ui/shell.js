@@ -8,7 +8,7 @@ import { agentDef, agentId, agentLogo, agentShort, deployStatus, loadAgents } fr
 import { brQ, claudeHash, projectIcon } from './common.js';
 import { openPalette } from './palette.js';
 import { checkUpdate, drawUpdate } from './desk-update.js';
-import { drawPins, loadPersonal, personal, sideList, sideOn } from './personal.js';
+import { archived, drawPins, loadPersonal, personal, sideList, sideOn } from './personal.js';
 import { loadUsages, USAGE, usageOn, usageTitle, usageTop } from './direct.js';
 import { openPop } from './menus.js';
 import { setDefaultModeCache } from './launch.js';
@@ -137,7 +137,7 @@ export async function loadHistory() {
   // Toutes : les titres des agents ouverts ; filtrées : la liste de la barre
   const ask = ++histAsk;
   try {
-    const shown = loadPast(), all = pastPref().slug ? api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)) : shown;
+    const shown = loadPast(), all = pastPref().slug || pastPref().arch || personal().archived?.length !== 0 ? api('GET', '/api/claude/history?limit=60').then((l) => l.filter((c) => c.prompts > 0)) : shown;
     const [h, p] = await Promise.all([all, shown]);
     if (ask !== histAsk) return;  // le filtre a changé entre-temps : la réponse suivante est la bonne
     [history, past] = [h, p];
@@ -163,7 +163,7 @@ async function loadDeploy() {
 /** Conversations d'un projet : ouvertes, puis passées. */
 export function talksOf(slug) {
   const live = liveAgents().filter((a) => a.slug === slug), open = new Set(live.filter((a) => a.id).map((a) => `${a.agent} ${a.id}`));
-  const past = (history || []).filter((c) => c.slug === slug && !open.has(`${agentId(c.agent)} ${c.id}`));
+  const past = (history || []).filter((c) => c.slug === slug && !archived(c) && !open.has(`${agentId(c.agent)} ${c.id}`));
   return (live.length ? `<h2>${t('En cours')}</h2>${agentRows(live)}` : '') + (past.length ? `<h2>${t('Conversations passées')}</h2>${past.map(pastRow).join('')}` : '');
 }
 export function agentLine(r) {
@@ -197,7 +197,7 @@ document.addEventListener('contextmenu', (e) => {
 export const agentRows = (list) => list.map((a) => `<a class="ag-row ${a.dot}" href="${a.href}" title="${esc([a.name, a.text].join(' · '))}" ${a.live ? renAttr(a.slug, a.agent, a.branch, '', a.title) : ''}>${duoIcon(a.slug, a.agent)}<span class="two"><span class="ellipsis">${esc(a.name)}</span><span class="sub ellipsis">${esc([a.project, a.branch, a.text].filter(Boolean).join(' · '))}</span>${a.question ? `<span class="desk-ask">${esc(a.question.trim().replace(/\s+/g, ' '))}</span>` : ''}</span><span class="sr">${agentShort(a.agent)}</span><span class="dot ${a.dot}" aria-hidden="true"></span></a>`).join('');
 
 export const pastHash = (c) => `#/conversation/${enc(c.slug)}/${enc(c.id)}?agent=${agentId(c.agent)}`;
-const pastRow = (c) => `<a class="ag-row" href="${pastHash(c)}" title="${esc(c.title)}" ${renAttr(c.slug, agentId(c.agent), null, c.id, c.title)}>${duoIcon(c.slug, c.agent)}<span class="two"><span class="ellipsis">${esc(c.title)}</span><span class="sub ellipsis">${esc(c.project)} · ${ago(c.mtime)}</span></span><span class="sr">${agentShort(c.agent)}</span></a>`;
+const pastRow = (c) => `<a class="ag-row" href="${pastHash(c)}" title="${esc(c.title)}" ${renAttr(c.slug, agentId(c.agent), null, c.id, c.title)}>${duoIcon(c.slug, c.agent)}<span class="two"><span class="ellipsis">${esc(c.title)}</span><span class="sub ellipsis">${esc(c.project)}${c.mtime ? ` · ${ago(c.mtime)}` : ''}</span></span><span class="sr">${agentShort(c.agent)}</span></a>`;
 
 // Menus choisis et rangés par la personne, les mêmes que sur le web
 function drawNav() {
@@ -226,9 +226,9 @@ function drawPast() {
   const box = $('#side-past');
   if (!box) return;
   const above = new Set([...liveAgents().filter((a) => a.id).map((a) => `${a.agent} ${a.id}`), ...(sideOn('s-pins') ? personal().pins : []).map((p) => `${p.agent} ${p.id}`)]);
-  const { n, name } = pastPref(), list = (past || []).filter((c) => !above.has(`${agentId(c.agent)} ${c.id}`)).slice(0, n);
-  box.hidden = !sideOn('s-past') || !(list.length || name);
-  if (!box.hidden) setHTML(box, `<h2><a href="#/agents" title="${t('Agents')}">${name ? esc(name) : t('Conversations passées')}</a>${pastButton()}</h2>${list.map(pastRow).join('') || `<p class="side-none">${t('Aucune autre conversation dans ce projet.')}</p>`}`);
+  const { n, name, arch } = pastPref(), title = [arch && t('Archives'), name].filter(Boolean).join(' · '), list = (past || []).filter((c) => !above.has(`${agentId(c.agent)} ${c.id}`)).slice(0, n);
+  box.hidden = !sideOn('s-past') || !(list.length || title);
+  if (!box.hidden) setHTML(box, `<h2><a href="#/agents" title="${t('Agents')}">${title ? esc(title) : t('Conversations passées')}</a>${pastButton()}</h2>${list.map(pastRow).join('') || `<p class="side-none">${arch ? t('Aucune conversation archivée.') : t('Aucune autre conversation dans ce projet.')}</p>`}`);
 }
 export function drawQuota() {
   const box = $('#side-quota');

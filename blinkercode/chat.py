@@ -602,6 +602,11 @@ def _select(name, menu, option):
 _answered = {}  # session -> (question, heure) de la dernière réponse
 
 
+def answered_at(name):
+    """Heure de la dernière réponse donnée depuis BlinkerCode dans cette session, une fois sa question partie ; 0 : aucune."""
+    return _answered.get(name, ("", 0))[1]
+
+
 def answer(slug, menu_id, option, branch=None, agent="claude", text=""):
     """Choisit une réponse du menu affiché : flèches jusqu'au choix, vérification, puis Entrée. `text` : ce qu'il faut
     changer dans un plan ; Claude referme alors le plan et rend la main, la remarque part comme un message.

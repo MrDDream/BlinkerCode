@@ -127,7 +127,7 @@ fun LazyListScope.conversations(vm: AppViewModel, query: String, onDone: () -> U
     val q = query.trim()
     val open = openSessions(vm, q, onDone, slug, true)
     val past = pastConversations(vm, q, onDone, slug, false)
-    val kept = vm.recent.orEmpty().shelf(vm.archived, true).filter { slug == null || it.slug == slug }
+    val kept = vm.archives.filter { slug == null || it.slug == slug }
     var found = open + past
     if (q.isNotEmpty() || slug != null) found += pastConversations(vm, q, onDone, slug, true)
     else if (kept.isNotEmpty()) item("archives") {
@@ -157,7 +157,7 @@ fun LazyListScope.pastConversations(vm: AppViewModel, q: String, onDone: () -> U
     val drawer = q.isEmpty() && slug == null && vm.tab != Tab.Sessions // les épinglées y sont déjà, plus haut
     // Le nombre et le projet choisis valent pour la liste entière, pas pour une recherche ni pour la page d'un projet
     val chosen = q.isEmpty() && slug == null && !archives
-    val all = if (chosen) vm.listed else vm.recent
+    val all = if (chosen) vm.listed else if (archives && vm.recent != null) vm.archives else vm.recent
     if (all == null) { if (!archives) item { if (!vm.offline) Skeleton(8, Modifier.padding(16.dp)) }; return 0 }
     val list = all.shelf(vm.archived, archives).filter { (slug == null || it.slug == slug) && found(q, it.title, it.project, agentName(it.agent)) && (!drawer || vm.pins.none { p -> p.key == it.key }) }
         .let { if (chosen) it.take(vm.pastCount) else it }
@@ -257,10 +257,10 @@ private fun PastRow(vm: AppViewModel, c: Conversation, selected: Boolean, q: Str
             if (logo) Box(Modifier.semantics { contentDescription = agentName(c.agent) }) { ProjectLogo(vm, c.slug, if (short) 24.dp else 36.dp, c.agent) } else AgentLogo(c.agent, 22.dp)
             Column(Modifier.weight(1f)) {
                 Text(remember(c.title, q) { bold(c.title, q) }, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                if (!short) Text(if (logo) "${c.project} · ${ago(c.mtime)}" else ago(c.mtime), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!short) Text(listOfNotNull(c.project.takeIf { logo }, c.mtime.takeIf { it > 0 }?.let { ago(it) }).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Projet sans logo : son nom, sinon rien ne dirait lequel c'est
-            if (short) Text(if (c.slug != FREE && vm.projects?.firstOrNull { it.slug == c.slug }?.icon == 0L) c.project else ago(c.mtime), Modifier.widthIn(max = 96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (short) Text(if (c.slug != FREE && vm.projects?.firstOrNull { it.slug == c.slug }?.icon == 0L) c.project else if (c.mtime > 0) ago(c.mtime) else "", Modifier.widthIn(max = 96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {

@@ -41,7 +41,29 @@ fun AppViewModel.dropSnippet(text: String) = share { it.copy(snippets = it.snipp
 /** Le serveur fait foi : on repart de ce qu'il a, le web a pu le changer entre-temps. */
 private fun AppViewModel.share(change: (Personal) -> Personal) = action { syncShared(); take(api.savePersonal(change(api.personal()))) }
 
+/** Archives communes à tous les appareils ; avec un serveur plus ancien, propres à ce téléphone. */
+fun AppViewModel.archive(c: Conversation, on: Boolean) = action {
+    syncShared() // celles de ce téléphone d'abord, si ce n'est pas déjà fait
+    val left = prefs.archivesLeft.orEmpty()
+    val p = if (on) api.archive(listOf(c.asPin())) else api.unarchive(c.asPin())
+    if (p.archived == null) keepArchived(if (on) archived + c.key else archived - c.key)
+    else { if (c.key in left) prefs.archivesLeft = left - c.key; take(p) }
+}
+val AppViewModel.archives get() = archives(sharedArchives, recent.orEmpty() + listed.orEmpty(), archived, projects.orEmpty())
+private fun AppViewModel.keepArchived(keys: Set<String>) { archived = keys; prefs.setArchived(keys) }
+
+/** Ce que ce téléphone avait archivé rejoint le serveur. Il faut savoir de quel projet : les introuvables restent ici, et seront réessayées. */
+private suspend fun AppViewModel.shareArchives(p: Personal): Personal {
+    val left = prefs.archivesLeft ?: prefs.archived()
+    if (left.isEmpty()) { prefs.archivesLeft = left; return p }
+    val known = (recent.orEmpty() + listed.orEmpty() + if (prefs.archivesLeft == null) api.recent(100) else emptyList()).filter { it.key in left }.distinctBy { it.key }
+    val got = if (known.isEmpty()) p else api.archive(known.map { it.asPin() })
+    prefs.archivesLeft = left - known.map { it.key }.toSet()
+    return got
+}
+
 internal fun AppViewModel.take(p: Personal) {
+    p.archived?.let { l -> sharedArchives = l; keepArchived(l.map { "${it.agent}:${it.id}" }.toSet() + prefs.archivesLeft.orEmpty()) }
     pins = p.pins.shown(recent.orEmpty() + pins, projects.orEmpty())
     snippets = p.snippets
     prefs.pins = pins
@@ -49,7 +71,7 @@ internal fun AppViewModel.take(p: Personal) {
 }
 
 internal suspend fun AppViewModel.syncShared() {
-    val p = api.personal()
+    val p = api.personal().let { if (it.archived != null) shareArchives(it) else it }
     if (prefs.shared) return take(p)
     val all = merged(p, pins, snippets)
     take(if (all.pins == p.pins && all.snippets == p.snippets) p else api.savePersonal(all))

@@ -9,6 +9,8 @@
 - **Tâches de fond** : confie un travail, lis le résultat plus tard, sois prévenu à la fin.
 - **Skills** : écris-en un une fois, rattache-le à tes projets ; chaque agent l'y trouve, ou seulement ceux que tu choisis.
   Importe-les d'un dépôt Git, ou colle les lignes `claude plugin install`, `codex plugin add` ou `npx skills add` de l'auteur.
+- **Pareil partout** : conversations épinglées et archivées, messages enregistrés et skills te suivent dans le navigateur, sur
+  Windows, Linux et Android. Archiver range une conversation sans la supprimer : la recherche la trouve toujours.
 - **Tape `/`** dans un message pour choisir un skill ou une commande que l'agent comprend : navigateur, Windows, Linux et Android.
 - **IA locales** : Qwen, Devstral, gpt-oss… servis par Ollama, LM Studio ou vLLM, que Codex fait travailler sans compte OpenAI.
 - **Tâches planifiées** : une consigne ou une commande, une fois ou à répétition, sur un projet ou pour tout le serveur.

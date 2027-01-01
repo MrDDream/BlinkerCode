@@ -141,6 +141,16 @@ def _said(r):
     return next((m.get("text") for m in reversed(msgs) if m.get("role") == "user"), "")
 
 
+def repeated(r):
+    """La même question, mot pour mot, est revenue après une réponse : entre deux relevés, rien d'autre ne le montre."""
+    from . import chat
+    was = _seen.get(r["key"])
+    if not was or was["phase"] != "waiting" or r["status"] != "waiting":
+        return False
+    at = chat.answered_at(r["tmux"])  # 2 s : le relevé peut dater d'avant la réponse
+    return was.get("asked", 0) < at <= time.time() - 2
+
+
 def _session(r, now):
     key = r["key"]
     was = _seen.get(key)
@@ -161,8 +171,8 @@ def _session(r, now):
         return
     if status == "waiting":
         question = r["question"] or _menu(r).get("question") or ""
-        if was["phase"] != "waiting" or (question and question != was["question"]):
-            was.update(phase="waiting", question=question, told=True)
+        if was["phase"] != "waiting" or (question and question != was["question"]) or repeated(r):
+            was.update(phase="waiting", question=question, told=True, asked=time.time())
             _ask(key, r, where)
         return
     if was["phase"] == "busy" and status:
@@ -171,7 +181,7 @@ def _session(r, now):
     if was["phase"] == "settling" and status:
         menu = _menu(r) if r["agent"] == "claude" else {}
         if menu.get("numbered"):
-            was.update(phase="waiting", question=menu.get("question") or "", told=True)
+            was.update(phase="waiting", question=menu.get("question") or "", told=True, asked=time.time())
             _ask(key, r, where)
             return
         if now - was["since"] >= MIN_BUSY:

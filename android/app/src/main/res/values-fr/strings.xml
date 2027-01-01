@@ -444,7 +444,7 @@
     <string name="compare_dropped">Abandonnée</string>
     <string name="compare_choose">À toi de choisir</string>
     <string name="compare_drop">Abandonner la comparaison</string>
-    <string name="no_comparison">Aucune comparaison. Lance-en une depuis une nouvelle conversation, dans le « + ».</string>
+    <string name="no_comparison">Aucune comparaison</string>
     <string name="see_changes">Voir les changements</string>
     <string name="keep_version">Garder cette version</string>
     <string name="keep_title">Garder la version de %s ?</string>
@@ -550,4 +550,50 @@
     <string name="hide_table">Masquer le tableau</string>
     <string name="models">Modèles</string>
     <string name="agent_commands">Commandes de %1$s</string>
+    <string name="import_skills">Importer depuis un dépôt</string>
+    <string name="repo_skills">Skills du dépôt</string>
+    <string name="import_label">Adresse du dépôt, ou commandes d’installation</string>
+    <string name="import_help">Colle les lignes que donne l’auteur : « claude plugin install », « codex plugin add », « npx skills add »… Elles ne sont pas lancées : BlinkerCode y lit seulement où sont les skills.</string>
+    <string name="see_skills">Voir les skills</string>
+    <string name="import_do">Importer</string>
+    <string name="import_warning">Un skill dit à l’IA quoi faire, et ses fichiers peuvent être lancés. Lis-le avant de l’importer, comme un programme venu d’ailleurs.</string>
+    <string name="import_plugin">D’un plugin, seuls les skills sont repris, pas ses hooks ni ses serveurs MCP.</string>
+    <string name="import_replaces">Déjà importé : ses consignes et ses fichiers seront remplacés, ses projets et ses IA gardés.</string>
+    <string name="check_all">Tout cocher</string>
+    <string name="uncheck_all">Tout décocher</string>
+    <string name="to_update">À mettre à jour</string>
+    <string name="name_taken">Un autre skill porte déjà ce nom</string>
+    <string name="update_from_repo">Mettre à jour depuis le dépôt</string>
+    <string name="imported_from">Importé de %1$s</string>
+    <string name="used_by">IA qui l’utilisent</string>
+    <string name="pick_ai">Choisis au moins une IA</string>
+    <string name="skill_call">Pour l’appeler toi-même dans une conversation : /%1$s.</string>
+    <string name="skill_by_name">Son auteur ne veut pas que l’IA le charge d’elle-même.</string>
+    <string name="filter_skills">Nom, usage ou projet</string>
+    <string name="filter_schedules">Nom, consigne ou projet</string>
+    <string name="filter_everyone">Tous</string>
+    <string name="filter_all">Toutes</string>
+    <string name="filter_on">Actives</string>
+    <string name="filter_failed">En échec</string>
+    <string name="no_match">Rien ne correspond à ce filtre.</string>
+    <string name="workdays">Du lundi au vendredi</string>
+    <string name="already_run">Déjà lancée</string>
+    <string name="run_of">Exécution du %1$s</string>
+    <string name="open_site">Ouvrir dans le navigateur</string>
+    <string name="compare_two">Il faut au moins deux IA installées pour comparer.</string>
+    <plurals name="skills_imported">
+        <item quantity="one">%d skill importé</item>
+        <item quantity="many">%d skills importés</item>
+        <item quantity="other">%d skills importés</item>
+    </plurals>
+    <plurals name="skills_picked">
+        <item quantity="one">%d skill choisi</item>
+        <item quantity="many">%d skills choisis</item>
+        <item quantity="other">%d skills choisis</item>
+    </plurals>
+    <plurals name="skill_files">
+        <item quantity="one">%d fichier joint</item>
+        <item quantity="many">%d fichiers joints</item>
+        <item quantity="other">%d fichiers joints</item>
+    </plurals>
 </resources>

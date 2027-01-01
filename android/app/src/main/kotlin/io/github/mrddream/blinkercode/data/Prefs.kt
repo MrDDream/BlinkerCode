@@ -87,6 +87,10 @@ class Prefs(context: Context) : DeviceStore {
     fun hide(id: String) = p.edit { putStringSet("hidden", (hidden() + id).toList().takeLast(100).toSet()) }
     fun archived(): Set<String> = p.getStringSet("archived", emptySet()).orEmpty()
     fun setArchived(ids: Set<String>) = p.edit { putStringSet("archived", ids) }
+    /** Archives d'avant leur mise en commun, pas encore connues du serveur. Null : rien n'a encore été mis en commun. */
+    var archivesLeft: Set<String>?
+        get() = p.getStringSet("archives_left", null)
+        set(v) = p.edit { putStringSet("archives_left", v) }
 
     /** Appareil retiré : tout part, sauf l'apparence choisie. */
     fun clear() { val t = theme; val o = oled; val l = language; p.edit { clear() }; theme = t; oled = o; language = l }

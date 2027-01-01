@@ -19,7 +19,8 @@
 - **Aperçu du site** : voir le site d'un projet, le lancer et l'arrêter. **Désactivé par défaut** : donne ce droit au téléphone dans
   **Mon compte › Appareils**. Lecture seule (un formulaire n'y envoie rien), et seulement les sites lancés depuis le projet.
 - **Écran d'accueil** : un widget montre les sessions en cours et celles qui t'attendent ; l'icône de l'app a ses raccourcis.
-- **Partagé avec le web** : conversations épinglées et messages enregistrés.
+- **Skills** : en écrire, choisir les IA et les projets qui s'en servent, ou en importer d'un dépôt après avoir lu ce qu'ils contiennent.
+- **Partagé avec le web** : conversations épinglées et archivées, messages enregistrés.
 
 **Comment elle se connecte.** Par ton réseau local ou ton VPN, l'app va directement à BlinkerCode, en chiffré, par le port déjà
 utilisé. Depuis Internet, elle passe par une petite passerelle, seule chose exposée :

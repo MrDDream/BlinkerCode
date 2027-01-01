@@ -50,6 +50,8 @@ python3 tools/make_icons.py             # logo et icônes de l'app
 python3 tools/fetch_platform_logos.py   # logos des plateformes
 python3 tools/build_site.py && python3 tools/screenshots.py && python3 tools/mockups.py   # site, ses captures et ses maquettes
 python3 android/tools/captures.py emulator-5590     # images de l'application Android, dans un émulateur ouvert
+python3 android/tools/essai.py emulator-5590 skills  # la vraie app face à un serveur jetable (aussi : pages, conversations, rename, models)
+CHROME=… python3 android/tools/logos.py            # logos des modèles locaux pour Android
 python3 desktop/tools/vitrine.py                    # images de l'application Windows
 python3 tools/build_site.py --serve 8799   # site et démo sur http://127.0.0.1:8799/BlinkerCode/
 ```

@@ -407,6 +407,15 @@ def main():
                 assert see(status="busy") == [("clear", None)]                               # reprise : l'alerte s'efface
                 assert see(status="waiting", question="Lancer : ls") == [("question", "Lancer : ls")]
                 assert see(question="Lancer : rm") == [("question", "Lancer : rm")]
+                from blinkercode import chat
+                last = alerts.after(0)["last"]
+                chat._answered["x"] = ("m", time.time())
+                assert see() == [("question", "Lancer : rm")] and alerts.after(last)["alerts"] == [], "relevé d'avant la réponse"
+                alerts._seen["a"]["asked"] -= 10
+                chat._answered["x"] = ("m", time.time() - 3)
+                see()
+                see()
+                assert [x["text"] for x in alerts.after(last)["alerts"]] == ["Lancer : rm"], "même question reposée : une nouvelle alerte, une seule"
                 assert see(status="busy") == [("clear", None)]
                 t = {"id": "1", "slug": "a", "name": "Atlas", "status": "running", "last": "", "prompt": "Trier"}
                 alerts.watch([r], [t], [])
