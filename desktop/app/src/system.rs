@@ -138,7 +138,7 @@ mod win {
     }
 
     pub fn hello() -> Hello {
-        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|o| o.get()) {
+        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|o| o.join()) {
             Ok(UserConsentVerifierAvailability::Available) => Hello::Ready,
             Ok(UserConsentVerifierAvailability::DeviceNotPresent | UserConsentVerifierAvailability::NotConfiguredForUser | UserConsentVerifierAvailability::DisabledByPolicy) => Hello::Absent,
             _ => Hello::Unknown,
@@ -151,7 +151,7 @@ mod win {
             let f = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
             // SAFETY : la fenêtre appartient à l'application, qui attend la réponse.
             let op: IAsyncOperation<UserConsentVerificationResult> = unsafe { f.RequestVerificationForWindowAsync(HWND(window as _), &HSTRING::from(text))? };
-            Ok(op.get()? == UserConsentVerificationResult::Verified)
+            Ok(op.join()? == UserConsentVerificationResult::Verified)
         };
         run().map_err(|e| format!("Windows Hello ({})", e.message()))
     }
