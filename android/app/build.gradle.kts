@@ -13,7 +13,9 @@ val signing: Properties? = rootProject.file("keystore.properties").takeIf { it.e
 
 android {
     namespace = "io.github.mrddream.blinkercode"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.github.mrddream.blinkercode"
