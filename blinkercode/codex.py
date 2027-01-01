@@ -81,8 +81,11 @@ def efforts():
 
 
 def model_flags(model):
+    from . import localai
     from .agents import split_model
     name, effort = split_model(model)
+    if localai.is_local(name):
+        return localai.flags(name)
     return (["-m", name] if name else []) + (["-c", f'model_reasoning_effort="{effort}"'] if effort else [])
 
 
@@ -503,6 +506,31 @@ def transcript(path, sid, limit=400):
     users = [m for m in msgs if m["role"] == "user"]
     title = users[0]["text"].strip().splitlines()[0][:120] if users else ""
     return {"id": sid, "title": title, "messages": msgs[-limit:], "total": len(msgs), "agent": "codex"}
+
+
+def last_interactive(path):
+    """Identifiant de la dernière conversation interactive de ce dossier, ou « »."""
+    f = current_session(path)
+    return (_meta(f) or ("",))[0] if f else ""
+
+
+def local_model(path, sid):
+    """« local/<modèle> » si cette conversation a eu lieu avec un modèle local, sinon « » (voir localai.py)."""
+    from . import localai
+    f, provider, model = find(path, sid), "", ""
+    if not f:
+        return ""
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for i, line in enumerate(fh):
+                if i and localai.PROVIDER != provider:
+                    return ""
+                if '"session_meta"' in line or '"turn_context"' in line:
+                    p = json.loads(line).get("payload") or {}
+                    provider, model = p.get("model_provider") or provider, p.get("model") or model
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return localai.PREFIX + str(model).replace("@", "%40") if model and provider == localai.PROVIDER else ""
 
 
 def has_interactive(path):

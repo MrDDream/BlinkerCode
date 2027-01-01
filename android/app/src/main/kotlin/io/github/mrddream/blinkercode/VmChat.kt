@@ -7,6 +7,7 @@ import io.github.mrddream.blinkercode.data.AgentForm
 import io.github.mrddream.blinkercode.data.ApiException
 import io.github.mrddream.blinkercode.data.ChatFiles
 import io.github.mrddream.blinkercode.data.ChatTarget
+import io.github.mrddream.blinkercode.data.Command
 import io.github.mrddream.blinkercode.data.Conversation
 import io.github.mrddream.blinkercode.data.FREE
 import io.github.mrddream.blinkercode.data.FileText
@@ -185,4 +186,15 @@ suspend fun AppViewModel.task(id: String): TaskState? = quietly { api.task(id) }
 internal suspend fun <T> AppViewModel.quietly(block: suspend () -> T): T? = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
     if (!revoked(e)) message = explain(e)
     null
+}
+
+/** Skills et commandes de l'agent à qui ce message ira. Un serveur plus ancien ne les donne pas : liste vide. */
+suspend fun AppViewModel.commands(): List<Command> {
+    val at = place
+    val t = when (at) {
+        is Place.Open -> at.target
+        is Place.New -> ChatTarget(project?.slug ?: FREE, currentAgent?.id ?: return emptyList())
+        is Place.Past -> return emptyList()
+    }
+    return try { api.commands(t, if (at is Place.New) "new" else "") } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 }

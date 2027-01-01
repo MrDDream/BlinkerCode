@@ -34,7 +34,9 @@ import io.github.mrddream.blinkercode.data.Prefs
 import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.Schedule
 import io.github.mrddream.blinkercode.data.Session
+import io.github.mrddream.blinkercode.data.Pin
 import io.github.mrddream.blinkercode.data.Skill
+import io.github.mrddream.blinkercode.data.SkillsFound
 import io.github.mrddream.blinkercode.data.Transcript
 import io.github.mrddream.blinkercode.data.Usage
 import io.github.mrddream.blinkercode.data.parseServer
@@ -79,6 +81,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableStateOf(Tab.Chat)
     var shelf by mutableStateOf(Shelf.Open)
     var archived by mutableStateOf(prefs.archived())
+    internal var sharedArchives by mutableStateOf<List<Pin>?>(null) // null : pas encore lues, ou serveur plus ancien
         internal set
     var theme by mutableStateOf(prefs.theme)
     var oled by mutableStateOf(prefs.oled)
@@ -118,6 +121,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var me by mutableStateOf<Me?>(null) // pseudo et photo ; null : serveur trop ancien pour les donner
         internal set
     var skills by mutableStateOf<List<Skill>?>(null)
+    var found by mutableStateOf<SkillsFound?>(null) // skills d'un dépôt, à choisir avant l'import
         internal set
     var schedules by mutableStateOf<List<Schedule>?>(null)
         internal set
@@ -226,7 +230,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Alerts.clear(getApplication())
         cache.clear()
         chats.evictAll(); usages = emptyMap(); me = null; skills = null; schedules = null; model = ""
-        sessions = emptyList(); recent = null; projects = null; agents = emptyList(); delegations = emptyList(); hidden = emptySet(); archived = emptySet()
+        sessions = emptyList(); recent = null; projects = null; agents = emptyList(); delegations = emptyList(); hidden = emptySet(); archived = emptySet(); sharedArchives = null; found = null
         chat = null; past = null; link = null; locked = false; lockOn = false; agent = ""; mode = ""; draft = ""
         files.clear(); downloads.clear(); images.evictAll(); logos.evictAll(); noLogo.clear()
         LocalFiles.folder(getApplication()).deleteRecursively()
@@ -338,7 +342,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun chooseLanguage(v: String) { prefs.language = v; language = v; Alerts.sync(getApplication()) }
 
-    /** Archives : un rangement propre à ce téléphone, rien ne change sur le serveur. */
     fun rename(c: Conversation, title: String) = action {
         api.rename(ChatTarget(c.slug, c.agent), c.id, title)
         val list = readRecent()
@@ -346,15 +349,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (open?.conversation?.key == c.key) list.firstOrNull { it.key == c.key }?.let { place = Place.Past(it) }
     }
 
-    fun rename(s: Session, title: String) = action {
-        api.rename(ChatTarget(s.slug, s.agent, s.branch), null, title)
-        sessions = sessions.map { if (it.slug == s.slug && it.agent == s.agent && it.branch == s.branch) it.copy(title = title.trim()) else it }
+    fun rename(s: Session, title: String) = rename(ChatTarget(s.slug, s.agent, s.branch), title)
+    fun rename(t: ChatTarget, title: String) = action {
+        api.rename(t, null, title)
+        sessions = sessions.map { if (it.slug == t.slug && it.agent == t.agent && it.branch == t.branch) it.copy(title = title.trim()) else it }
         readRecent()
-    }
-
-    fun archive(c: Conversation, on: Boolean) {
-        archived = if (on) archived + c.key else archived - c.key
-        prefs.setArchived(archived)
     }
 
     // --- Liste et état en direct
@@ -424,7 +423,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshRecent() {
-        viewModelScope.launch { try { readRecent() } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
+        viewModelScope.launch { try { readRecent(); syncShared() } catch (e: CancellationException) { throw e } catch (_: Exception) { } } // archives et épingles : un autre appareil a pu les changer
     }
 
     private suspend fun readRecent(): List<Conversation> {

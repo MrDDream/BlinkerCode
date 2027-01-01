@@ -237,12 +237,12 @@ fun ModelSheet(agent: Agent?, selected: String, onClose: () -> Unit, onPick: (St
             }
             g != null -> Column {
                 SheetLabel(stringResource(R.string.version))
-                for (x in g) Choice(if (x.latest) stringResource(R.string.model_latest) else x.label.removePrefix(x.group).trim(), x.id == nowId, next = agent?.effortsOf(x.id).orEmpty().isNotEmpty()) { pick(x) }
+                for (x in g) Choice(if (x.latest) stringResource(R.string.model_latest) else x.label.removePrefix(x.group).trim(), x.id == nowId, icon = if (isLocal(x.id)) ({ ModelLogo(x.id, 22.dp) }) else null, next = agent?.effortsOf(x.id).orEmpty().isNotEmpty()) { pick(x) }
             }
             else -> Column {
                 Choice(stringResource(R.string.model_default), nowId.isEmpty(), stringResource(R.string.model_default_help)) { done("") }
                 if (split) for ((name, list) in groups) Choice(name, now?.group == name, if (now?.group == name) modelText(agent, start) else "", next = true) { group = name; list.singleOrNull()?.let(pick) }
-                else for (x in models) Choice(x.label.ifEmpty { x.id }, x.id == nowId, next = agent?.effortsOf(x.id).orEmpty().isNotEmpty()) { pick(x) }
+                else for (x in models) Choice(x.label.ifEmpty { x.id }, x.id == nowId, icon = if (isLocal(x.id)) ({ ModelLogo(x.id, 22.dp) }) else null, next = agent?.effortsOf(x.id).orEmpty().isNotEmpty()) { pick(x) }
             }
         }
     }
@@ -357,9 +357,23 @@ fun Pill(text: String, onClick: () -> Unit, enabled: Boolean = true, shape: Shap
     }
 
 @Composable
-fun AgentLogo(id: String, size: Dp) {
+fun AgentLogo(id: String, size: Dp, tint: Color = MaterialTheme.colorScheme.onSurface) {
     val logo = when (id) { "claude" -> R.drawable.logo_claude; "codex" -> R.drawable.logo_codex; "antigravity" -> R.drawable.logo_antigravity; else -> R.drawable.ic_sessions }
-    Icon(painterResource(logo), null, Modifier.size(size), if (id == "claude" || id == "antigravity") Color.Unspecified else MaterialTheme.colorScheme.onSurface)
+    Icon(painterResource(logo), null, Modifier.size(size), if (id == "claude" || id == "antigravity") Color.Unspecified else tint)
+}
+
+/** Logo de qui a fait un modèle local, comme sur le web ; un ordinateur si on ne le reconnaît pas. */
+private fun modelLogo(model: String) = when (maker(model)) {
+    "qwen" -> R.drawable.model_qwen; "mistral" -> R.drawable.model_mistral; "deepseek" -> R.drawable.model_deepseek; "gemma" -> R.drawable.model_gemma; "openai" -> R.drawable.model_openai
+    "llama" -> R.drawable.model_llama; "phi" -> R.drawable.model_phi; "glm" -> R.drawable.model_glm; "kimi" -> R.drawable.model_kimi; "granite" -> R.drawable.model_granite
+    "nemotron" -> R.drawable.model_nemotron; "cohere" -> R.drawable.model_cohere; "minimax" -> R.drawable.model_minimax; else -> null
+}
+
+@Composable
+fun ModelLogo(model: String, size: Dp) {
+    val logo = modelLogo(model)
+    val flat = logo == null || logo == R.drawable.model_openai || logo == R.drawable.model_kimi // d'une seule teinte : celle du texte
+    Icon(painterResource(logo ?: R.drawable.ic_model), null, Modifier.size(size), if (flat) MaterialTheme.colorScheme.onSurface else Color.Unspecified)
 }
 
 /** Logo seul : le nom de l'IA reste dit aux lecteurs d'écran. */
@@ -420,17 +434,27 @@ fun SearchField(query: String, onQuery: (String) -> Unit, hint: String, modifier
 
 /** Choix court sur une ligne : la valeur retenue ressort en clair. */
 @Composable
-fun Segments(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) =
+fun Segments(options: List<Pair<String, String>>, selected: String, icon: (@Composable (String, Color) -> Unit)? = null, onSelect: (String) -> Unit) =
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(4.dp), Arrangement.spacedBy(4.dp)) {
         for ((id, label) in options) {
             val on = id == selected
             Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
                 .selectable(on, role = Role.RadioButton) { onSelect(id) }.padding(8.dp, 6.dp), Alignment.Center) {
+                // Un logo à la place du mot, qui reste dit aux lecteurs d'écran
+                if (icon != null && id.isNotEmpty()) Box(Modifier.semantics { contentDescription = label }) { icon(id, if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
                 // Très grande police : le mot rétrécit juste assez pour rester entier
-                BasicText(label, style = MaterialTheme.typography.labelLarge.copy(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                else BasicText(label, style = MaterialTheme.typography.labelLarge.copy(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     autoSize = TextAutoSize.StepBased(8.sp, MaterialTheme.typography.labelLarge.fontSize, .5.sp))
             }
         }
+    }
+
+/** Filtre rapide au-dessus d'une liste : un texte et un choix. */
+@Composable
+fun QuickFilter(query: String, onQuery: (String) -> Unit, hint: String, picks: List<Pair<String, String>>, pick: String, icon: (@Composable (String, Color) -> Unit)? = null, onPick: (String) -> Unit) =
+    Column(Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp), Arrangement.spacedBy(10.dp)) {
+        SearchField(query, onQuery, hint, Modifier.fillMaxWidth())
+        Segments(picks, pick, icon, onPick)
     }
 
 /** Ligne de liste : titre, précision, et au bout l'heure. `find` : passages mis en gras (recherche). */

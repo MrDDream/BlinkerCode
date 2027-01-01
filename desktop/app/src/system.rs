@@ -1,11 +1,6 @@
-//! Ce qui dépend du système. Sous Linux, l'application sert seulement aux essais : de quoi suivre ce qui serait demandé à Windows.
-use std::path::Path;
-use std::sync::Arc;
-
-use blinkercode_core::identity::Identity;
-
+//! Ce qui dépend du système : Windows ici, Linux dans linux.rs.
 /// Windows Hello : prêt, absent de ce PC (ni code, ni empreinte, ni visage), ou sans réponse claire.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub enum Hello { Ready, Absent, Unknown }
 
@@ -21,9 +16,10 @@ pub use win::*;
 #[cfg(windows)]
 mod win {
     use std::collections::HashMap;
-    use std::sync::Mutex;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
 
-    use blinkercode_core::alerts::Note;
+    use blinkercode_core::{alerts::Note, identity::Identity, update::{Kind, Offer}};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::{IPropertyValue, TypedEventHandler};
     use windows::Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability};
@@ -70,7 +66,7 @@ mod win {
         }
 
         /// `click` reçoit ce qui a été choisi et le texte écrit.
-        pub fn show(&self, n: &Note, click: impl Fn(String, String) + Send + 'static) -> Result<(), String> {
+        pub fn show(&self, n: &Note, _fr: bool, click: impl Fn(String, String) + Send + 'static) -> Result<(), String> {
             let run = || -> windows::core::Result<()> {
                 let doc = XmlDocument::new()?;
                 doc.LoadXml(&HSTRING::from(n.xml()))?;
@@ -106,8 +102,43 @@ mod win {
         }
     }
 
+    /// Windows a toujours une place pour l'icône, et laisse passer devant la fenêtre qu'un clic a demandée.
+    pub fn icons() -> bool {
+        true
+    }
+
+    pub fn wake(_w: &tauri::WebviewWindow) {}
+    pub fn token(_t: &str) {}
+    pub fn begin() {}
+    pub fn relay() {}
+    pub fn first() -> Option<i32> {
+        None
+    }
+
+    pub fn kind() -> Option<Kind> {
+        Some(Kind::Exe)
+    }
+
+    /// Options de l'installeur de Tauri : sans question, comme une mise à jour, et l'application rouverte à la fin.
+    pub fn install(exe: &std::path::Path, _o: &Offer) -> Result<(), String> {
+        std::process::Command::new(exe).args(["/P", "/UPDATE", "/R"]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    pub fn wayland() -> bool {
+        false
+    }
+
+    /// Le raccourci est toujours pris par l'application elle-même (quick.rs).
+    pub fn keys() -> serde_json::Value {
+        serde_json::Value::Null
+    }
+
+    pub fn grant(_on: bool, _keys: &str, _fr: bool, _press: impl Fn() + Send + 'static) -> Result<(), String> {
+        Ok(())
+    }
+
     pub fn hello() -> Hello {
-        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|o| o.get()) {
+        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|o| o.join()) {
             Ok(UserConsentVerifierAvailability::Available) => Hello::Ready,
             Ok(UserConsentVerifierAvailability::DeviceNotPresent | UserConsentVerifierAvailability::NotConfiguredForUser | UserConsentVerifierAvailability::DisabledByPolicy) => Hello::Absent,
             _ => Hello::Unknown,
@@ -120,7 +151,7 @@ mod win {
             let f = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
             // SAFETY : la fenêtre appartient à l'application, qui attend la réponse.
             let op: IAsyncOperation<UserConsentVerificationResult> = unsafe { f.RequestVerificationForWindowAsync(HWND(window as _), &HSTRING::from(text))? };
-            Ok(op.get()? == UserConsentVerificationResult::Verified)
+            Ok(op.join()? == UserConsentVerificationResult::Verified)
         };
         run().map_err(|e| format!("Windows Hello ({})", e.message()))
     }
@@ -145,7 +176,7 @@ mod win {
     }
 
     /// Écran où se trouve la souris, en PNG.
-    pub fn shot() -> Result<Vec<u8>, String> {
+    pub fn shot(_app: &tauri::AppHandle) -> Result<Vec<u8>, String> {
         // SAFETY : chaque objet GDI est rendu, et le tampon a la taille annoncée (4 octets par point, lignes de haut en bas).
         let (rgba, w, h) = unsafe {
             let mut at = POINT::default();
@@ -182,61 +213,4 @@ mod win {
 }
 
 #[cfg(not(windows))]
-pub use other::*;
-
-#[cfg(not(windows))]
-mod other {
-    use blinkercode_core::alerts::Note;
-
-    use super::*;
-
-    pub fn identity(data: &Path) -> Arc<dyn Identity> {
-        Arc::new(blinkercode_core::identity::FileIdentity::new(data.to_owned()))
-    }
-
-    pub fn version() -> String {
-        "Linux".into()
-    }
-
-    pub fn fatal(why: &str) {
-        eprintln!("BlinkerCode : {why}");
-    }
-
-    pub struct Toasts;
-
-    impl Toasts {
-        pub fn new(_id: &str) -> Self {
-            Self.clear();
-            Self
-        }
-        pub fn show(&self, n: &Note, _click: impl Fn(String, String) + Send + 'static) -> Result<(), String> {
-            eprintln!("notification {}", n.xml().replace('\n', " "));
-            Ok(())
-        }
-        pub fn dismiss(&self, tag: &str) {
-            eprintln!("notification retirée {tag}");
-        }
-        pub fn clear(&self) {}
-        pub fn blocked(&self) -> bool {
-            false
-        }
-    }
-
-    pub fn hello() -> Hello {
-        Hello::Ready
-    }
-
-    pub fn verify(_window: isize, text: &str) -> Result<bool, String> {
-        eprintln!("vérification demandée : {text}");
-        Ok(true)
-    }
-
-    pub fn autostart(on: bool) -> Result<(), String> {
-        eprintln!("démarrage avec la session : {on}");
-        Ok(())
-    }
-
-    pub fn shot() -> Result<Vec<u8>, String> {
-        std::process::Command::new("import").args(["-window", "root", "png:-"]).output().map(|o| o.stdout).map_err(|e| e.to_string())
-    }
-}
+pub use crate::{install::{first, install, kind}, linux::*};

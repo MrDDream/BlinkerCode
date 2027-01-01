@@ -1,6 +1,6 @@
 [package]
 name = "blinkercode-desktop"
-description = "BlinkerCode for Windows"
+description = "BlinkerCode desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -27,10 +27,16 @@ tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18"
-windows = { version = "0.61", features = ["Data_Xml_Dom", "Foundation_Collections", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi",
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi",
     "Win32_System_Registry", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
-windows-future = "0.2"
-windows-version = "0.1"
+windows-future = "0.3"
+windows-version = "0.101"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+# « linux-ksni » : l'icône répond au clic, et n'a plus besoin de la bibliothèque libayatana-appindicator
+tauri = { version = "2", features = ["linux-ksni"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

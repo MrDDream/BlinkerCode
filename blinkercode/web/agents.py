@@ -2,7 +2,7 @@
 import os
 import urllib.parse
 
-from .. import agents, chat, claude, config, points, projects, tokens, usage
+from .. import agents, chat, claude, commands, config, points, projects, tokens, usage
 from ..i18n import _
 from ..util import ApiError
 from .routing import S, SAFE_INLINE, route
@@ -96,6 +96,12 @@ def r_chat(req, m):
     return chat.state(m["slug"], req.q("branch") or None, _agent(req), req.q("known"))
 
 
+# Ce qu'on peut taper après « / »
+@route("GET", r"/api/projects/" + S + r"/chat/commands")
+def r_chat_commands(req, m):
+    return commands.listing(m["slug"], req.q("branch") or None, _agent(req), req.q("stage"))
+
+
 @route("POST", r"/api/projects/" + S + r"/chat/answer")
 def r_chat_answer(req, m):
     d = req.json()
@@ -156,7 +162,7 @@ def r_chat_file(req, m):
 @route("POST", r"/api/projects/" + S + r"/claude/repo/resume")
 def r_repo_resume(req, m):
     d = req.json()
-    return claude.repo_resume(m["slug"], d.get("id", ""), _agent(req), d.get("model"))
+    return claude.repo_resume(m["slug"], d.get("id", ""), _agent(req), d.get("model"), req.q("branch") or None)
 
 
 @route("GET", r"/api/projects/" + S + r"/claude")

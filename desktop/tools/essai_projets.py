@@ -236,8 +236,12 @@ def main():
             wait_port(sport)
             click(".ppreview .part-why button")
             expect(tab.until("!!document.querySelector('.ppreview iframe')", 8), "le site lancé s'ouvre seul")
+            for _i in range(80):  # la page de l'aperçu, scripts compris
+                frame = next((f for f in _frames(tab("Page.getFrameTree")["frameTree"]) if ".localhost" in f["url"]), None)
+                if frame and _inside(chrome, "document.readyState === 'complete'") is True:
+                    break
+                time.sleep(0.1)
             time.sleep(1.2)
-            frame = next((f for f in _frames(tab("Page.getFrameTree")["frameTree"]) if ".localhost" in f["url"]), None)
             expect(tab.js("document.querySelector('.pv-at').value") == "/", "adresse de la page")
             seen = _inside(chrome, "Object.assign({ color: getComputedStyle(document.querySelector('h1')).color }, document.querySelector('#r').dataset)")
             expect(seen and {k: seen.get(k) for k in ("color", "mod", "store", "own", "post")} == {"color": "rgb(1, 2, 3)", "mod": "7", "store": "1", "own": "200", "post": "501"}, f"site complet, en lecture seule {seen}")

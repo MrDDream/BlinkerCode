@@ -2,7 +2,7 @@
 import { connectLive, onLock } from '../live.js';
 import { t } from '../i18n.js';
 import { ic } from './core.js';
-import { app } from './desk.js';
+import { app, LINUX } from './desk.js';
 
 let cover = null, then = null;
 const small = () => !!document.querySelector('#quick');
@@ -12,7 +12,7 @@ async function ask() {
   if (!b || b.disabled) return;
   b.disabled = true;
   why.textContent = '';
-  try { if ((await app('POST', 'unlock')).unlocked) { off(); return; } why.textContent = t('Windows ne t’a pas reconnu.'); } catch (e) { why.textContent = e.detail || e.message; }
+  try { if ((await app('POST', 'unlock')).unlocked) { off(); return; } why.textContent = LINUX ? t('Ton bureau ne t’a pas reconnu.') : t('Windows ne t’a pas reconnu.'); } catch (e) { why.textContent = e.detail || e.message; }
   if (b.isConnected) { b.disabled = false; b.focus(); }
 }
 function on() {

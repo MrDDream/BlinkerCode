@@ -8,6 +8,7 @@ import shutil
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -55,13 +56,29 @@ def direct():
         def fake():
             link = s.desk_link()
             fp = link.rsplit("fp=", 1)[1]
-            assert call(d, "POST", "/app/link", {"link": link}) == {"server": f"https://127.0.0.1:{s.dport}/", "cleartext": False, "admin": True, "alone": True}
+            assert call(d, "POST", "/app/link", {"link": link}) == {"server": f"https://127.0.0.1:{s.dport}/", "gate": False, "cleartext": False, "admin": True, "alone": True}
             assert call(d, "POST", "/app/link", {"link": link.replace("127.0.0.1", "192.168.1.9")})["alone"] is False
             assert call(d, "POST", "/app/pair", {"link": link.replace(fp, "ab" * 32), "name": "Bureau"}, expect=503)["code"] == "offline"
             for a, b in (("127.0.0.1", "8.8.8.8"), ("https", "http"), (fp, fp[2:])):
                 assert call(d, "POST", "/app/link", {"link": link.replace(a, b)}, expect=400)["code"] in ("link", "cleartext"), b
             assert s.devices() == [] and not state()["paired"]
         check("mauvais certificat, adresse d'Internet, sans chiffrement : rien n'est envoyé", fake)
+
+        def far():
+            """PC hors du réseau : l'entrée directe ne répond pas, le domaine du lien prend le relais."""
+            gate = urllib.parse.quote(s.base, safe="")
+            link = s.desk_link("files", "edit").replace("desk?", f"desk?gate={gate}&").replace(str(s.dport), "1")
+            assert call(d, "POST", "/app/link", {"link": link})["server"] == s.base + "/"
+            call(d, "POST", "/app/pair", {"link": link, "name": "Bureau"})
+            assert only()["code"] == state()["code"] and only()["desk"] and state()["server"] == s.base + "/", state()
+            web.call("POST", f"/api/devices/{only()['id']}/approve", {})
+            assert call(d, "POST", "/app/approved", {})["approved"] is True
+            call(d, "GET", "/api/projects")
+            x = state()  # l'adresse directe, apprise par la passerelle, sert aussitôt ; le domaine reste celle qu'on montre
+            assert x["way"] == "desk" and x["server"] == s.base + "/" and str(s.dport) in x["direct"], x
+            call(d, "POST", "/app/unpair")
+            assert s.devices() == []
+        check("lien avec le domaine, hors du réseau : association par la passerelle", far)
 
         def paired():
             link = s.desk_link("files", "edit").replace("url=", "url=https%3A%2F%2F127.0.0.1%3A1&url=", 1)  # première adresse morte
@@ -72,7 +89,7 @@ def direct():
             web.call("POST", f"/api/devices/{dev['id']}/approve", {})
             assert call(d, "POST", "/app/approved", {})["approved"] is True
             x = state()
-            assert (x["way"], x["desk"], x["gateway"]) == ("desk", True, True) and str(s.dport) in x["server"], x
+            assert (x["way"], x["desk"], x["gateway"], x["server"]) == ("desk", True, True, s.base + "/") and str(s.dport) in x["direct"], x
             assert call(d, "GET", "/api/device")["rights"] == ["files", "edit"]
             assert "droit" in call(d, "GET", "/api/settings", expect=403)["error"]
             text = call(d, "GET", "/app/diagnostic")["text"]

@@ -15,6 +15,8 @@ pub trait Identity: Send + Sync {
     /// Chiffre pour la session de la personne sur ce PC, et l'inverse.
     fn seal(&self, clear: &[u8]) -> Result<Vec<u8>>;
     fn unseal(&self, data: &[u8]) -> Result<Vec<u8>>;
+    /// Vrai si `seal` protège vraiment : sinon, aucun mot de passe n'est retenu.
+    fn seals(&self) -> bool { true }
     /// Où la clé est gardée, pour le diagnostic.
     fn kind(&self) -> &'static str;
 }
@@ -273,6 +275,270 @@ mod file {
 
         fn kind(&self) -> &'static str {
             "file"
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use keyring::KeyringIdentity;
+
+#[cfg(target_os = "linux")]
+mod keyring {
+    //! Linux : les clés sont dans des fichiers chiffrés, dont la clé est dans le trousseau de la session (GNOME, KDE ou autre).
+    //! Sans trousseau sur ce PC, elles restent dans des fichiers lisibles par la personne seule, et `seals` le dit.
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use p256::ecdsa::{Signature, SigningKey, signature::Signer};
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+    use secret_service::{EncryptionType, Error as Fault, blocking::SecretService};
+
+    use super::*;
+
+    const WHAT: [(&str, &str); 2] = [("application", "io.github.mrddream.blinkercode.desktop"), ("use", "keys")];
+    const SIGN: &str = "sign";
+    const SHARED: &str = "shared";
+    const SECRET: &str = "secret";
+
+    /// `None` : pas de trousseau sur ce PC. Une erreur : il est là, mais fermé, ou il a refusé.
+    type Found = Result<Option<[u8; 32]>>;
+
+    pub struct KeyringIdentity {
+        dir: PathBuf,
+        find: fn() -> Found,
+        /// Demandée une seule fois : le trousseau peut poser une question à la personne.
+        master: Mutex<Option<Option<[u8; 32]>>>,
+    }
+
+    /// Hors du moteur asynchrone, que la question du trousseau bloquerait.
+    fn apart(f: fn() -> Found) -> Found {
+        let run = || std::thread::spawn(f).join().unwrap_or_else(|_| Err(Error::Key("keyring".into())));
+        match tokio::runtime::Handle::try_current() {
+            Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(run),
+            _ => run(),
+        }
+    }
+
+    fn session_keyring() -> Found {
+        // Rien n'est encore demandé à la personne : sans réponse, il n'y a pas de trousseau
+        let Ok(s) = SecretService::connect(EncryptionType::Dh) else { return Ok(None) };
+        match ask(&s) {
+            Ok(k) => Ok(Some(k)),
+            Err(Fault::Unavailable | Fault::NoResult) => Ok(None),
+            Err(e) => Err(Error::Key(format!("keyring: {e}"))),
+        }
+    }
+
+    fn ask(s: &SecretService<'_>) -> std::result::Result<[u8; 32], Fault> {
+        let c = s.get_default_collection()?; // jamais la collection « session », effacée à la déconnexion
+        if c.is_locked()? { c.unlock()?; }
+        let what = HashMap::from(WHAT);
+        if let Some(i) = c.search_items(what.clone())?.first() {
+            if i.is_locked()? { i.unlock()?; }
+            if let Ok(k) = i.get_secret()?.try_into() { return Ok(k); }
+        }
+        let k = random::<32>();
+        c.create_item("BlinkerCode", what, &k, true, "application/octet-stream")?;
+        Ok(k)
+    }
+
+    impl KeyringIdentity {
+        pub fn new(dir: PathBuf) -> Self {
+            Self::with(dir, session_keyring)
+        }
+
+        fn with(dir: PathBuf, find: fn() -> Found) -> Self {
+            Self { dir, find, master: Mutex::default() }
+        }
+
+        fn master(&self) -> Found {
+            let mut m = self.master.lock().unwrap();
+            if m.is_none() { *m = Some(apart(self.find)?); }
+            Ok(m.unwrap())
+        }
+
+        fn cipher(k: &[u8; 32]) -> LessSafeKey {
+            LessSafeKey::new(UnboundKey::new(&AES_256_GCM, k).expect("clé de 32 octets"))
+        }
+
+        /// `what` est lié au contenu : un fichier ne peut pas prendre la place d'un autre.
+        fn lock(k: &[u8; 32], what: &str, clear: &[u8]) -> Vec<u8> {
+            let nonce = random::<12>();
+            let mut data = clear.to_vec();
+            Self::cipher(k).seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(what), &mut data).expect("chiffrement");
+            [&[1], &nonce[..], &data].concat()
+        }
+
+        fn unlock(k: &[u8; 32], what: &str, data: &[u8]) -> Result<Vec<u8>> {
+            let bad = || Error::Key("sealed".into());
+            let (Some((1, rest)), true) = (data.split_first().map(|(v, r)| (*v, r)), data.len() > 29) else { return Err(bad()) };
+            let (nonce, body) = rest.split_at(12);
+            let mut body = body.to_vec();
+            Ok(Self::cipher(k).open_in_place(Nonce::try_assume_unique_for_key(nonce).map_err(|_| bad())?, Aad::from(what), &mut body).map_err(|_| bad())?.to_vec())
+        }
+
+        fn write(&self, what: &str, clear: &[u8; 32]) -> Result<()> {
+            let (name, data) = match self.master()? {
+                Some(k) => (format!("{what}.sealed"), Self::lock(&k, what, clear)),
+                None => (format!("{what}.key"), clear.to_vec()),
+            };
+            crate::store::write(&self.dir.join(name), &data).map_err(|e| Error::Key(e.to_string()))
+        }
+
+        fn read(&self, what: &str) -> Result<[u8; 32]> {
+            let clear = match std::fs::read(self.dir.join(format!("{what}.sealed"))) {
+                Ok(data) => Self::unlock(&self.master()?.ok_or_else(|| Error::Key("keyring".into()))?, what, &data)?,
+                Err(_) => std::fs::read(self.dir.join(format!("{what}.key"))).map_err(|_| Error::Key("missing".into()))?,
+            };
+            clear.try_into().map_err(|_| Error::Key("size".into()))
+        }
+    }
+
+    impl Identity for KeyringIdentity {
+        fn create(&self) -> Result<String> {
+            self.master()?; // trousseau resté fermé : la clé d'avant est gardée
+            self.forget();
+            let (raw, key) = loop {
+                let raw = random::<32>();
+                if let Ok(k) = SigningKey::from_slice(&raw) { break (raw, k); }
+            };
+            self.write(SIGN, &raw)?;
+            Ok(hex(key.verifying_key().to_sec1_point(false).as_bytes()))
+        }
+
+        fn remember(&self, shared: &[u8; 32]) -> Result<()> {
+            self.write(SHARED, shared)
+        }
+
+        fn sign(&self, message: &[u8]) -> Result<Vec<u8>> {
+            let s: Signature = SigningKey::from_slice(&self.read(SIGN)?).map_err(|_| Error::Key("invalid".into()))?.sign(message);
+            Ok(s.to_der().as_bytes().to_vec())
+        }
+
+        fn shared(&self) -> Result<[u8; 32]> {
+            self.read(SHARED)
+        }
+
+        /// La clé du trousseau reste : elle seule n'ouvre plus rien, et le mot de passe SSH retenu en dépend.
+        fn forget(&self) {
+            for what in [SIGN, SHARED] {
+                for kind in ["sealed", "key"] { let _ = std::fs::remove_file(self.dir.join(format!("{what}.{kind}"))); }
+            }
+        }
+
+        fn seal(&self, clear: &[u8]) -> Result<Vec<u8>> {
+            Ok(Self::lock(&self.master()?.ok_or_else(|| Error::Key("keyring".into()))?, SECRET, clear))
+        }
+
+        fn unseal(&self, data: &[u8]) -> Result<Vec<u8>> {
+            Self::unlock(&self.master()?.ok_or_else(|| Error::Key("keyring".into()))?, SECRET, data)
+        }
+
+        fn seals(&self) -> bool {
+            matches!(self.master(), Ok(Some(_)))
+        }
+
+        fn kind(&self) -> &'static str {
+            let there = |k: &str| self.dir.join(format!("{SIGN}.{k}")).exists();
+            if there("sealed") { "keyring" } else if there("key") { "file" } else { "none" }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::path::Path;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use p256::ecdsa::{VerifyingKey, signature::Verifier};
+
+        use super::*;
+
+        fn folder(name: &str) -> PathBuf {
+            let d = std::env::temp_dir().join(format!("blinkercode-{name}-{}", hex(&random::<4>())));
+            std::fs::create_dir(&d).unwrap();
+            d
+        }
+
+        fn works(id: &KeyringIdentity) {
+            let public = id.create().unwrap();
+            let raw = (0..public.len()).step_by(2).map(|i| u8::from_str_radix(&public[i..i + 2], 16).unwrap()).collect::<Vec<_>>();
+            let sig = Signature::from_der(&id.sign(b"bonjour").unwrap()).unwrap();
+            VerifyingKey::from_sec1_bytes(&raw).unwrap().verify(b"bonjour", &sig).unwrap();
+            id.remember(&[9; 32]).unwrap();
+            assert_eq!(id.shared().unwrap(), [9; 32]);
+        }
+
+        fn holds(dir: &Path, what: &[u8]) -> bool {
+            std::fs::read_dir(dir).unwrap().any(|f| std::fs::read(f.unwrap().path()).unwrap().windows(what.len()).any(|w| w == what))
+        }
+
+        #[test]
+        fn sealed_with_a_keyring() {
+            static ASKED: AtomicUsize = AtomicUsize::new(0);
+            let dir = folder("trousseau");
+            let id = KeyringIdentity::with(dir.clone(), || { ASKED.fetch_add(1, Ordering::Relaxed); Ok(Some([7; 32])) });
+            works(&id);
+            assert_eq!((id.kind(), id.seals(), ASKED.load(Ordering::Relaxed)), ("keyring", true, 1), "une seule question");
+            assert!(!holds(&dir, &[9; 32]), "clé partagée en clair");
+            let s = id.seal(b"mot de passe").unwrap();
+            assert_eq!(id.unseal(&s).unwrap(), b"mot de passe");
+            assert_ne!(s, id.seal(b"mot de passe").unwrap());
+            // Contenu changé, coupé, ou fichier mis à la place d'un autre
+            for i in 0..s.len() { let mut b = s.clone(); b[i] ^= 1; assert!(id.unseal(&b).is_err(), "{i}"); }
+            for n in 0..s.len() { assert!(id.unseal(&s[..n]).is_err(), "{n}"); }
+            std::fs::copy(dir.join("shared.sealed"), dir.join("sign.sealed")).unwrap();
+            assert!(id.sign(b"x").is_err());
+            // Autre trousseau, ou trousseau disparu : rien ne s'ouvre, et rien n'est pris pour une clé en clair
+            assert!(KeyringIdentity::with(dir.clone(), || Ok(Some([8; 32]))).shared().is_err());
+            assert!(KeyringIdentity::with(dir.clone(), || Ok(None)).shared().is_err());
+            id.forget();
+            assert_eq!((id.kind(), std::fs::read_dir(&dir).unwrap().count()), ("none", 0));
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn plain_without_one() {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = folder("fichier");
+            let id = KeyringIdentity::with(dir.clone(), || Ok(None));
+            works(&id);
+            assert_eq!((id.kind(), id.seals()), ("file", false));
+            assert!(id.seal(b"mot de passe").is_err(), "aucun mot de passe retenu en clair");
+            for f in std::fs::read_dir(&dir).unwrap() { assert_eq!(f.unwrap().metadata().unwrap().permissions().mode() & 0o777, 0o600); }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn closed_keyring_keeps_the_old_key() {
+            static OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+            let dir = folder("ferme");
+            let find = || if OPEN.load(Ordering::Relaxed) { Ok(Some([7; 32])) } else { Err(Error::Key("keyring: Prompt".into())) };
+            works(&KeyringIdentity::with(dir.clone(), find));
+            OPEN.store(false, Ordering::Relaxed);
+            let id = KeyringIdentity::with(dir.clone(), find);
+            assert!(id.create().is_err() && id.shared().is_err() && !id.seals());
+            OPEN.store(true, Ordering::Relaxed); // ouvert au second essai, sans relancer l'application
+            assert_eq!(id.shared().unwrap(), [9; 32]);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        /// Avec un vrai trousseau, dans une session de messages à part : tools/essai_trousseau.sh
+        #[tokio::test(flavor = "multi_thread")]
+        #[ignore = "demande un trousseau"]
+        async fn real_keyring() {
+            let dir = folder("vrai");
+            works(&KeyringIdentity::new(dir.clone()));
+            let again = KeyringIdentity::new(dir.clone()); // application relancée
+            assert_eq!((again.kind(), again.shared().unwrap()), ("keyring", [9; 32]));
+            assert_eq!(again.unseal(&again.seal(b"x").unwrap()).unwrap(), b"x");
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        #[ignore = "demande une session sans trousseau"]
+        fn no_keyring() {
+            assert!(matches!(session_keyring(), Ok(None)), "{:?}", session_keyring().err());
         }
     }
 }

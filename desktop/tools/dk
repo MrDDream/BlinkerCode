@@ -6,4 +6,4 @@ cache="$HOME/.cache/blinkercode-desktop"
 mkdir -p "$cache"/{cargo,xwin,home}
 tty=(); [ -t 0 ] && tty=(-t)
 exec docker run --rm -i "${tty[@]}" --cpus 6 --memory 8g -u "$(id -u):$(id -g)" -v "$root:/work" -v "$cache:/cache" \
-  ${DK_ARGS:-} blinkercode-desktop-build "$@"
+  ${DK_ARGS:-} "${DK_IMAGE:-blinkercode-desktop-build}" "$@"

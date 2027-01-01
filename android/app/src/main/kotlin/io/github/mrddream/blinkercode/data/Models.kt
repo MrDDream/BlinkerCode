@@ -54,8 +54,33 @@ data class Limit(val id: String = "", val label: String = "", val used: Double =
     fun now(at: Double = System.currentTimeMillis() / 1000.0) = if (resets_at != null && resets_at < at) copy(used = 0.0, resets_at = null) else this
 }
 
+/** Ce qu'on peut taper après « / » : `text` est à écrire tel quel. */
 @Serializable
-data class Skill(val name: String, val description: String = "", val body: String = "", val all: Boolean = false, val projects: List<String> = emptyList())
+data class Command(val name: String, val description: String = "", val hint: String = "", val text: String = "", val own: Boolean = false)
+
+@Serializable
+data class Skill(
+    val name: String, val description: String = "", val body: String = "", val all: Boolean = false, val projects: List<String> = emptyList(),
+    val agents: List<String> = emptyList(),              // IA à qui il est réservé ; vide : toutes
+    val source: SkillSource? = null, val files: List<String> = emptyList(), val options: Map<String, String> = emptyMap(),
+)
+
+/** Dépôt d'où vient un skill importé, à la version lue. */
+@Serializable
+data class SkillSource(val url: String = "", val branch: String = "", val path: String = "", val commit: String = "")
+
+/** Skill trouvé dans un dépôt. `known` : « same » s'il vient déjà d'ici, « other » si un autre porte son nom. */
+@Serializable
+data class FoundSkill(
+    val name: String = "", val path: String = "", val url: String = "", val branch: String = "", val commit: String = "", val description: String = "", val body: String = "",
+    val files: List<String> = emptyList(), val error: String = "", val known: String = "", val options: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class SkillsFound(val skills: List<FoundSkill> = emptyList(), val plugin: Boolean = false, val agents: List<String> = emptyList())
+
+@Serializable
+data class SkillsImported(val imported: List<String> = emptyList())
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -313,9 +338,9 @@ data class ChatTarget(val slug: String, val agent: String, val branch: String? =
 @Serializable
 data class Pin(val slug: String = "", val agent: String = "claude", val id: String = "", val title: String = "")
 
-/** Épingles et messages enregistrés, gardés par le serveur. */
+/** Épingles, messages enregistrés et archives, gardés par le serveur. `archived` null : serveur d'avant les archives communes. */
 @Serializable
-data class Personal(val pins: List<Pin> = emptyList(), val snippets: List<String> = emptyList())
+data class Personal(val pins: List<Pin> = emptyList(), val snippets: List<String> = emptyList(), val archived: List<Pin>? = null)
 
 /** État des fichiers d'un projet avant un message, auquel on peut revenir. */
 @Serializable

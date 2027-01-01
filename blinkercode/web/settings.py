@@ -3,7 +3,7 @@ import os
 import re
 from pathlib import Path
 
-from .. import access, agents, claude, config, delegate, deployer, forges, notify, oidc, totp, usage
+from .. import access, agents, claude, config, delegate, deployer, forges, localai, notify, oidc, totp, usage
 from ..i18n import _
 from ..util import ApiError, log_activity
 from .account import _avatar_version, clean_name, system_user
@@ -49,7 +49,7 @@ SETTING_KEYS = ("projects_root", "coolify_url", "coolify_public_url", "coolify_p
                 "dokploy_url", "dokploy_public_url", "dokploy_project_id", "dokploy_environment_id",
                 "dokploy_server_id",
                 "ntfy_url", "public_url", "notify_service", "gotify_url",
-                "default_agent", "language", "display_name",
+                "local_ai_url", "default_agent", "language", "display_name",
                 *(k for a in agents.others() for k in (a.bin_key, a.mode_key)))
 
 
@@ -59,6 +59,7 @@ def r_settings(req, m):
     out["coolify_token_set"] = bool(config.get("coolify_token"))
     out["dokploy_token_set"] = bool(config.get("dokploy_token"))
     out["deploy_provider"] = deployer.provider_id()
+    out["local_ai_key_set"] = bool(config.get("local_ai_key"))
     out["ntfy_token_set"] = bool(config.get("ntfy_token"))
     out["gotify_token_set"] = bool(config.get("gotify_token"))
     out["discord_webhook_set"] = bool(config.get("discord_webhook"))
@@ -90,6 +91,11 @@ def r_settings(req, m):
     out["oidc_redirect"] = req.oidc_redirect()
     out["access_info"] = access.summary()
     return out
+
+
+@route("GET", r"/api/local-ai")
+def r_local_ai(req, m):
+    return localai.status()
 
 
 @route("GET", r"/api/access/whoami")
@@ -142,6 +148,12 @@ def r_settings_put(req, m):
             raise ApiError(_("Impossible d'utiliser {path} : {error}", path=root, error=e.strerror)) from None
         if not os.access(root, os.W_OK):
             raise ApiError(_("Pas de droit d'écriture sur {path}", path=root))
+    if "local_ai_url" in vals:
+        vals["local_ai_url"] = localai.clean_url(vals["local_ai_url"])
+    if d.get("local_ai_key"):
+        vals["local_ai_key"] = "".join(str(d["local_ai_key"]).split())[:500]
+    if d.get("clear_local_ai_key") or vals.get("local_ai_url") == "":
+        vals["local_ai_key"] = ""
     if d.get("coolify_token"):
         vals["coolify_token"] = d["coolify_token"].strip()
     if d.get("clear_coolify_token"):

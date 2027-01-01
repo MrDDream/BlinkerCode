@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -95,7 +96,8 @@ def main():
             until("!!document.querySelector('#side-past .side-none') && !!document.querySelector('#side-past [data-past]')", "projet sans conversation : dit, et le filtre reste là")
             tab.js("document.querySelector('.pastpop [data-slug=boussole]').click()")
             tab.js("location.hash = '#/agents'")
-            tab("Page.reload")
+            tab.js("setTimeout(() => location.reload(), 50); window.__old = 1")
+            time.sleep(1)  # sinon la question part vers la page qui se ferme
             tab.until("!!document.querySelector('#hist-f [data-past]')", 12)
             shot("agents")
             until(f"{past}.length === 2 && document.querySelectorAll('#hist .list-row').length === 2", "choix gardé après redémarrage, le même sur la page Agents", 12)

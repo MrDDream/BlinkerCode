@@ -7,7 +7,7 @@ import { modeIcon } from './status.js';
 import { AGENT_LABELS } from './names.js';
 import {
   agentDef, agentId, agentLogo, agentModes, agentPref, agentReposOf, agentSessionOf, agentShort, availableAgents, fillModel, loadAgents,
-  MODEL_FIELDS, modelPref, permTitle, rcOn, rcOpened, rcWhere, readModel, setAgentPref, setModelPref,
+  MODEL_FIELDS, modelPref, modePref, permTitle, rcOn, rcOpened, rcWhere, readModel, setAgentPref, setModelPref, setModePref,
 } from './agents.js';
 import { brQ, claudeHash, FREE, projectIcon } from './common.js';
 import { closeOutside } from './dialogs.js';
@@ -29,7 +29,7 @@ export function startDialog(name, mode, canWorktree = false, opts = {}) {
     let agent = opts.open ? agentId(opts.agent) : 'claude', slug = opts.slug;
     if (choices.length && !choices.includes(agent)) agent = choices[0];
     const projects = opts.pick ? [{ slug: FREE, name: t('Sans projet') }, ...opts.pick] : [];
-    const modeFor = (a) => (a === 'claude' ? mode : (agentDef(a)?.default_mode || 'auto'));
+    const modeFor = (a) => (opts.open && modePref(a)) || (a === 'claude' ? mode : (agentDef(a)?.default_mode || 'auto'));
     const title = () => (slug === FREE ? t('Lancer {agent} sans projet', { agent: agentShort(agent) })
       : t('Lancer {agent} sur {name}', { agent: agentShort(agent), name: esc(opts.pick ? projects.find((p) => p.slug === slug)?.name : name) }));
     const modesHtml = (a) => `<legend>${permTitle(a)}</legend>
@@ -108,7 +108,7 @@ export function startDialog(name, mode, canWorktree = false, opts = {}) {
     };
     d.addEventListener('close', () => {
       const r = d.returnValue === 'ok' ? { slug, agent, already: opened(), mode: f.mode?.value || modeFor(agent), cont: f.cont.checked, spawn: f.wt?.checked ? 'worktree' : null, rc: rcOn(agent) && !!f.rc?.checked, model: readModel(f) } : null;
-      if (r && opts.open && !r.already) setModelPref(agent, r.model);
+      if (r && opts.open && !r.already) { setModelPref(agent, r.model); setModePref(agent, r.mode); }
       d.remove();
       resolve(r);
     });

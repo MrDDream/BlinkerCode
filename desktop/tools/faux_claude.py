@@ -149,6 +149,8 @@ class Claude:
                 self.reply(f"Choix : {self.options[self.cur] if self.options else ['rouge', 'bleu'][self.cur]}")
         elif k == "\r":
             text, self.text = self.text, ""
+            if text.strip() == "/exit":
+                sys.exit()
             if text.strip():
                 self.receive(text)
         elif k == "\n" or len(k) == 1 and k.isprintable():

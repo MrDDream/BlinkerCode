@@ -48,12 +48,16 @@ body:has(#quick) .ppop .pnew { display: none; }
 :root[data-style] .desk-head h1 { font-family: var(--ui); margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
 :root[data-style] .desk-talk .chat { flex: 1; min-height: 0; height: auto; }
 .desk-talk .chat-in { max-width: 848px; padding: 24px 44px 28px; } .desk-talk .chat-foot { max-width: 808px; }
-.desk-talk.wide :is(.chat-in, .chat-foot, .desk-queue) { max-width: none; }
+.desk-talk.wide :is(.chat-in, .chat-foot, .chat-end, .desk-queue) { max-width: none; }
 @media (max-width: 1000px) { .desk-wide { display: none !important; } }
 .desk-talk .tfeed { display: flex; flex-direction: column; gap: 20px; }
 .desk-talk .chat-in, .desk-talk .ask { user-select: text; } .desk-talk button { user-select: none; }
 /* Pas de terminal avec les droits d'un appareil */
-[data-act="aview"], .page-head [data-act="now"], #sc-k, .ask-more:not(:has(a)) { display: none !important; }
+[data-act="aview"]:not(.has-term *), .page-head [data-act="now"], #sc-k, .ask-more:not(:has(a), .has-term *) { display: none !important; }
+.desk-head .vsw[hidden] { display: none; } .desk-head .vsw button { height: 36px; }
+.desk-term { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 12px 16px 16px; } .desk-term[hidden], .desk-body > .chat[hidden] { display: none; }
+:root[data-style] .desk-term .termbox { flex: 1; min-width: 0; height: auto; min-height: 0; border-radius: 20px; } .desk-term > .chat-empty, .desk-term > .skeleton { margin: auto; }
+.desk-away { margin: auto; }
 #task-dlg :is([data-x="stop"], [data-x="del"], [data-x="retry"], .tapprove) { display: none; }
 .desk-keys { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 24px 14px; font-size: 14px; } .desk-keys[hidden] { display: none; } .desk-keys .btn { min-width: 48px; justify-content: center; }
 .desk-queue { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 24px 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } .desk-queue:empty { display: none; }
@@ -94,7 +98,7 @@ body:has(#quick) .ppop .pnew { display: none; }
 .desk-body { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
 .desk-body > .chat { min-width: 0; }
 .desk-panel { position: relative; flex: none; width: var(--dp-w, 460px); min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line, var(--m-outline-variant)); background: var(--m-surface); }
-.desk-body.full > .chat { display: none; } .desk-body.full > .desk-panel { flex: 1; width: auto; border-left: 0; } .desk-body.full .dp-grip { display: none; }
+.desk-body.full > :is(.chat, .desk-term) { display: none; } .desk-body.full > .desk-panel { flex: 1; width: auto; border-left: 0; } .desk-body.full .dp-grip { display: none; }
 .dp-grip { position: absolute; inset: 0 auto 0 -5px; width: 10px; z-index: 2; cursor: col-resize; touch-action: none; }
 .dp-grip::after { content: ""; position: absolute; inset: 0 4px; background: transparent; } .dp-grip:is(:hover, :focus-visible)::after, .sizing .dp-grip::after { background: var(--m-primary); }
 .dp-grip:focus-visible { outline: none; } .sizing { cursor: col-resize; user-select: none; } .sizing iframe { pointer-events: none; }
@@ -181,3 +185,11 @@ body:has(#quick) .ppop .pnew { display: none; }
 .ssh-stop { color: var(--m-error); font-size: 13.5px; }
 
 .licences { max-height: 56vh; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+
+/* Conversation détachée : pas de barre latérale, l'en-tête déplace la fenêtre et laisse la place de ses boutons */
+:root[data-style][data-solo] .content { margin: 0; border-radius: 0; box-shadow: none; height: 100dvh; }
+[data-solo] .desk-head { padding: 10px 150px 10px 16px; gap: 10px; app-region: drag; -webkit-app-region: drag; }
+[data-solo] .desk-head :is(button, a, .vsw) { app-region: no-drag; -webkit-app-region: no-drag; }
+@media (max-width: 1100px) { .desk-head .vsw button { padding: 0 12px; } .desk-head .vsw button svg { display: block; } .desk-head .vsw button span { display: none; } }
+@media (max-width: 620px) { [data-solo] .desk-head { flex-wrap: wrap; padding-right: 12px; } [data-solo] .desk-head .two { flex-basis: calc(100% - 200px); margin-right: 140px; } }
+#side-update:empty, #set-update:empty { display: none; } .side-upd { width: 100%; justify-content: center; } :root[data-style][data-side="mini"] #side-update .side-upd { padding: 0; width: 44px; min-width: 0; gap: 0; & .ellipsis { display: none; } } #side-update { display: flex; justify-content: center; }

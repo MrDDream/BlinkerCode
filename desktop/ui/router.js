@@ -2,6 +2,7 @@
 import { esc } from '../load.js';
 import { t } from '../i18n.js';
 import { $, api, cleanups, routeGen, setCleanups, setRouteGen } from './core.js';
+import { app } from './desk.js';
 import { markNav, renderShell } from './shell.js';
 import { closePop } from './menus.js';
 import { viewHome } from './desk-home.js';
@@ -58,8 +59,16 @@ export async function start() {
 // Droits changés : la page à l'écran en dépend peut-être
 document.addEventListener('desk-rights', () => { if (/^#\/(parametres|compte|serveur|terminal|deploiements|planifiees|bienvenue|projets\/[^/?]+(?!\/claude)(\/|$))/.test(location.hash) && !document.querySelector('dialog[open]')) route(); });
 
+// Fenêtre d'une seule conversation : toute autre page s'ouvre dans la grande
+const SOLO = 'solo' in document.documentElement.dataset, TALK = /^#\/(projets\/[^/?]+\/claude|conversation\/)/;
+let stay = location.hash;
 export function route() {
   if (!$('#main')) return;
+  if (SOLO && !TALK.test(location.hash)) {
+    if (location.hash !== stay) { app('POST', 'show', { page: location.hash || '#/' }).catch(() => {}); history.replaceState(null, '', stay); }
+    return;
+  }
+  stay = location.hash;
   setRouteGen(routeGen + 1);
   cleanups.forEach((f) => { try { f(); } catch (_) { /* rien */ } });
   setCleanups([]);

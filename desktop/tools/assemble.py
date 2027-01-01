@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 STATIC = HERE.parent / "static"
 UI = HERE / "ui"
-ROOT = {"index.html", "app.js", "live.js", "desk.css", "desk-init.js", "quick.html", "quick.js"}  # à la racine ; les autres dans ui/
+ROOT = {"index.html", "app.js", "live.js", "desk.css", "desk-init.js", "quick.html", "quick.js", "talk.html", "talk.js"}  # à la racine ; les autres dans ui/
 SKIP = {"sw.js", "offline.html", "apple-touch-icon.png", "icone-192.png", "icone-512.png", "icone-masquable-512.png"}  # propres au navigateur
 # Fonctions que le web garde pour lui et dont le bureau se sert
 EXPOSE = {"ui/common.js": ["feedHtml"]}
@@ -189,8 +189,8 @@ def assemble(out):
             used |= {re.sub(r"\\(.)", r"\1", x) for x in m.groups() if x}
     bad += [f"sans traduction : « {k} »" for k in sorted(used) if k not in words and k not in own]
     bad += [f"traduction inutile : « {k} »" for k in own if k not in used]
-    # Seuls les modules atteints depuis une des deux pages partent dans l'application
-    todo, seen = [out / "app.js", out / "quick.js"], set()
+    # Seuls les modules atteints depuis une des pages partent dans l'application
+    todo, seen = [out / "app.js", out / "quick.js", out / "talk.js"], set()
     while todo:
         f = todo.pop()
         if f in seen:

@@ -3,6 +3,7 @@
 Le terminal reste la source : l'agent tourne dans tmux, on lit ses messages dans ses propres fichiers et la
 question en cours sur son écran. Répondre revient à déplacer la sélection du menu puis valider, en vérifiant
 à chaque étape que l'écran montre toujours la même question."""
+import contextlib
 import hashlib
 import re
 import threading
@@ -14,7 +15,8 @@ from . import attachments, claude, config, forms, points, projects, prompts
 from .i18n import _
 from .util import ApiError
 
-SCREEN_LINES = 80
+SCREEN_LINES = 700
+TALL = 600  # hauteur donnée au terminal, au plus, pour lire une longue question
 # Cadre d'une question. Une commande à approuver peut contenir des traits ou un faux menu : seul compte un trait collé au
 # bord gauche, où l'agent n'écrit jamais le texte d'une commande. Le cadre d'un plan de Claude est en retrait : il se
 # reconnaît à la ligne d'aide sous les choix, où rien ne vient de l'agent.
@@ -30,6 +32,7 @@ CURSOR_RE = re.compile(r"^(\s*[│┃]?\s*)([❯›>])(\s+)(\S.*)$")
 NUMBER_RE = re.compile(r"^(\d{1,2})[.)]\s+(\S.*)$")
 START_RE = re.compile(r"(?:Yes, I trust|Trust and continue|Update now)\b")
 HIDDEN_RE = re.compile(r"^⋯ \(\d+ lines? hidden\)$")  # Antigravity raccourcit une longue commande
+MORE_RE = re.compile(r"^\s*↑ (\d+) more lines?\s*$")  # Claude fait défiler une question plus haute que le terminal
 TICK_RE = re.compile(r"^\[.\] ")
 FRAME = " \t│┃"
 # Codex : ses messages commencent tout à gauche, alors que le texte d'une question est toujours en retrait. Une commande
@@ -151,6 +154,74 @@ def _screen(name):
     return claude.screen_of(name) or ""
 
 
+def _cut(menu):
+    """Vrai si le début de la question est hors de l'écran."""
+    return bool(menu and menu["question"].startswith("…"))
+
+
+def _tall(menu):
+    """Vrai si agrandir le terminal peut montrer ce début : pas quand l'agent raccourcit lui-même la commande."""
+    return _cut(menu) and not any(HIDDEN_RE.match(x) for x in menu["question"].splitlines())
+
+
+@contextlib.contextmanager
+def _opened(name, screen):
+    """Terminal assez haut pour montrer toute la question, le temps de la lire ou d'y répondre.
+    Donne une liste, à remplir si la réponse est partie : sinon, attendre que la question soit redessinée comme avant."""
+    before, gone = parse_menu(screen)["id"], []
+    more = next((int(m[1]) for ln in reversed(screen.splitlines()[-6:]) if (m := MORE_RE.match(ln))), 150)
+    with forms._tall(name, min(TALL, len(screen.splitlines()) + more + 6)):
+        end = time.time() + 2.5
+        while time.time() < end:
+            menu = parse_menu(_screen(name))
+            if menu and not _cut(menu):
+                break
+            time.sleep(0.05)
+        try:
+            yield gone
+        except ApiError as e:
+            error = e
+        else:
+            error = None
+    end = time.time() + 2
+    while not gone and time.time() < end and (parse_menu(_screen(name)) or {}).get("id") != before:
+        time.sleep(0.05)
+    if error:
+        raise error
+
+
+_long = {}  # session -> (question visible, question entière ou None, essais, heure)
+
+
+def whole(name, menu):
+    """La question entière quand son début est hors de l'écran, sinon `menu` tel quel. Lue une fois : elle sert à l'affichage,
+    et _answer la relit avant de valider."""
+    if not _tall(menu):
+        return menu
+    lock = claude.typing(name)
+    if not lock.acquire(timeout=6):
+        return menu
+    try:
+        screen = _screen(name)
+        now = parse_menu(screen)  # une autre demande a pu la lire ou y répondre entre-temps
+        if not _tall(now):
+            return now or menu
+        was, full, tries, at = _long.get(name) or (None, None, 0, 0)
+        if was != now["id"]:
+            full, tries = None, 0
+        if not full and tries < 3 and time.time() - at > (2 if tries else 0):
+            with _opened(name, screen):
+                full = parse_menu(_screen(name))
+            # Même fin que ce qui était visible : pas une autre question arrivée pendant la lecture
+            seen = now["question"].split("\n")[1:]
+            if _cut(full) or not full or full["options"] != now["options"] or full["question"].split("\n")[-len(seen):] != seen:
+                full = None
+            _long[name] = (now["id"], full, tries + 1, time.time())
+        return full or now
+    finally:
+        lock.release()
+
+
 # Bas du terminal de Claude : le mode en cours, même changé au clavier (Maj+Tab) ou par l'accord donné à un plan
 CLAUDE_MODES = (("plan mode on", "plan"), ("accept edits on", "acceptEdits"), ("auto mode on", "auto"), ("don't ask on", "dontAsk"),
                 ("bypass permissions on", ""), ("manual mode on", "default"), ("? for shortcuts", "default"))
@@ -168,11 +239,32 @@ def live_mode(name, agent, screen):
 
 
 def _live_file(slug, branch, agent, st):
-    """(identifiant, fichier) de la conversation affichée dans la session, ou ("", None)."""
-    if not st.get("alive"):
-        return "", None
+    """(identifiant, fichier) de la conversation affichée dans la session, ou ("", None). Agent fermé : celle qu'il
+    vient de quitter, que l'on peut encore lire et reprendre."""
     path = claude._where(slug, branch, agent)[1]
     since = (st.get("created") or 0) - 5
+    if not st.get("alive") and (agent == "claude" or not st.get("exists")):
+        return _ended_file(path, agent, claude.last_of(st["name"]) if st.get("name") else "")
+    sid, f = _found_file(path, agent, st, since)
+    if agent != "claude":  # Claude : retenue par repo_state, à chaque lecture de sa fiche
+        claude.keep_last(st["name"], sid)
+    return sid, f
+
+
+def _ended_file(path, agent, sid):
+    """La conversation `sid`, une fois l'agent fermé ; rien si aucun message n'y a été écrit."""
+    if agent == "claude":
+        f = projects.transcript_file(path, sid)
+    elif agent == "codex":
+        from . import codex
+        f = codex.find(path, sid)
+    else:
+        from . import antigravity
+        f = antigravity._transcript_file(sid) if antigravity.find(path, sid) else None
+    return (sid, f) if f else ("", None)
+
+
+def _found_file(path, agent, st, since):
     if agent == "claude":
         info = claude._bridge(st["name"], claude._pane(st["name"], "#{pane_id}"), st.get("created") or 0) or {}
         sid = str(info.get("sessionId") or "")
@@ -291,7 +383,7 @@ def state(slug, branch=None, agent="claude", known=""):
            "model_name": (st.get("context") or {}).get("model") or "",
            "effort": (st.get("context") or {}).get("effort") or ""}  # effort réel, quand l'agent l'annonce
     if not st["alive"]:
-        return out
+        return _ended(out, slug, branch, agent, st, known)
     screen = _screen(st["name"])
     out["mode"] = live_mode(st["name"], agent, screen)
     if out["status"] != "busy":
@@ -301,6 +393,7 @@ def state(slug, branch=None, agent="claude", known=""):
         if menu and agent == "claude" and TICK_RE.match(menu["options"][0]):
             menu, out["status"] = None, "waiting"  # formulaire à cocher : un bouton par case n'y répondrait pas (voir _form)
         if menu and (out["status"] != "idle" or menu["numbered"]):
+            menu = whole(st["name"], menu)
             out["menu"], out["status"] = prompts.shown(agent, menu, _live_file(slug, branch, agent, st)[0], screen), "waiting"
         if out["status"] == "waiting":
             out["screen"] = claude.preview(slug, lines=24, name=st["name"])
@@ -329,6 +422,23 @@ def state(slug, branch=None, agent="claude", known=""):
     out["doing"] = doing(t["messages"], st.get("since") or 0)
     _doing[key] = (out["sig"], out["doing"])
     return out
+
+
+def _ended(out, slug, branch, agent, st, known):
+    """L'agent est fermé : sa dernière conversation, à lire et à reprendre (`id` vide s'il n'y en a pas)."""
+    try:
+        sid, f = _live_file(slug, branch, agent, st)
+        if not f:
+            return out
+        info = f.stat()
+        sig = f"fin:{sid}:{info.st_mtime_ns}:{info.st_size}"
+        out["own_title"] = config.title_of(agent, sid)
+        if known == sig:
+            return dict(out, id=sid, sig=sig, messages=None)
+        t = _messages(slug, branch, agent, sid)
+    except (ApiError, OSError):
+        return out
+    return dict(out, id=sid, sig=sig, title=out["own_title"] or t.get("title") or "", messages=with_files(t["messages"]), total=t["total"])
 
 
 def _epoch(when):
@@ -492,6 +602,11 @@ def _select(name, menu, option):
 _answered = {}  # session -> (question, heure) de la dernière réponse
 
 
+def answered_at(name):
+    """Heure de la dernière réponse donnée depuis BlinkerCode dans cette session, une fois sa question partie ; 0 : aucune."""
+    return _answered.get(name, ("", 0))[1]
+
+
 def answer(slug, menu_id, option, branch=None, agent="claude", text=""):
     """Choisit une réponse du menu affiché : flèches jusqu'au choix, vérification, puis Entrée. `text` : ce qu'il faut
     changer dans un plan ; Claude referme alors le plan et rend la main, la remarque part comme un message.
@@ -507,6 +622,18 @@ def answer(slug, menu_id, option, branch=None, agent="claude", text=""):
 
 
 def _answer(name, slug, menu_id, option, branch, agent, text):
+    screen = _screen(name)
+    if not _tall(parse_menu(screen)):
+        return _reply(name, slug, menu_id, option, branch, agent, text)
+    try:
+        with _opened(name, screen) as gone:  # tout est vérifié sur la question entière
+            _reply(name, slug, menu_id, option, branch, agent, text)
+            gone.append(True)
+    finally:
+        _long.pop(name, None)
+
+
+def _reply(name, slug, menu_id, option, branch, agent, text):
     screen, text = _screen(name), str(text or "").strip()
     menu = parse_menu(screen)
     sid = _live_file(slug, branch, agent, claude.repo_state(slug, branch, agent))[0] if prompts.is_plan(agent, menu) else ""

@@ -103,7 +103,7 @@ def collect():
         meta.pop("claude_trusted", None)  # la confiance dans un dépôt se redonne sur chaque serveur
     return {"version": __version__, "created": int(time.time()), "parts": {
         "settings": {k: v for k, v in conf.items() if k in config.DEFAULTS and not _local(k) and k not in WITH_DEVICES},
-        "skills": skills._load(),
+        "skills": skills.export(),
         "schedules": schedules._load(),
         "images": {"icons": images, "avatar": base64.b64encode(_read(_avatar())).decode()},
         "devices": {"list": [d for d in devices.saved() if d.get("status") == "active"], **{k: conf[k] for k in WITH_DEVICES}},

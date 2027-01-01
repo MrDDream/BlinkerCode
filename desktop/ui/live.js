@@ -2,6 +2,8 @@
 const subs = new Set();
 const links = new Set();
 const locks = new Set();
+const outs = new Set();
+let talks = [];
 let locked = false;
 let state = null;
 let link = { link: 'wait', why: '' };
@@ -25,6 +27,8 @@ export function connectLive(side = false) {
       if (!!d.locked !== locked) { locked = !!d.locked; tell(locks, locked); }
       if (locked) continue;
       if (d.link !== link.link || d.why !== link.why) { link = { link: d.link, why: d.why }; tell(links, link); }
+      // Verrouillée, l'application ne dit plus rien d'elles : elles sont toujours là
+      if (d.talks && JSON.stringify(d.talks) !== JSON.stringify(talks)) { talks = d.talks; tell(outs, talks); }
       if (d.go && d.go[0] > went) { went = d.go[0]; location.hash = d.go[1]; }
       if (d.state && JSON.stringify(d.state) !== JSON.stringify(state)) { state = d.state; tell(subs, state); }
     }
@@ -46,4 +50,7 @@ export function onLink(fn) {
 }
 /** Verrouillée ou déverrouillée, par l'une ou l'autre fenêtre. */
 export function onLock(fn) { locks.add(fn); }
+/** Conversations détachées, chacune dans sa fenêtre : [{slug, branch, agent}]. */
+export const talksOut = () => talks;
+export function onTalks(fn) { outs.add(fn); return () => outs.delete(fn); }
 export const liveState = () => state;

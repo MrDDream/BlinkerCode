@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>BlinkerCode</vendor>
+  <vendor_url>https://github.com/MrDDream/BlinkerCode</vendor_url>
+  <icon_name>BlinkerCode</icon_name>
+  <action id="io.github.mrddream.blinkercode.unlock">
+    <description>Unlock BlinkerCode</description>
+    <description xml:lang="fr">Déverrouiller BlinkerCode</description>
+    <message>BlinkerCode is checking that it is you</message>
+    <message xml:lang="fr">BlinkerCode vérifie que c’est bien toi</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.mrddream.blinkercode.update">
+    <description>Update BlinkerCode</description>
+    <description xml:lang="fr">Mettre à jour BlinkerCode</description>
+    <message>BlinkerCode installs its new version</message>
+    <message xml:lang="fr">BlinkerCode installe sa nouvelle version</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/BlinkerCode</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--install</annotate>
+  </action>
+</policyconfig>

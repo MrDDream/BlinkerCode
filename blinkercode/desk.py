@@ -255,9 +255,16 @@ def pair(rights=(), start=False):
     return {**_link("desk", devices.open_pairing(True, rights)), "rights": rights}
 
 
+def gateway():
+    """Adresse publique de la passerelle, s'il y en a une."""
+    return config.get("mobile_url") or "" if devices.enabled() and not phones() else ""
+
+
 def _link(kind, secret):
     urls = addresses()
-    q = urllib.parse.urlencode([*(("url", u) for u in urls), ("s", secret), ("fp", fingerprint())])
+    # Le domaine de la passerelle d'abord : c'est l'adresse que la personne connaît, et la seule qui réponde hors du réseau et du VPN
+    gate = gateway() if kind == "desk" else ""
+    q = urllib.parse.urlencode([*([("gate", gate)] if gate.startswith("https://") else []), *(("url", u) for u in urls), ("s", secret), ("fp", fingerprint())])
     return {"link": f"blinkercode://{kind}?{q}", "expires": devices.PAIR_TTL, "addresses": urls}
 
 
@@ -319,7 +326,7 @@ def session(data, ip, pc=True):
     if out.get("session"):
         out["desk"] = addresses_seen()
         if pc:
-            out["gateway"] = config.get("mobile_url") or "" if devices.enabled() and not phones() else ""
+            out["gateway"] = gateway()
     return out
 
 

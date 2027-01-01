@@ -244,4 +244,29 @@ class ApiTest {
         api.tokens(30)
         assertEquals("day", calls.last().requestUrl!!.queryParameter("per"))
     }
+
+    @Test fun skillImport() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"plugin":false,"agents":["codex"],"skills":[{"name":"a","path":"skills/a","url":"https://x/y","branch":"","commit":"c1","description":"d","body":"b","files":["f.sh"],"error":"","known":"same","options":{"disable-model-invocation":"true"},"here":"a"}]}""") }
+        val r = api.findSkills("claude plugin install x@y")
+        assertEquals("/m/api/skills/import", calls.last().path)
+        assertEquals("""{"text":"claude plugin install x@y"}""", calls.last().body.readUtf8())
+        assertTrue(BY_NAME in r.skills[0].options && r.agents == listOf("codex") && r.preset() == setOf(0))
+        answer = { MockResponse().setBody("""{"imported":["a"]}""") }
+        assertEquals(listOf("a"), api.importSkills(r.skills, false, listOf("web"), listOf("codex")))
+        assertEquals("""{"picks":[{"url":"https://x/y","branch":"","path":"skills/a","commit":"c1"}],"all":false,"projects":["web"],"agents":["codex"]}""", calls.last().body.readUtf8())
+        api.saveSkill("a", Skill("a", "d", "b", true, emptyList(), listOf("claude"), SkillSource("https://x/y"), listOf("f.sh")))
+        assertEquals("""{"name":"a","description":"d","body":"b","all":true,"projects":[],"agents":["claude"]}""", calls.last().body.readUtf8())
+    }
+
+    @Test fun sharedArchives() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"pins":[],"snippets":[],"archived":[{"slug":"web","agent":"claude","id":"1","title":"T"}],"home":[],"side":[]}""") }
+        assertEquals("1", api.archive(listOf(Pin("web", "claude", "1", "T"))).archived!!.single().id)
+        assertEquals("""{"archive":[{"slug":"web","agent":"claude","id":"1","title":"T"}]}""", calls.last().body.readUtf8())
+        api.unarchive(Pin("web", "claude", "1", "T"))
+        assertEquals("""{"unarchive":{"slug":"web","agent":"claude","id":"1","title":"T"}}""", calls.last().body.readUtf8())
+        answer = { MockResponse().setBody("""{"pins":[],"snippets":[]}""") } // serveur plus ancien
+        assertNull(api.archive(listOf(Pin("web", "claude", "1"))).archived)
+    }
 }

@@ -8,6 +8,7 @@ import os
 import socket
 import sys
 import time
+from pathlib import Path
 
 from . import config
 from .i18n import _
@@ -214,21 +215,34 @@ def desk(args):
     return 0
 
 
+def uninstall(args):
+    """Fait par install.sh, qui sait tout ce qu'il a posé : il l'explique, demande deux fois, puis l'enlève."""
+    script = Path(__file__).resolve().parent.parent / "install.sh"
+    if args not in ([], ["--dry-run"]):
+        return usage(2)
+    if os.path.exists("/.dockerenv") or not script.is_file():
+        print(_("À lancer sur le serveur lui-même, pas dans le conteneur : voir « Désinstaller » dans le README."), file=sys.stderr)
+        return 1
+    sys.stdout.flush()
+    os.execvp("bash", ["bash", str(script), "--uninstall", "--lang", "fr" if config.get("language") == "fr" else "en", *args])
+
+
 def usage(code=0):
     print(_("""Utilisation : blinkercode <commande>
 
   status               état du serveur
-  pair                 relier un PC (application BlinkerCode pour Windows)
+  pair                 relier un PC (application BlinkerCode pour Windows ou Linux)
   devices              appareils reliés
   devices remove ID    retirer un appareil
   password             changer le mot de passe de BlinkerCode
   2fa off              désactiver la double authentification
   web on|off           ouvrir ou fermer l'interface web
-  desk on|off          ouvrir ou fermer l'administration depuis un PC"""), file=sys.stderr if code else sys.stdout)
+  desk on|off          ouvrir ou fermer l'administration depuis un PC
+  uninstall            désinstaller BlinkerCode (dit ce qui part et ce qui reste, puis demande deux fois)"""), file=sys.stderr if code else sys.stdout)
     return code
 
 
-COMMANDS = {"status": status, "pair": pair, "devices": devices, "password": password, "2fa": two_factor, "web": web, "desk": desk}
+COMMANDS = {"status": status, "pair": pair, "devices": devices, "password": password, "2fa": two_factor, "web": web, "desk": desk, "uninstall": uninstall}
 
 
 def main(argv):
@@ -236,7 +250,7 @@ def main(argv):
         return usage()
     if argv[0] not in COMMANDS:
         return usage(2)
-    if not config.CONFIG_FILE.exists():
+    if argv[0] != "uninstall" and not config.CONFIG_FILE.exists():
         print("BlinkerCode : aucune installation trouvée pour ce compte / no installation found for this account", file=sys.stderr)
         return 1
     try:

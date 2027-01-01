@@ -9,7 +9,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
-use crate::{ORIGIN, QUICK, show};
+use crate::{ORIGIN, QUICK, show, system};
 
 const SIZE: LogicalSize<f64> = LogicalSize::new(700.0, 500.0);
 
@@ -17,7 +17,8 @@ const SIZE: LogicalSize<f64> = LogicalSize::new(700.0, 500.0);
 pub fn shortcut(app: &AppHandle, keys: &str) -> Result<(), String> {
     let g = app.global_shortcut();
     let _ = g.unregister_all();
-    if keys.is_empty() { return Ok(()); }
+    // Sous Wayland, c'est le bureau qui donne les touches (portal.rs)
+    if keys.is_empty() || system::wayland() { return Ok(()); }
     g.register(Shortcut::from_str(keys).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
@@ -31,6 +32,7 @@ fn place(w: &WebviewWindow) {
 }
 
 fn front(w: &WebviewWindow) {
+    system::wake(w);
     place(w);
     let _ = w.show();
     let _ = w.set_focus();

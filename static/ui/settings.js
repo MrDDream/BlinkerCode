@@ -4,7 +4,7 @@ import { esc } from '../load.js';
 import { $, $$, api, confirmBox, fail, ic, isStale, routeGen, setHTML, toast } from './core.js';
 import { MODES } from './status.js';
 import { AGENT_IDS, AGENT_LABELS } from './names.js';
-import { agentDef, agentLogo, agentModes, loadAgents, setAgentsInfo } from './agents.js';
+import { agentDef, agentLogo, agentModes, loadAgents, modelLogo, setAgentsInfo } from './agents.js';
 import { checkVersion } from './shell.js';
 import { refreshOverview } from './direct.js';
 import { bind } from './router.js';
@@ -21,6 +21,7 @@ import { forgeLogo, forgeName, FORGES, hostOf } from './forges.js';
 const NSVC = () => [['off', t('Aucune')], ['ntfy', 'ntfy'], ['gotify', 'Gotify'], ['discord', 'Discord']];
 export const STABS = () => [['claude', t('Agents'), 'spark'], ['deploy', t('Déploiement'), 'upload'], ['git', 'Git', 'branch'], ['notif', t('Notifications'), 'bell'], ['securite', t('Sécurité'), 'shield'], ['mobile', t('Accès mobile'), 'phone'], ['sauvegarde', t('Sauvegarde'), 'archive']];
 const AG_OPEN = new Set();  // volets d'IA ouverts, gardés quand la page se redessine
+const localPill = (on) => (on ? `<span class="dot"></span>${t('Réglée')}` : t('Aucune'));
 let settingsTab = 'claude';
 try { settingsTab = localStorage.getItem('blinkercode.stab') || 'claude'; } catch (_) { /* défaut */ }
 if (settingsTab === 'coolify') settingsTab = 'deploy';
@@ -79,8 +80,8 @@ export async function viewSettings(main) {
         </div></details>
         <details class="agcard" data-ag="antigravity" ${AG_OPEN.has('antigravity') ? 'open' : ''}><summary>${agentLogo('antigravity', 26)}<b>Antigravity</b>${agyInfo.available ? `<span class="pill sm ok"><span class="dot"></span>${t('Installé')}</span>` : `<span class="pill sm warn"><span class="dot"></span>${t('Introuvable')}</span>`}<span data-su-pill="antigravity"></span>${agyInfo.sandbox && !agyInfo.sandbox.ok && agyInfo.available ? `<span class="pill sm warn">${t('À corriger')}</span>` : ''}<span class="grow"></span><span class="hint hide-sm">${esc(permLabel('antigravity'))}</span>${ic('chevronDown', 20, 2)}</summary><div class="agcard-in">
         ${agyInfo.available && agyInfo.sandbox && !agyInfo.sandbox.ok ? `<div class="notice warn stack" style="gap:8px" id="agy-sbx">
-          <span>${t('Le mode Automatique d’Antigravity n’est pas disponible sur ce serveur : AppArmor y interdit les espaces de noms utilisateur. agy repasse alors en mode « demander », et en tâche de fond ses commandes sont refusées. Seul l’Accès complet fonctionne, sans protection.')}</span>
-          <span>${t('Correctif proposé par agy (il assouplit une protection de tout le système), ou un profil AppArmor qui autorise les espaces de noms pour agy :')}</span><code class="mono">${esc(agyInfo.sandbox.fix || '')}</code>
+          <span>${t('Le mode Automatique d’Antigravity n’est pas disponible sur ce serveur : le système l’empêche d’isoler ses commandes. Il demande alors ton accord à chaque fois, et en tâche de fond ses commandes sont refusées.')}</span>
+          <div data-su="antigravity-sandbox"></div>
           <button type="button" class="btn sm" data-act="agy-sbx" style="align-self:flex-start">${ic('refresh', 16, 2)}${t('Vérifier à nouveau')}</button></div>` : ''}
         <div data-su="antigravity"></div>
         <div class="fgrid">
@@ -90,6 +91,17 @@ export async function viewSettings(main) {
         <label class="field"><span>${t('Actualiser l’utilisation d’Antigravity')}</span><select name="antigravity_usage_every">${everyOpts(s.antigravity_usage_every ?? 5)}</select>
           <span class="hint">${t('Chiffres du bouton « Utilisation d’Antigravity », lus auprès du compte avec {cmd}. Aucun message au modèle : aucun jeton consommé.', { cmd: '<span class="mono">agy usage</span>' })}</span></label>
         ${agyInfo.available ? `<div class="row" style="gap:16px"><span class="hint grow" style="flex:1 1 260px">${t('Antigravity garde ses outils dans ses propres réglages : pour qu’il puisse déléguer aussi, ajoute-lui l’outil de BlinkerCode.')}</span><button type="button" class="btn sm" data-act="agy-mcp" data-on="${s.agy_delegate ? '' : '1'}">${s.agy_delegate ? t('Retirer d’Antigravity') : t('Ajouter à Antigravity')}</button></div>` : ''}
+        </div></details>
+        <details class="agcard" data-ag="local" ${AG_OPEN.has('local') ? 'open' : ''}><summary>${ic('server', 26, 1.8)}<b>${t('IA locale')}</b><span class="pill sm ${s.local_ai_url ? 'ok' : ''}" id="lai-pill">${localPill(s.local_ai_url)}</span><span class="grow"></span><span class="hint hide-sm">Ollama, LM Studio, vLLM…</span>${ic('chevronDown', 20, 2)}</summary><div class="agcard-in">
+        <p class="hint" style="margin:0">${t('Tes propres modèles (Qwen, Devstral, gpt-oss…), servis par une machine à toi. Ils s’ajoutent à la liste des modèles de Codex, qui les fait travailler sans compte OpenAI : tes messages restent chez toi.')}</p>
+        ${codexInfo.available ? '' : `<div class="notice warn">${t('Installe d’abord Codex : c’est lui qui fait travailler les modèles locaux.')}</div>`}
+        <div class="fgrid">
+          <label class="field"><span>${t('Adresse du serveur de modèles')}</span><input name="local_ai_url" class="mono" value="${esc(s.local_ai_url || '')}" placeholder="http://localhost:11434" autocapitalize="off" spellcheck="false"><span class="hint">${t('Vue depuis ce serveur. Ollama : port 11434. LM Studio : port 1234.')}</span></label>
+          <label class="field"><span>${t('Clé (facultative)')}</span><input name="local_ai_key" type="password" autocomplete="off" placeholder="${s.local_ai_key_set ? t('•••••••• (déjà enregistrée — laisse vide pour la garder)') : t('Aucune pour Ollama et LM Studio')}"></label>
+        </div>
+        <div class="row"><button type="button" class="btn" data-act="lai-test">${t('Tester et lister les modèles')}</button><span id="lai-out" class="small muted"></span></div>
+        <div class="srow-p" id="lai-list"></div>
+        <p class="hint" style="margin:0">${t('Prends un modèle qui sait se servir d’outils, avec au moins 64 000 jetons de contexte : en dessous, il perd le fil. Avec Ollama, règle {cmd}.', { cmd: '<span class="mono">OLLAMA_CONTEXT_LENGTH=64000</span>' })}</p>
         </div></details>
         </div>
         <div data-su="admin"></div>
@@ -497,6 +509,25 @@ export async function viewSettings(main) {
         form.dokploy_token.value = '';
       } catch (e) { out.innerHTML = `<span class="c-err">${esc(e.message)}</span>`; }
     },
+    'lai-test': async () => {
+      const out = $('#lai-out');
+      out.textContent = t('Connexion…');
+      try {
+        const body = { local_ai_url: form.local_ai_url.value };
+        if (form.local_ai_key.value) body.local_ai_key = form.local_ai_key.value;
+        await api('PUT', '/api/settings', body);
+        form.local_ai_key.value = '';
+        before = { ...before, local_ai_url: form.local_ai_url.value };
+        delete before.local_ai_key;
+        const r = await api('GET', '/api/local-ai');
+        $('#lai-pill').innerHTML = localPill(r.on);
+        $('#lai-pill').classList.toggle('ok', r.on);
+        out.innerHTML = !r.on ? t('Écris d’abord l’adresse du serveur de modèles.') : r.error ? `<span class="c-err">${esc(r.error)}</span>`
+          : r.models.length ? `<span class="c-ok">${tp(r.models.length, '{n} modèle trouvé', '{n} modèles trouvés')}</span>` : t('Le serveur répond, mais n’a aucun modèle.');
+        $('#lai-list').innerHTML = r.models.map((m) => `<span class="tchip">${modelLogo(m, 18)}${esc(m)}</span>`).join('');
+        loadAgents(true);
+      } catch (e) { out.innerHTML = `<span class="c-err">${esc(e.message)}</span>`; }
+    },
     'browser-notif': async () => { try { await Notification.requestPermission(); } catch (_) { /* refusé */ } drawBrowserNotif(); },
     test: async () => {
       const out = $('#cf-test');
@@ -522,9 +553,10 @@ export async function viewSettings(main) {
   const rebase = () => { before = { ...before, ...Object.fromEntries(['coolify_project_uuid', 'coolify_server_uuid', 'dokploy_environment_id', 'dokploy_server_id'].map((k) => [k, form[k].value])) }; };
   function settingsBody() {
     const body = {};
-    for (const k of ['projects_root', 'claude_bin', 'default_mode', 'default_agent', 'codex_bin', 'codex_default_mode', 'antigravity_bin', 'antigravity_default_mode', 'coolify_url', 'coolify_public_url', 'coolify_project_uuid', 'coolify_server_uuid', 'coolify_environment', 'domain_suffix', 'ntfy_url', 'public_url',
+    for (const k of ['projects_root', 'claude_bin', 'default_mode', 'default_agent', 'codex_bin', 'codex_default_mode', 'local_ai_url', 'antigravity_bin', 'antigravity_default_mode', 'coolify_url', 'coolify_public_url', 'coolify_project_uuid', 'coolify_server_uuid', 'coolify_environment', 'domain_suffix', 'ntfy_url', 'public_url',
       'deploy_provider', 'dokploy_url', 'dokploy_public_url', 'dokploy_environment_id', 'dokploy_server_id']) body[k] = form[k].value;
     if (form.dokploy_token.value) body.dokploy_token = form.dokploy_token.value;
+    if (form.local_ai_key.value) body.local_ai_key = form.local_ai_key.value;
     body.usage_every = Number(form.usage_every.value);
     for (const k of ['codex_usage_every', 'antigravity_usage_every']) if (form[k]) body[k] = Number(form[k].value);
     body.update_check = form.update_check.checked;

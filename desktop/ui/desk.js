@@ -1,6 +1,9 @@
 // Ce que l'interface demande à l'application elle-même (« /app/… »), et les raisons d'un échec dans la langue choisie.
 import { t } from '../i18n.js';
 
+/** Posé par l'application sur la page (core/src/bridge.rs). */
+export const LINUX = document.documentElement.dataset.os === 'linux';
+
 // WebView2 peut perdre le corps d'une requête fait d'un Blob : les morceaux de fichiers partent en octets simples
 const send = window.fetch.bind(window);
 window.fetch = async (url, o) => send(url, o?.body instanceof Blob ? { ...o, body: await o.body.arrayBuffer() } : o);
@@ -15,7 +18,7 @@ const WHY = {
   phone: () => t('Ce lien est celui d’un téléphone. Il faut celui de « Ajouter › Un PC ».'),
   cleartext: () => t('Refusé : ce lien mène à une adresse d’Internet sans chiffrement (HTTP). Il faut une adresse en https://.'),
   locked: () => t('BlinkerCode est verrouillé'),
-  'ssh-missing': () => t('Le client OpenSSH de Windows n’est pas installé. Ajoute-le : Paramètres de Windows › Système › Fonctionnalités facultatives › Client OpenSSH.'),
+  'ssh-missing': () => LINUX ? t('Le programme ssh n’est pas installé. Ajoute le paquet openssh-client (openssh-clients sous Fedora).') : t('Le client OpenSSH de Windows n’est pas installé. Ajoute-le : Paramètres de Windows › Système › Fonctionnalités facultatives › Client OpenSSH.'),
   'ssh-form': () => t('Cette adresse SSH, ou le chemin de la clé, ne convient pas.'),
   'ssh-key': () => t('Clé privée introuvable à cet emplacement.'),
   'ssh-host': () => t('Le serveur SSH n’est pas encore connu de ce PC : vérifie son empreinte.'),
@@ -26,10 +29,13 @@ const WHY = {
   'ssh-refused': () => t('Le serveur SSH a refusé la connexion : vérifie l’utilisateur, la clé ou le mot de passe.'),
   'ssh-forward': () => t('Connecté en SSH, mais BlinkerCode ne répond pas sur ce serveur, ou SSH y interdit les tunnels (AllowTcpForwarding).'),
   'ssh-other': () => t('Connecté en SSH, mais ce n’est pas le BlinkerCode attendu qui répond.'),
+  talks: () => t('Trop de conversations détachées : ferme d’abord une de leurs fenêtres.'),
+  install: () => LINUX ? t('Le paquet n’a pas pu être installé.') : t('L’installation n’a pas pu démarrer.'),
+  update: () => t('Le fichier reçu n’est pas celui de BlinkerCode : rien n’a été installé.'),
   shortcut: () => t('Ces touches ne conviennent pas.'),
-  key: () => t('Windows n’a pas pu créer ou lire la clé de ce PC.'),
+  key: () => LINUX ? t('La clé de ce PC n’a pas pu être créée ou lue. Si ton trousseau de clés est fermé, ouvre-le puis réessaie.') : t('Windows n’a pas pu créer ou lire la clé de ce PC.'),
 };
-export const why = (d, status = 0) => (['ssh-net', 'ssh-config'].includes(d?.code) ? t('La connexion SSH n’aboutit pas : {why}', { why: d.error }) : d?.code === 'disk' ? t('Impossible d’enregistrer ce fichier sur ce PC : {why}', { why: d.error }) : WHY[d?.code] ? WHY[d.code]() : d?.error || t('Erreur {status}', { status }));
+export const why = (d, status = 0) => (['ssh-net', 'ssh-config'].includes(d?.code) ? t('La connexion SSH n’aboutit pas : {why}', { why: d.error }) : d?.code === 'disk' ? t('Impossible d’enregistrer ce fichier sur ce PC : {why}', { why: d.error }) : WHY[d?.code] ? WHY[d.code]() + (d.code === 'install' && d.error ? ` ${d.error}` : '') : d?.error || t('Erreur {status}', { status }));
 
 /** Flux d'un terminal, avec ce que le web attend d'un EventSource. L'application garde la connexion ouverte et en rend les morceaux. */
 export class Stream {

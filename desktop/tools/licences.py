@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent.parent
 STATIC = HERE.parent / "static"
 OUT = HERE / "ui/licences.txt"
 CACHE = Path.home() / ".cache/blinkercode-desktop"
-TARGET = "x86_64-pc-windows-msvc"
+TARGETS = ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu")  # une seule liste pour les deux applications
 FILE = re.compile(r"^(licen[cs]e|copying|notice|unlicense|copyright)([-_. ].*)?$", re.I)
 
 
@@ -27,7 +27,14 @@ def mark():
 
 
 def crates():
-    meta = json.loads(subprocess.run([HERE / "tools/dk", "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET], capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout)
+    found = {}
+    for target in TARGETS:
+        found |= {(c[0], c[1]): c for c in _crates(target)}
+    return [found[k] for k in sorted(found)]
+
+
+def _crates(target):
+    meta = json.loads(subprocess.run([HERE / "tools/dk", "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target], capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout)
     by, nodes = {p["id"]: p for p in meta["packages"]}, {n["id"]: n for n in meta["resolve"]["nodes"]}
     todo, seen = [i for i in meta["workspace_members"]], set()
     while todo:

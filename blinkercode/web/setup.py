@@ -16,7 +16,7 @@ def r_setup(req, m):
     with ThreadPoolExecutor(5) as pool:
         admin, accounts = pool.submit(installer.admin, force), {a: pool.submit(agent_login.account, a, force) for a in ids}
         return {"first": config.get("setup") == "todo", "job": installer.progress(), "admin": admin.result(),
-                "agents": [{"id": a, "label": agents.get(a).label, "installed": agents.get(a).available(), "account": accounts[a].result()} for a in ids],
+                "agents": [{"id": a, "label": agents.get(a).label, "installed": agents.get(a).available(), "account": accounts[a].result(), "cpu": agent_login.processor(a)} for a in ids],
                 "deploy": {"provider": deployer.provider_id(), "coolify": coolify.configured(), "dokploy": dokploy.configured()},
                 "initial_password": (config.DATA_DIR / "mot-de-passe-initial.txt").exists()}
 

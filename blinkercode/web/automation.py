@@ -1,5 +1,5 @@
 """Routes : skills, tâches planifiées, tâches de fond."""
-from .. import agents, projects, schedules, skills, tasks, triggers, versus
+from .. import agents, projects, schedules, skills, skills_import, tasks, triggers, versus
 from ..i18n import _
 from ..util import ApiError
 from .routing import S, route
@@ -17,6 +17,11 @@ def r_skills(req, m):
 @route("POST", r"/api/skills")
 def r_skill_create(req, m):
     return skills.save(req.json())
+
+
+@route("POST", r"/api/skills/import")
+def r_skill_import(req, m):
+    return skills_import.run_import(req.json())
 
 
 @route("PUT", r"/api/skills/" + NAME)
