@@ -27,9 +27,9 @@ tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18"
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi",
+windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation_Collections", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi",
     "Win32_System_Registry", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
-windows-future = "0.3"
+windows-future = "0.101"
 windows-version = "0.101"
 
 [target.'cfg(target_os = "linux")'.dependencies]
