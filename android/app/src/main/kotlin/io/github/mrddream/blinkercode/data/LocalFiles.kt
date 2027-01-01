@@ -52,6 +52,22 @@ object LocalFiles {
         if (type in listOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")) shrink(out, name, type) else LocalFile(out, name, type)
     }
 
+    /** Photo de profil : le carré du milieu, 512 pixels, sans position ni autres métadonnées. Null : image illisible. */
+    suspend fun square(c: Context, uri: Uri): ByteArray? {
+        val f = import(c, uri).file
+        return withContext(Dispatchers.IO) {
+            try {
+                val raw = decode(f.readBytes(), 1024) ?: return@withContext null
+                val side = minOf(raw.width, raw.height)
+                val cut = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side)
+                val small = if (side > 512) Bitmap.createScaledBitmap(cut, 512, 512, true) else cut
+                java.io.ByteArrayOutputStream().also { small.compress(if (small.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+            } finally {
+                f.delete()
+            }
+        }
+    }
+
     private fun shrink(f: File, name: String, type: String): LocalFile {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, o)

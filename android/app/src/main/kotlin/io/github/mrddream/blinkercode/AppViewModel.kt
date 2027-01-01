@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ import io.github.mrddream.blinkercode.data.Agent
 import io.github.mrddream.blinkercode.data.AgentsInfo
 import io.github.mrddream.blinkercode.data.Api
 import io.github.mrddream.blinkercode.data.ApiException
+import io.github.mrddream.blinkercode.data.Me
 import io.github.mrddream.blinkercode.data.AppInfo
 import io.github.mrddream.blinkercode.data.Cache
 import io.github.mrddream.blinkercode.data.ChatTarget
@@ -32,7 +34,9 @@ import io.github.mrddream.blinkercode.data.Prefs
 import io.github.mrddream.blinkercode.data.Project
 import io.github.mrddream.blinkercode.data.Schedule
 import io.github.mrddream.blinkercode.data.Session
+import io.github.mrddream.blinkercode.data.Pin
 import io.github.mrddream.blinkercode.data.Skill
+import io.github.mrddream.blinkercode.data.SkillsFound
 import io.github.mrddream.blinkercode.data.Transcript
 import io.github.mrddream.blinkercode.data.Usage
 import io.github.mrddream.blinkercode.data.parseServer
@@ -77,6 +81,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableStateOf(Tab.Chat)
     var shelf by mutableStateOf(Shelf.Open)
     var archived by mutableStateOf(prefs.archived())
+    internal var sharedArchives by mutableStateOf<List<Pin>?>(null) // null : pas encore lues, ou serveur plus ancien
         internal set
     var theme by mutableStateOf(prefs.theme)
     var oled by mutableStateOf(prefs.oled)
@@ -87,6 +92,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var recent by mutableStateOf<List<Conversation>?>(null)
         internal set
+    /** Conversations passées à montrer : combien, et de quel projet (vide : tous). Propre à ce téléphone. */
+    var pastCount by mutableIntStateOf(prefs.pastCount)
+        private set
+    private var pastProject by mutableStateOf(prefs.pastProject)
+    private var pastOf by mutableStateOf<List<Conversation>?>(null)
+    /** Projet supprimé depuis : le filtre ne cache pas tout. */
+    val pastFilter get() = pastProject.takeIf { s -> s == FREE || projects?.any { it.slug == s } != false }.orEmpty()
+    val listed get() = if (pastFilter.isEmpty()) recent else (pastOf ?: recent)?.filter { it.slug == pastFilter }
     var projects by mutableStateOf<List<Project>?>(null)
         internal set
     var agents by mutableStateOf<List<Agent>>(emptyList())
@@ -105,7 +118,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal set
     var usages by mutableStateOf<Map<String, Usage>>(emptyMap())
         internal set
+    var me by mutableStateOf<Me?>(null) // pseudo et photo ; null : serveur trop ancien pour les donner
+        internal set
     var skills by mutableStateOf<List<Skill>?>(null)
+    var found by mutableStateOf<SkillsFound?>(null) // skills d'un dépôt, à choisir avant l'import
         internal set
     var schedules by mutableStateOf<List<Schedule>?>(null)
         internal set
@@ -157,6 +173,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (agents.isEmpty() && a != null) show(a)
             if (projects == null && p != null) projects = p.sortedBy { it.name.lowercase() }
             if (recent == null) recent = r
+            if (me == null) me = withContext(Dispatchers.IO) { api.lastMe() }
             usages = u + usages
         }
         // Fichiers d'un envoi précédent : plus utiles après un jour
@@ -212,8 +229,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Alerts.sync(getApplication())
         Alerts.clear(getApplication())
         cache.clear()
-        chats.evictAll(); usages = emptyMap(); skills = null; schedules = null; model = ""
-        sessions = emptyList(); recent = null; projects = null; agents = emptyList(); delegations = emptyList(); hidden = emptySet(); archived = emptySet()
+        chats.evictAll(); usages = emptyMap(); me = null; skills = null; schedules = null; model = ""
+        sessions = emptyList(); recent = null; projects = null; agents = emptyList(); delegations = emptyList(); hidden = emptySet(); archived = emptySet(); sharedArchives = null; found = null
         chat = null; past = null; link = null; locked = false; lockOn = false; agent = ""; mode = ""; draft = ""
         files.clear(); downloads.clear(); images.evictAll(); logos.evictAll(); noLogo.clear()
         LocalFiles.folder(getApplication()).deleteRecursively()
@@ -325,24 +342,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun chooseLanguage(v: String) { prefs.language = v; language = v; Alerts.sync(getApplication()) }
 
-    /** Archives : un rangement propre à ce téléphone, rien ne change sur le serveur. */
     fun rename(c: Conversation, title: String) = action {
         api.rename(ChatTarget(c.slug, c.agent), c.id, title)
-        val list = api.recent()
-        recent = list
+        val list = readRecent()
         val open = place as? Place.Past
         if (open?.conversation?.key == c.key) list.firstOrNull { it.key == c.key }?.let { place = Place.Past(it) }
     }
 
-    fun rename(s: Session, title: String) = action {
-        api.rename(ChatTarget(s.slug, s.agent, s.branch), null, title)
-        sessions = sessions.map { if (it.slug == s.slug && it.agent == s.agent && it.branch == s.branch) it.copy(title = title.trim()) else it }
-        recent = api.recent()
-    }
-
-    fun archive(c: Conversation, on: Boolean) {
-        archived = if (on) archived + c.key else archived - c.key
-        prefs.setArchived(archived)
+    fun rename(s: Session, title: String) = rename(ChatTarget(s.slug, s.agent, s.branch), title)
+    fun rename(t: ChatTarget, title: String) = action {
+        api.rename(t, null, title)
+        sessions = sessions.map { if (it.slug == t.slug && it.agent == t.agent && it.branch == t.branch) it.copy(title = title.trim()) else it }
+        readRecent()
     }
 
     // --- Liste et état en direct
@@ -383,11 +394,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 val p = async { api.projects() }
                 val a = async { api.agents() }
-                val r = async { api.recent() }
                 // Chacun s'affiche dès qu'il arrive : les projets sont les plus longs à lire
                 launch { show(a.await()); loadUsage() }
-                launch { recent = r.await(); quietly { syncShared() } }
+                launch { readRecent(); quietly { syncShared() } }
                 launch { checkUpdate() }
+                launch { loadMe() }
                 projects = p.await().sortedBy { it.name.lowercase() }
                 (place as? Place.New)?.let { n -> if (n.slug != FREE && projects?.none { it.slug == n.slug } == true) place = Place.New(null) }
             }
@@ -412,7 +423,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshRecent() {
-        viewModelScope.launch { try { recent = api.recent() } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
+        viewModelScope.launch { try { readRecent(); syncShared() } catch (e: CancellationException) { throw e } catch (_: Exception) { } } // archives et épingles : un autre appareil a pu les changer
+    }
+
+    private suspend fun readRecent(): List<Conversation> {
+        val list = api.recent(pastCount)
+        recent = list
+        val slug = pastFilter
+        if (slug.isNotEmpty()) { val of = api.recentOf(slug, pastCount); if (slug == pastFilter) pastOf = of }
+        return list
+    }
+
+    fun filterPast(count: Int, project: String) {
+        if (project != pastProject) pastOf = null
+        pastCount = count
+        pastProject = project
+        prefs.pastCount = count
+        prefs.pastProject = project
+        refreshRecent()
     }
 
     internal fun pickMode() {

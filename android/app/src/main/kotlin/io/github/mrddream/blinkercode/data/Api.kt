@@ -46,7 +46,7 @@ private val BINARY = "application/octet-stream".toMediaType()
 const val CHUNK = 900_000
 
 /**
- * Accès à BlinkerCode par la passerelle mobile. L'appareil ouvre une session en signant un défi, puis signe chaque
+ * Accès à BlinkerCode, par la passerelle mobile ou directement (voir [direct]). L'appareil ouvre une session en signant un défi, puis signe chaque
  * requête : ce qui passe par le réseau ne permet pas d'agir à sa place.
  */
 class Api(private val store: DeviceStore, private val identity: Identity, private val cache: Cache? = null) {
@@ -57,9 +57,16 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     @Volatile private var auth: Auth? = null
 
     // Pas de redirection : rien ne part vers une autre adresse que celle du QR code
-    private val http = OkHttpClient.Builder().followRedirects(false)
+    private val base = OkHttpClient.Builder().followRedirects(false)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
-    private val patient = http.newBuilder().readTimeout(85, TimeUnit.SECONDS).build()  // un peu moins que la passerelle
+    private class Line(val pin: String, val hosts: String, val client: OkHttpClient)
+    @Volatile private var line = Line("", "", base)
+    private val http: OkHttpClient get() {
+        val (pin, hosts) = store.pin to store.hosts
+        val now = line.takeIf { it.pin == pin && it.hosts == hosts } ?: Line(pin, hosts, if (pin.isEmpty()) base else base.direct(pin, hosts.split(','))).also { line = it }
+        return now.client
+    }
+    private val patient get() = http.newBuilder().readTimeout(85, TimeUnit.SECONDS).build()  // un peu moins que la passerelle
 
     val paired get() = store.deviceId.isNotEmpty() && store.server.isNotEmpty()
 
@@ -74,6 +81,8 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
             put("mac", hmac(link.secret, "helmshell-pair", pub, name, model).hex())
         }
         store.server = link.server.toString()
+        store.pin = link.pin
+        store.hosts = link.hosts.joinToString(",")
         val reply = json.parseToJsonElement(plain("m/pair", body)) as JsonObject
         identity.remember(hmac(link.secret, "helmshell-key", pub))
         store.deviceId = (reply["id"] as JsonPrimitive).content
@@ -92,6 +101,7 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
         val r: SessionReply = json.decodeFromString(plain("m/session", buildJsonObject {
             put("id", store.deviceId); put("nonce", c.nonce); put("sig", Base64.getEncoder().encodeToString(sig))
         }))
+        if (store.pin.isNotEmpty()) PairLink.directHosts(r.desk, store.server.toHttpUrlOrNull()?.port ?: 0)?.let { store.hosts = it.joinToString(",") }
         if (r.session.isEmpty()) null else Auth(r.session, identity.sessionKey(c.nonce), offset).also { auth = it }
     }
 
@@ -109,21 +119,24 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
 
     private fun url(path: String, query: Map<String, String?> = emptyMap()): HttpUrl {
         val base = store.server.toHttpUrlOrNull() ?: throw IOException("server")
-        return base.newBuilder().addPathSegments(path).apply {
+        return base.newBuilder().apply { if (store.pin.isNotEmpty()) host(DIRECT_HOST) }.addPathSegments(path).apply {
             for ((k, v) in query) if (!v.isNullOrEmpty()) addQueryParameter(k, v)
         }.build()
     }
 
     private suspend fun plain(path: String, body: JsonObject): String =
-        http.newCall(Request.Builder().url(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build()).await()
+        http.newCall(Request.Builder().url(url(path)).kind().post(body.toString().toRequestBody(JSON_TYPE)).build()).await()
             .use { String(read(it)) }
+
+    /** Un téléphone s'annonce à l'entrée directe, qui sert aussi aux PC. */
+    private fun Request.Builder.kind() = apply { if (store.pin.isNotEmpty()) header("X-Helm-App", "phone") }
 
     private fun signed(a: Auth, url: HttpUrl, method: String, body: ByteArray, binary: Boolean): Request {
         val target = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
         val time = (System.currentTimeMillis() + a.clockOffset).toString()
         val nonce = UUID.randomUUID().toString()
         val sig = hmac(a.key, method, target, time, nonce, sha256(body).hex()).hex()
-        return Request.Builder().url(url).header("X-Helm-Session", a.id).header("X-Helm-Time", time)
+        return Request.Builder().url(url).kind().header("X-Helm-Session", a.id).header("X-Helm-Time", time)
             .header("X-Helm-Nonce", nonce).header("X-Helm-Sig", sig)
             .method(method, if (method == "GET") null else body.toRequestBody(if (binary) BINARY else JSON_TYPE)).build()
     }
@@ -195,12 +208,16 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
     }
     suspend fun icon(slug: String): ByteArray = bytes("m/api/projects/$slug/icon")
     suspend fun agents(): AgentsInfo = kept("agents", "m/api/agents")
-    suspend fun recent(): List<Conversation> = kept("recent", "m/api/claude/history", mapOf("limit" to "60"))
+    suspend fun recent(limit: Int): List<Conversation> = kept("recent", "m/api/claude/history", mapOf("limit" to "${limit.coerceAtLeast(60)}"))
+    /** Celles d'un projet ; un serveur plus ancien les renvoie toutes. */
+    suspend fun recentOf(slug: String, limit: Int): List<Conversation> =
+        kept<List<Conversation>>("recent-of", "m/api/claude/history", mapOf("limit" to "$limit", "project" to slug)).filter { it.slug == slug }
     suspend fun transcript(c: Conversation): Transcript =
         kept<Transcript>("past-" + name(c.agent + c.id), "m/api/projects/${c.slug}/agents/history/${c.id}", mapOf("agent" to c.agent)).also { trim("past-") }
     fun lastTranscript(c: Conversation): Transcript? = last("past-" + name(c.agent + c.id))
 
     suspend fun chat(t: ChatTarget, known: String): ChatState = get("m/api/projects/${t.slug}/chat", t.query + ("known" to known))
+    suspend fun commands(t: ChatTarget, stage: String): List<Command> = get("m/api/projects/${t.slug}/chat/commands", t.query + ("stage" to stage))
 
     /** Conversation gardée pour la relire hors connexion : ses derniers messages, sans question en cours. */
     suspend fun keepChat(t: ChatTarget, s: ChatState, messages: List<Message>) = withContext(Dispatchers.IO) {
@@ -278,9 +295,24 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
 
     suspend fun skills(): List<Skill> = get("m/api/skills")
     suspend fun saveSkill(old: String?, s: Skill) {
-        val body = json.encodeToString(s).toByteArray()
+        // Seulement ce qui se modifie ici : d'où il vient et ses fichiers restent au serveur
+        val body = buildJsonObject {
+            put("name", s.name); put("description", s.description); put("body", s.body); put("all", s.all)
+            put("projects", names(s.projects)); put("agents", names(s.agents))
+        }.toString().toByteArray()
         if (old == null) bytes("m/api/skills", "POST", body) else bytes("m/api/skills/$old", "PUT", body)
     }
+    private fun names(l: List<String>) = JsonArray(l.map(::JsonPrimitive))
+
+    /** Ce que contient un dépôt : son adresse, ou les commandes d'installation de l'auteur, lues sans être lancées. */
+    suspend fun findSkills(text: String): SkillsFound = json.decodeFromString(slow("m/api/skills/import", buildJsonObject { put("text", text) }))
+    suspend fun findSkills(from: SkillSource): SkillsFound = json.decodeFromString(slow("m/api/skills/import", buildJsonObject { put("source", json.encodeToJsonElement(from)) }))
+    /** À la version exacte qui a été montrée : si le dépôt a changé depuis, le serveur refuse. */
+    suspend fun importSkills(picks: List<FoundSkill>, all: Boolean, projects: List<String>, agents: List<String>): List<String> =
+        json.decodeFromString<SkillsImported>(slow("m/api/skills/import", buildJsonObject {
+            put("picks", JsonArray(picks.map { json.encodeToJsonElement(SkillSource(it.url, it.branch, it.path, it.commit)) }))
+            put("all", all); put("projects", names(projects)); put("agents", names(agents))
+        })).imported
     suspend fun deleteSkill(name: String) { bytes("m/api/skills/$name", "DELETE") }
 
     suspend fun schedules(): List<Schedule> = get("m/api/schedules")
@@ -350,9 +382,26 @@ class Api(private val store: DeviceStore, private val identity: Identity, privat
         }
     }
 
+    // --- Compte et jetons
+
+    suspend fun me(): Me = kept("me", "m/api/me")
+    fun lastMe(): Me? = last("me")
+    suspend fun saveName(name: String): Me = json.decodeFromString(String(bytes("m/api/me", "PUT", buildJsonObject { put("display_name", name) }.toString().toByteArray())))
+    suspend fun avatar(): ByteArray = bytes("m/api/me/avatar")
+    suspend fun saveAvatar(image: ByteArray) { bytes("m/api/me/avatar", "PUT", image, binary = true) }
+    suspend fun dropAvatar() { bytes("m/api/me/avatar", "DELETE") }
+    /** Un an ou un trimestre par semaine, sinon par jour : autant de barres qu'un téléphone peut en montrer. */
+    suspend fun tokens(days: Int): Tokens =
+        kept("tokens-$days", "m/api/usage/history", mapOf("days" to "$days", "per" to if (days > 30) "week" else "day", "tz" to java.util.TimeZone.getDefault().id))
+    fun lastTokens(days: Int): Tokens? = last("tokens-$days")
+
     // --- Partagé avec le web
 
     suspend fun personal(): Personal = get("m/api/personal")
+    /** Range des conversations dans les archives communes, ou en ressort une. Un serveur plus ancien répond sans `archived`. */
+    suspend fun archive(pins: List<Pin>): Personal = personal(buildJsonObject { put("archive", json.encodeToJsonElement(pins)) })
+    suspend fun unarchive(pin: Pin): Personal = personal(buildJsonObject { put("unarchive", json.encodeToJsonElement(pin)) })
+    private suspend fun personal(change: JsonObject): Personal = json.decodeFromString(String(bytes("m/api/personal", "PUT", change.toString().toByteArray())))
     suspend fun savePersonal(p: Personal): Personal = json.decodeFromString(String(bytes("m/api/personal", "PUT", json.encodeToString(p).toByteArray())))
     suspend fun digests(): Digests = get("m/api/digest")
     suspend fun saveDigest(s: DigestSettings): Digests = json.decodeFromString(String(bytes("m/api/digest", "PUT", json.encodeToString(s).toByteArray())))

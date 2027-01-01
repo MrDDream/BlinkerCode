@@ -12,7 +12,7 @@ const val FREE = "conversation-libre"
 data class Challenge(val nonce: String, val time: Long)
 
 @Serializable
-data class SessionReply(val status: String = "", val session: String = "")
+data class SessionReply(val status: String = "", val session: String = "", val desk: List<String> = emptyList())  // desk : adresses de l'entrée directe
 
 @Serializable
 data class Project(
@@ -54,8 +54,33 @@ data class Limit(val id: String = "", val label: String = "", val used: Double =
     fun now(at: Double = System.currentTimeMillis() / 1000.0) = if (resets_at != null && resets_at < at) copy(used = 0.0, resets_at = null) else this
 }
 
+/** Ce qu'on peut taper après « / » : `text` est à écrire tel quel. */
 @Serializable
-data class Skill(val name: String, val description: String = "", val body: String = "", val all: Boolean = false, val projects: List<String> = emptyList())
+data class Command(val name: String, val description: String = "", val hint: String = "", val text: String = "", val own: Boolean = false)
+
+@Serializable
+data class Skill(
+    val name: String, val description: String = "", val body: String = "", val all: Boolean = false, val projects: List<String> = emptyList(),
+    val agents: List<String> = emptyList(),              // IA à qui il est réservé ; vide : toutes
+    val source: SkillSource? = null, val files: List<String> = emptyList(), val options: Map<String, String> = emptyMap(),
+)
+
+/** Dépôt d'où vient un skill importé, à la version lue. */
+@Serializable
+data class SkillSource(val url: String = "", val branch: String = "", val path: String = "", val commit: String = "")
+
+/** Skill trouvé dans un dépôt. `known` : « same » s'il vient déjà d'ici, « other » si un autre porte son nom. */
+@Serializable
+data class FoundSkill(
+    val name: String = "", val path: String = "", val url: String = "", val branch: String = "", val commit: String = "", val description: String = "", val body: String = "",
+    val files: List<String> = emptyList(), val error: String = "", val known: String = "", val options: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class SkillsFound(val skills: List<FoundSkill> = emptyList(), val plugin: Boolean = false, val agents: List<String> = emptyList())
+
+@Serializable
+data class SkillsImported(val imported: List<String> = emptyList())
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -169,6 +194,40 @@ data class Conversation(
 @Serializable
 data class Found(val found: List<Conversation> = emptyList(), val partial: Boolean = false)
 
+/** Pseudo et photo du compte. `avatar` : version de la photo, 0 s'il n'y en a pas. */
+@Serializable
+data class Me(val user: String = "", val avatar: Long = 0)
+
+/** Jetons d'une période : [envoyés, écrits en cache, relus du cache, écrits par l'IA] par agent. */
+@Serializable
+data class Tokens(
+    val scanning: Boolean = false, val total: Map<String, List<Long>> = emptyMap(), val series: List<TokenDay> = emptyList(),
+    val projects: List<TokenRow> = emptyList(), val models: List<TokenRow> = emptyList(),
+) {
+    /** Agents qui ont compté sur la période, toujours dans le même ordre : leur couleur ne change pas. */
+    val agents get() = listOf("claude", "codex").filter { it in total }
+}
+
+@Serializable
+data class TokenDay(val day: String = "", val agents: Map<String, List<Long>> = emptyMap())
+
+@Serializable
+data class TokenRow(val slug: String = "", val name: String = "", val agent: String = "", val model: String = "", val tokens: List<Long> = emptyList())
+
+/** Relire le cache coûte dix fois moins et gonfle les totaux : compté à part, comme sur le web. */
+fun fresh(v: List<Long>?): Long = if (v == null || v.size < 4) 0 else v[0] + v[1] + v[3]
+
+/** Lignes réunies par `key`, de la plus grosse à la plus petite ; celles sans jeton neuf ne sont pas montrées. */
+fun List<TokenRow>.grouped(key: (TokenRow) -> String): List<Pair<TokenRow, Long>> =
+    groupBy(key).values.map { l -> l.first() to l.sumOf { fresh(it.tokens) } }.filter { it.second > 0 }.sortedByDescending { it.second }
+
+/** Haut d'un graphique : le premier chiffre rond au-dessus de la plus haute barre. */
+fun roundTop(max: Long): Long {
+    var p = 1L
+    while (p * 10 <= max) p *= 10
+    return listOf(p, p * 2, p * 5 / 2, p * 5, p * 10).firstOrNull { it >= max && it > 0 } ?: 1
+}
+
 /** Version de l'application proposée par le serveur ; vide : aucune. */
 @Serializable
 data class AppInfo(val version: String = "", val size: Long = 0, val sha256: String = "")
@@ -279,9 +338,9 @@ data class ChatTarget(val slug: String, val agent: String, val branch: String? =
 @Serializable
 data class Pin(val slug: String = "", val agent: String = "claude", val id: String = "", val title: String = "")
 
-/** Épingles et messages enregistrés, gardés par le serveur. */
+/** Épingles, messages enregistrés et archives, gardés par le serveur. `archived` null : serveur d'avant les archives communes. */
 @Serializable
-data class Personal(val pins: List<Pin> = emptyList(), val snippets: List<String> = emptyList())
+data class Personal(val pins: List<Pin> = emptyList(), val snippets: List<String> = emptyList(), val archived: List<Pin>? = null)
 
 /** État des fichiers d'un projet avant un message, auquel on peut revenir. */
 @Serializable

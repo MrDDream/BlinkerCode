@@ -6,7 +6,7 @@ const SHELL = ['/', '/app.js', '/app.css', '/helm.css', '/theme-init.js', '/load
   '/icone-192.png', '/icone-512.png', '/fonts/Archivo-700.woff2', '/fonts/RobotoFlex-6.0.1-latin.woff2', '/fonts/RobotoMono-6.0.1-latin.woff2', '/fonts/NotoSerif-6.0.1-latin-400.woff2',
   '/logos/claude.svg',
   ...['account', 'agents', 'backup', 'common', 'core', 'custom', 'deployments', 'dialogs', 'digest', 'handover', 'direct', 'forges', 'gateway', 'home', 'launch', 'login', 'menus', 'names', 'new', 'palette', 'passkeys', 'personal', 'plan', 'points',
-    'project', 'project-agents', 'project-chat', 'project-deploy', 'project-files', 'project-git', 'project-settings', 'projects', 'pwa', 'router', 'schedules', 'server', 'sessions', 'settings', 'setup', 'shell', 'site', 'skills', 'status', 'term', 'terminal', 'usage', 'versus', 'welcome'].map((m) => `/ui/${m}.js`)];
+    'project', 'project-agents', 'project-chat', 'project-deploy', 'project-files', 'project-git', 'project-settings', 'projects', 'pwa', 'router', 'schedules', 'server', 'sessions', 'settings', 'setup', 'shell', 'site', 'skills', 'slash', 'status', 'term', 'terminal', 'usage', 'versus', 'welcome'].map((m) => `/ui/${m}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

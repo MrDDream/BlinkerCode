@@ -13,9 +13,15 @@ import { claudeHash, repoStatus } from './common.js';
 // Claude Code, Codex et Antigravity côte à côte : /api/agents dit lesquels sont installés, et leurs modes de permission.
 // Claude Code est l'agent de référence (Remote Control, hooks) ; les autres ont leur état lu à l'écran du TUI.
 export let agentsInfo = null;
+let asking = null; // une seule demande quand plusieurs parties de la page l'attendent
 export async function loadAgents(force = false) {
   if (!agentsInfo || force) {
-    try { agentsInfo = await api('GET', '/api/agents'); } catch (_) { agentsInfo = agentsInfo || { default_agent: 'claude', setting: '', agents: [] }; }
+    if (force || !asking) {
+      const mine = api('GET', '/api/agents').then((r) => { agentsInfo = r; }, () => { agentsInfo = agentsInfo || { default_agent: 'claude', setting: '', agents: [] }; });
+      asking = mine;
+      mine.then(() => { if (asking === mine) asking = null; });
+    }
+    await asking;
   }
   return agentsInfo;
 }
@@ -28,6 +34,17 @@ export const isOther = (a) => agentId(a) !== 'claude';
 export const permTitle = (a) => ({ codex: t('Permissions de Codex'), antigravity: t('Permissions d’Antigravity') }[agentId(a)] || t('Permissions de Claude'));
 // Logo d'un agent ; celui de Codex est noir : inversé en thème sombre (et sur les fonds de terminal, par le CSS)
 export const agentLogo = (a, size = 18, cls = '') => `<img class="alogo alogo-${agentId(a)}${agentId(a) === 'codex' ? ' inv-dark' : ''}${cls ? ` ${cls}` : ''}" src="/logos/${agentId(a)}.svg" alt="" width="${size}" height="${size}">`;
+// Modèle local : son nom dit qui l'a fait (« qwen3-coder:30b », « unsloth/Devstral-24B-GGUF »…). Le premier nom reconnu l'emporte
+const MAKERS = [['qwen', /qwen|qwq|qvq/], ['mistral', /mi[sx]tral|devstral|codestral|magistral|ministral|pixtral/], ['deepseek', /deepseek/], ['gemma', /gemma/], ['openai', /gpt-?oss/],
+  ['llama', /llama/], ['phi', /(?:^|[/_-])phi-?\d/], ['glm', /(?:^|[/_-])(?:chat)?glm/], ['kimi', /kimi/], ['granite', /granite/], ['nemotron', /nemotron/], ['cohere', /command-?[ar]|(?:^|[/_-])aya/], ['minimax', /minimax/]];
+export const isLocal = (model) => String(model || '').startsWith('local/');
+export function modelLogo(model, size = 18) {
+  const name = String(model).replace(/^local\//, '').toLowerCase();
+  const hit = MAKERS.map(([id, re]) => [id, name.search(re)]).filter((x) => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
+  return hit ? `<img class="mlogo${['openai', 'kimi'].includes(hit) ? ' inv-dark' : ''}" src="/logos/model/${hit}.svg" alt="" width="${size}" height="${size}">` : ic('server', size, 2);
+}
+/** Devant le nom d'un modèle choisi : son logo s'il tourne en local, rien sinon. */
+export const localMark = (model, size = 16) => (isLocal(model) ? modelLogo(model, size) : '');
 export const agentDef = (a) => (agentsInfo?.agents || []).find((x) => x.id === agentId(a)) || null;
 export const agentOn = (a) => !!agentDef(a)?.available;
 // Remote Control : Claude (claude.ai, app Claude) et Antigravity (antigravity.google.com) ; pas Codex
@@ -95,7 +112,7 @@ export function pickModel(anchor, a, cur, run) {
   const now = splitModel(modelKnown(a, cur) ? cur : ''), groups = new Map(modelGroups(a)), split = groups.size > 0 && !groups.has('');
   const nowModel = agentModels(a).find((m) => m.id === now.id);
   let group = '', id = '';
-  const row = (k, v, l, on, next = false, hint = '') => `<button type="button" class="fopt" role="radio" aria-checked="${on}" data-${k}="${esc(v)}"><span class="grow">${esc(l)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>${on ? ic('check', 18, 2) : ''}${next ? ic('chevron', 16, 2) : ''}</button>`;
+  const row = (k, v, l, on, next = false, hint = '') => `<button type="button" class="fopt" role="radio" aria-checked="${on}" data-${k}="${esc(v)}">${k === 'v' ? localMark(v, 20) : ''}<span class="grow">${esc(l)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>${on ? ic('check', 18, 2) : ''}${next ? ic('chevron', 16, 2) : ''}</button>`;
   const more = (x) => effortsOf(a, x).length > 0;
   const done = (v) => { closePop(); run(v); };
   const choose = (x) => { if (!more(x)) return done(x); id = x; draw(); };
@@ -130,6 +147,10 @@ export function pickModel(anchor, a, cur, run) {
     l[Math.max(0, Math.min(l.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
   };
 }
+// Dernière permission choisie au départ d'une conversation, gardée par IA sur cet appareil ; sans choix, celle des Paramètres
+export const modePref = (a) => { try { const v = localStorage.getItem(`blinkercode.mode.${agentId(a)}`) || ''; return agentModes(a).some((m) => m.id === v) ? v : ''; } catch (_) { return ''; } };
+export const setModePref = (a, v) => { try { localStorage.setItem(`blinkercode.mode.${agentId(a)}`, v || ''); } catch (_) { /* rien */ } };
+export async function agentStartMode(a) { try { await loadAgents(); } catch (_) { /* celle d'origine */ } return modePref(a) || agentDefaultMode(a); }
 export async function agentDefaultMode(a) { return agentId(a) === 'claude' ? defaultMode() : (agentDef(a)?.default_mode || 'auto'); }
 // Dernier agent choisi dans l'onglet Agents d'un projet (mémorisé sur cet appareil)
 export const agentPref = (slug) => { try { return agentId(localStorage.getItem(`blinkercode.agent.${slug}`)); } catch (_) { return 'claude'; } };

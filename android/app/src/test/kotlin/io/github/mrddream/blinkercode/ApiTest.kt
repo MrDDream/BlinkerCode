@@ -38,7 +38,7 @@ private class PlainIdentity : Identity {
 
 class ApiTest {
     private val server = MockWebServer()
-    private val store = object : DeviceStore { override var server = ""; override var deviceId = "" }
+    private val store = object : DeviceStore { override var server = ""; override var deviceId = ""; override var pin = ""; override var hosts = "" }
     private val identity = PlainIdentity()
     private val api = Api(store, identity)
     private val secret = ByteArray(20) { it.toByte() }
@@ -165,6 +165,50 @@ class ApiTest {
         assertEquals(64, BigInteger.ONE.hex64().length)
     }
 
+    @Test fun directLinks() {
+        val s = "A".repeat(32)
+        val fp = "ab".repeat(32)
+        fun link(vararg urls: String, f: String = fp) = PairLink.parse("blinkercode://pair?" + urls.joinToString("") { "url=" + java.net.URLEncoder.encode(it, "UTF-8") + "&" } + "s=$s&fp=$f")
+        val l = link("https://100.64.0.2:8787", "https://192.168.1.4:8787")!!
+        assertEquals(listOf("100.64.0.2", "192.168.1.4"), l.hosts)
+        assertEquals(fp, l.pin)
+        // Jamais en clair, ni par Internet, ni sur deux ports, ni sans une vraie empreinte
+        assertNull(link("http://192.168.1.4:8787"))
+        assertNull(link("https://192.168.1.4:8787", "https://8.8.8.8:8787"))
+        assertNull(link("https://192.168.1.4:8787", "https://192.168.1.5:9000"))
+        for (bad in listOf("", "zz", "AB".repeat(32), "ab".repeat(31))) assertNull(bad, link("https://192.168.1.4:8787", f = bad))
+    }
+
+    /** Vrai chiffrement : le certificat attendu passe, un autre est refusé avant tout envoi ; une adresse morte ne bloque pas. */
+    @Test fun directConnection() {
+        fun certificate(name: String): javax.net.ssl.SSLContext {
+            val f = File.createTempFile("cle", ".p12").apply { delete(); deleteOnExit() }
+            val tool = File(System.getProperty("java.home"), "bin/keytool").path
+            check(ProcessBuilder(tool, "-genkeypair", "-alias", "a", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=$name", "-validity", "2", "-storetype", "PKCS12",
+                "-keystore", f.path, "-storepass", "essai-essai").redirectErrorStream(true).start().waitFor() == 0)
+            val store = java.security.KeyStore.getInstance("PKCS12").apply { f.inputStream().use { load(it, "essai-essai".toCharArray()) } }
+            pins[name] = sha256(store.getCertificate("a").encoded).hex()
+            val keys = javax.net.ssl.KeyManagerFactory.getInstance("SunX509").apply { init(store, "essai-essai".toCharArray()) }
+            return javax.net.ssl.SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+        }
+        val good = certificate("blinkercode")
+        certificate("autre")
+        val direct = MockWebServer().apply { useHttps(good.socketFactory, false); dispatcher = server.dispatcher; start(java.net.InetAddress.getByName("127.0.0.1"), 0) }
+        fun link(name: String) = PairLink.parse("blinkercode://pair?url=https%3A%2F%2F127.0.0.3%3A${direct.port}&url=https%3A%2F%2F127.0.0.1%3A${direct.port}&s=${"A".repeat(32)}&fp=${pins[name]}")!!
+        try {
+            assertThrows(java.io.IOException::class.java) { runBlocking { api.pair(link("autre"), "x", "y") } }
+            assertEquals(0, calls.size)
+            runBlocking { api.pair(link("blinkercode"), "x", "y"); api.projects() }
+            assertEquals("phone", calls.first().getHeader("X-Helm-App"))
+            assertSigned(calls.last(), ByteArray(0))
+        } finally { direct.shutdown() }
+        // Retour à une passerelle : l'empreinte est oubliée
+        pair()
+        assertEquals("", store.pin)
+        assertNull(calls.last().getHeader("X-Helm-App"))
+    }
+    private val pins = mutableMapOf<String, String>()
+
     @Test fun sitePage() = runBlocking {
         pair()
         var tries = 0
@@ -183,5 +227,46 @@ class ApiTest {
         assertFalse(v.closed); assertEquals("", v.kept); assertEquals(0.0, v.runs[0].finished, 0.0)
         answer = { MockResponse().setBody("""{"git":true,"points":[{"id":"1","text":"x","agent":"claude","back":null,"at":1.5}]}""") }
         assertFalse(api.points(ChatTarget("a", "claude")).points[0].back)
+    }
+
+    @Test fun accountAndTokens() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"user":"Alex","avatar":12}""") }
+        assertEquals(12L, api.saveName("Alex").avatar)
+        assertEquals("PUT", calls.last().method); assertEquals("""{"display_name":"Alex"}""", calls.last().body.readUtf8())
+        val image = byteArrayOf(1, 2, 3)
+        api.saveAvatar(image)
+        val sent = calls.last().body.readByteArray()
+        assertArrayEquals(image, sent); assertSigned(calls.last(), sent)
+        answer = { MockResponse().setBody("""{"scanning":false,"days":90,"per":"week","total":{"claude":[1,2,3,4]},"series":[{"day":"2026-12-28","agents":{"claude":[1,2,3,4]}}],"projects":[{"slug":"","name":"","agent":"claude","tokens":[1,2,3,4]}],"models":[]}""") }
+        assertEquals(listOf("claude"), api.tokens(90).agents)
+        assertEquals("week", calls.last().requestUrl!!.queryParameter("per"))
+        api.tokens(30)
+        assertEquals("day", calls.last().requestUrl!!.queryParameter("per"))
+    }
+
+    @Test fun skillImport() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"plugin":false,"agents":["codex"],"skills":[{"name":"a","path":"skills/a","url":"https://x/y","branch":"","commit":"c1","description":"d","body":"b","files":["f.sh"],"error":"","known":"same","options":{"disable-model-invocation":"true"},"here":"a"}]}""") }
+        val r = api.findSkills("claude plugin install x@y")
+        assertEquals("/m/api/skills/import", calls.last().path)
+        assertEquals("""{"text":"claude plugin install x@y"}""", calls.last().body.readUtf8())
+        assertTrue(BY_NAME in r.skills[0].options && r.agents == listOf("codex") && r.preset() == setOf(0))
+        answer = { MockResponse().setBody("""{"imported":["a"]}""") }
+        assertEquals(listOf("a"), api.importSkills(r.skills, false, listOf("web"), listOf("codex")))
+        assertEquals("""{"picks":[{"url":"https://x/y","branch":"","path":"skills/a","commit":"c1"}],"all":false,"projects":["web"],"agents":["codex"]}""", calls.last().body.readUtf8())
+        api.saveSkill("a", Skill("a", "d", "b", true, emptyList(), listOf("claude"), SkillSource("https://x/y"), listOf("f.sh")))
+        assertEquals("""{"name":"a","description":"d","body":"b","all":true,"projects":[],"agents":["claude"]}""", calls.last().body.readUtf8())
+    }
+
+    @Test fun sharedArchives() = runBlocking {
+        pair()
+        answer = { MockResponse().setBody("""{"pins":[],"snippets":[],"archived":[{"slug":"web","agent":"claude","id":"1","title":"T"}],"home":[],"side":[]}""") }
+        assertEquals("1", api.archive(listOf(Pin("web", "claude", "1", "T"))).archived!!.single().id)
+        assertEquals("""{"archive":[{"slug":"web","agent":"claude","id":"1","title":"T"}]}""", calls.last().body.readUtf8())
+        api.unarchive(Pin("web", "claude", "1", "T"))
+        assertEquals("""{"unarchive":{"slug":"web","agent":"claude","id":"1","title":"T"}}""", calls.last().body.readUtf8())
+        answer = { MockResponse().setBody("""{"pins":[],"snippets":[]}""") } // serveur plus ancien
+        assertNull(api.archive(listOf(Pin("web", "claude", "1"))).archived)
     }
 }

@@ -3,10 +3,11 @@ import { fmtPct, t, tp } from '../i18n.js';
 import { esc } from '../load.js';
 import { connectLive, liveState, onLive } from '../live.js';
 import { renderMarkdown } from '../md.js';
-import { $, $$, ago, api, applyDeployNav, ask, DEPLOY, enc, fail, ic, overview, setHTML, since, webUrl } from './core.js';
+import { $, $$, ago, api, applyDeployNav, ask, DEPLOY, enc, fail, ic, overview, setHTML, since, toast, webUrl } from './core.js';
 import { AGENT_IDS } from './names.js';
 import { agentId, agentLogo, agentShort, deployStatus, loadAgents } from './agents.js';
 import { renderLogin } from './login.js';
+import { forgetAll } from './drafts.js';
 import { loadUsages, onLiveGlobal, refreshOverview, USAGE, usageOn, usageTitle, usageTop } from './direct.js';
 import { closePop, copyText, menu, openPop } from './menus.js';
 import { newAgent } from './launch.js';
@@ -133,7 +134,7 @@ function accountMenu(el) {
     installPrompt ? { label: t('Installer l’application'), icon: 'download', run: installApp } : null,
     versionInfo?.available ? { label: t('{v} disponible', { v: `v${versionInfo.latest}` }), icon: 'download', dot: true, run: openUpdate } : null,
     { label: t('Paramètres'), icon: 'sliders', run: go('#/compte') },
-    { label: t('Se déconnecter'), icon: 'logout', run: async () => { await api('POST', '/api/logout').catch(() => {}); renderLogin(); } },
+    { label: t('Se déconnecter'), icon: 'logout', run: async () => { await api('POST', '/api/logout').catch(() => {}); forgetAll(); renderLogin(); } },
   ]);
 }
 
@@ -150,14 +151,16 @@ export function indexProjects(list) {
   projIndexAt = Date.now();
   drawSide();
 }
-export async function loadProjIndex() {
-  if (Date.now() - projIndexAt < 55000) return;
+let projIndexing = null;  // demande en cours : la page qui arrive pendant ce temps l'attend aussi, au lieu d'une liste vide
+export function loadProjIndex() {
+  if (Date.now() - projIndexAt < 55000) return projIndexing || Promise.resolve();
   projIndexAt = Date.now();
-  try { indexProjects(await api('GET', '/api/projects')); } catch (_) { projIndexAt = 0; }
+  projIndexing = api('GET', '/api/projects').then(indexProjects).catch(() => { projIndexAt = 0; }).finally(() => { projIndexing = null; });
+  return projIndexing;
 }
 // État d'un agent en une phrase ; rang : celui qui attend une réponse d'abord, puis ceux qui travaillent
 export function agentLine(r) {
-  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté · shell') };
+  if (!r.claude) return { rank: 3, dot: '', text: t('Arrêté') };
   if (r.status === 'waiting') return { rank: 0, dot: 'warn', text: t('Attend ta réponse') };
   if (r.status === 'busy') return { rank: 1, dot: 'accent', text: r.since ? t('Travaille depuis {time}', { time: since(r.since) }) : t('Travaille…') };
   return { rank: 2, dot: '', text: r.since ? t('Prêt · {ago}', { ago: ago(r.since) }) : t('Prêt') };
@@ -235,6 +238,17 @@ const UPDATE_CMDS = {
   docker: 'docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d',
   other: 'curl -fsSL https://raw.githubusercontent.com/MrDDream/BlinkerCode/main/install.sh | bash',
 };
+const updateError = (job) => ({
+  local: t('Le dossier de BlinkerCode a été modifié sur le serveur : la mise à jour ne peut pas s’appliquer toute seule.'),
+  download: t('Le téléchargement a échoué. Vérifie la connexion du serveur, puis réessaie.'),
+  code: t('La nouvelle version ne peut pas tourner sur ce serveur. Rien n’a changé.'),
+  docker: t('Docker n’a pas répondu comme prévu.'),
+  env: t('Le fichier de réglages de Docker Compose est introuvable.'),
+  image: t('L’image Docker utilisée n’est pas celle de cette version. Vérifie la version choisie dans les réglages du service.'),
+  coolify: t('Coolify n’a pas terminé la mise à jour. Regarde le service dans Coolify.'),
+  'rolled-back': t('La nouvelle version n’a pas démarré : celle d’avant est revenue.'),
+  down: t('BlinkerCode n’a pas redémarré comme prévu. Regarde le détail sur le serveur.'),
+}[job.error] || t('La mise à jour s’est arrêtée. Le détail dit pourquoi.'));
 async function openUpdate() {
   const v = versionInfo;
   if (!v?.latest) return;
@@ -252,20 +266,52 @@ async function openUpdate() {
   d.showModal();
   let notes = '';
   if (v.notes) { try { notes = await renderMarkdown(v.notes); } catch (_) { notes = `<p class="plain-text">${esc(v.notes)}</p>`; } }
+  let plan = {};
+  try { plan = await api('GET', '/api/update'); } catch (_) { /* la commande à copier reste proposée */ }
   const url = webUrl(v.url) || `${REPO_URL}/releases`;
   d.innerHTML = `<div class="stack upd-dlg" style="gap:14px">
     <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">${esc(t('BlinkerCode {v} est disponible', { v: `v${v.latest}` }))}</h2><button class="btn icon ghost" data-x="close" aria-label="${t('Fermer')}">${ic('x', 16)}</button></div>
     <p class="small muted" style="margin:0">${esc(t('Version installée : {v}', { v: `v${v.current}` }))}</p>
     ${notes ? `<div class="md upd-notes">${notes}</div>` : `<p class="small muted" style="margin:0">${t('Pas de notes de version.')}</p>`}
     <h3 style="margin:0">${t('Mettre à jour')}</h3>
-    <p class="small" style="margin:0">${how}</p>
-    <div class="upd-cmd"><code class="mono">${esc(cmd)}</code><button type="button" class="btn icon sm" data-x="copy" aria-label="${t('Copier la commande')}" title="${t('Copier la commande')}">${ic('copy', 16, 2)}</button></div>
-    <div class="row" style="justify-content:flex-end"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${ic('external', 16, 2)}${t('Voir la version sur GitHub')}</a><button class="btn primary" data-x="close">${t('Fermer')}</button></div></div>`;
+    <div class="stack upd-job" style="gap:12px" aria-live="polite"></div>
+    <div class="stack upd-hand" style="gap:12px"><p class="small" style="margin:0">${how}</p>
+    <div class="upd-cmd"><code class="mono">${esc(cmd)}</code><button type="button" class="btn icon sm" data-x="copy" aria-label="${t('Copier la commande')}" title="${t('Copier la commande')}">${ic('copy', 16, 2)}</button></div></div>
+    <div class="row" style="justify-content:flex-end"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${ic('external', 16, 2)}${t('Voir la version sur GitHub')}</a><button class="btn" data-x="close">${t('Fermer')}</button></div></div>`;
+  const box = $('.upd-job', d), hand = $('.upd-hand', d);
+  const draw = (job) => {
+    if (job?.state === 'failed' && job.target !== v.latest) job = null;   // échec d'une version précédente
+    const live = job?.state === 'running', failed = job?.state === 'failed';
+    hand.hidden = !!plan.how && !failed;
+    setHTML(box, live ? `<p class="row nowrap" style="margin:0;gap:10px"><span class="spin"></span><b>${{ install: t('Installation…'), restart: t('Redémarrage de BlinkerCode…'), rollback: t('La nouvelle version ne démarre pas : retour à la version d’avant…') }[job.step] || t('Téléchargement…')}</b></p><p class="small muted" style="margin:0">${t('Cette page se recharge toute seule à la fin. Les agents et les terminaux continuent.')}</p>`
+      : `${failed ? `<p class="small c-err" style="margin:0">${esc(updateError(job))}</p>${job.log ? `<details class="small"><summary>${t('Détail')}</summary><pre class="mono upd-log">${esc(job.log)}</pre></details>` : ''}` : ''}
+        ${plan.how ? `<div><button type="button" class="btn primary" data-x="go">${ic('download', 16, 2)}${failed ? t('Réessayer') : t('Installer la version {v}', { v: esc(v.latest) })}</button></div>${failed ? '' : `<p class="small muted" style="margin:0">${plan.how === 'coolify' ? t('BlinkerCode redémarre, en général en moins d’une minute. Les agents et les terminaux continuent. Si la nouvelle version ne démarre pas, choisis la version d’avant dans la configuration du service, dans Coolify.') : t('BlinkerCode redémarre, en général en moins d’une minute. Les agents et les terminaux continuent. Si la nouvelle version ne démarre pas, celle d’avant revient.')}</p>`}`
+      : { docker: `<p class="small" style="margin:0">${t('Ton compte sur le serveur ne peut pas utiliser Docker sans sudo : lance la commande toi-même.')}</p>`, coolify: `<p class="small" style="margin:0">${t('BlinkerCode tourne dans Coolify. Relie Coolify dans Paramètres › Déploiement pour mettre à jour d’ici, ou redéploie le service depuis Coolify.')}</p>`, dokploy: `<p class="small" style="margin:0">${t('BlinkerCode tourne dans Dokploy : redéploie le service depuis Dokploy.')}</p>` }[plan.why] || ''}`);
+    if (plan.why === 'coolify' || plan.why === 'dokploy') hand.hidden = true;
+  };
+  // Le serveur redémarre pendant le suivi : ses absences sont normales
+  const follow = async () => {
+    for (let quiet = 0; d.isConnected && quiet < 200;) {
+      await new Promise((r) => { setTimeout(r, 1500); });
+      let job;
+      try { ({ job } = await api('GET', '/api/update')); quiet = 0; } catch (_) { quiet++; continue; }
+      if (job?.state === 'done') { toast(t('BlinkerCode est à jour')); location.reload(); return; }
+      draw(job);
+      if (job?.state !== 'running') return;
+    }
+  };
+  draw(plan.job);
+  if (plan.job?.state === 'running') follow();
+  const go = async (b) => {
+    b.disabled = true;
+    try { draw((await api('POST', '/api/update')).job); follow(); } catch (e) { b.disabled = false; toast(e.message, true); }
+  };
   d.onclick = (e) => {
     if (e.target === d) { d.close(); return; }
     const b = e.target.closest('[data-x]');
     if (!b || b.closest('.md')) return;
     if (b.dataset.x === 'close') d.close();
+    if (b.dataset.x === 'go') go(b);
     if (b.dataset.x === 'copy') copyText(cmd, t('Commande copiée'));
   };
 }

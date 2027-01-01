@@ -1,9 +1,9 @@
 [Unit]
-Description=Serveur tmux de l'hôte pour BlinkerCode (sessions Claude et terminaux)
+Description=tmux server of the host for BlinkerCode (agent sessions and terminals)
 
 [Service]
 Type=forking
-# Socket dans le dossier personnel (monté dans le conteneur Coolify), pas dans /tmp.
+# Socket in the home folder (mounted in the container), not in /tmp.
 ExecStartPre=/usr/bin/mkdir -p %h/.config/blinkercode
 ExecStart=/usr/bin/tmux -S %h/.config/blinkercode/tmux.sock new-session -d -s _blinkercode
 ExecStartPost=/usr/bin/tmux -S %h/.config/blinkercode/tmux.sock set-option -g exit-empty off

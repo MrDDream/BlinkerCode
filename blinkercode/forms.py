@@ -441,15 +441,15 @@ class _Pilot:
 
 
 @contextlib.contextmanager
-def _tall(name):
+def _tall(name, rows=ROWS):
     """Terminal agrandi le temps de répondre : trop petit, Claude fait défiler les choix et on n'en voit qu'une partie."""
     target = f"={name}:"
     code, out = claude._tmux("display-message", "-p", "-t", target, "#{window_height}")
     height = int(out) if code == 0 and out.strip().isdigit() else 0
-    if not 0 < height < ROWS:
+    if not 0 < height < rows:
         yield
         return
-    claude._tmux("resize-window", "-t", target, "-y", str(ROWS))
+    claude._tmux("resize-window", "-t", target, "-y", str(rows))
     try:
         yield
     finally:

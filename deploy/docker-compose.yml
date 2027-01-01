@@ -80,8 +80,8 @@ services:
   # Mobile gateway (optional): the only service to expose to the Internet, for the Android app.
   #   docker compose --profile mobile … up -d
   # It holds no secret and sees nothing of BlinkerCode but one Unix socket. BlinkerCode itself checks every
-  # device (Settings > Devices). Put an HTTPS reverse proxy in front of port 8788, or keep it off the Internet:
-  # publish it only on the server's LAN or VPN address, with  ports: ["<that address>:8788:8788"]
+  # device (Settings > Devices). Put an HTTPS reverse proxy in front of port 8788.
+  # Not needed on your local network or VPN: there, phones connect straight to BlinkerCode (Settings > Mobile access).
   gateway:
     image: ghcr.io/mrddream/blinkercode:${BLINKERCODE_VERSION:-latest}
     profiles: ["mobile"]

@@ -38,8 +38,14 @@ jobs:
       - name: Mobile gateway, devices, files and delegation
         run: python3 tests/mobile.py
 
+      - name: Administration from a PC, server without a web interface, command
+        run: python3 tests/desk.py
+
       - name: Skills, scheduled tasks, models and gateway installation
         run: python3 tests/features.py
+
+      - name: Skills per AI, import from a repository and local AIs
+        run: python3 tests/skills_ia.py
 
       - name: Safeguards (locks, crafted repositories, sessions, files)
         run: python3 tests/gardefous.py
@@ -53,17 +59,29 @@ jobs:
         run: python3 tests/versions.py
       - name: Installation made under the former name
         run: python3 tests/legacy.py
+      - name: Question taller than the terminal
+        run: python3 tests/tall_question.py
+
       - name: Handover between AIs, automatic backup and daily summary
         run: python3 tests/routine.py
 
       - name: Installations from the web interface, AI sign-in and administrator program
         run: python3 tests/setup.py
 
+      - name: Uninstall
+        run: python3 tests/uninstall.py
+
       - name: Update check
         run: python3 tests/test_updates.py
 
+      - name: One-click update and Android app
+        run: python3 tests/selfupdate.py
+
       - name: JavaScript syntax
         run: python3 tests/check_js.py static/*.js static/ui/*.js site/demo/*.js site/assets/*.js
+
+      - name: Download links of the website
+        run: python3 tests/test_downloads.py
 
       - name: Website build
         run: python3 tools/build_site.py
@@ -72,7 +90,7 @@ jobs:
         run: |
           bash -n install.sh && bash -n deploy/blinkercode-admin
           shellcheck -S error install.sh deploy/blinkercode-admin
-          ./install.sh --dry-run --yes && ./install.sh --dry-run --quick --yes --lang fr
+          ./install.sh --dry-run --yes && ./install.sh --dry-run --quick --yes --lang fr && ./install.sh --dry-run --headless --yes
 
   screens:
     runs-on: ubuntu-latest
@@ -96,3 +114,22 @@ jobs:
       - name: Build, tests and lint
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --console=plain :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Interface, licenses and version
+        working-directory: desktop
+        run: |
+          python3 tools/assemble.py
+          python3 tools/licences.py --verifie
+          grep -qx "version = \"$(cat ../VERSION)\"" Cargo.toml
+
+      - name: Core tests
+        working-directory: desktop
+        run: cargo test --locked -p blinkercode-core

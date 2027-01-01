@@ -2,7 +2,7 @@
 import os
 import urllib.parse
 
-from .. import agents, chat, claude, config, points, projects, tokens, usage
+from .. import agents, chat, claude, commands, config, points, projects, tokens, usage
 from ..i18n import _
 from ..util import ApiError
 from .routing import S, SAFE_INLINE, route
@@ -79,7 +79,7 @@ def r_history_all(req, m):
     agent = req.q("agent") or None
     if agent is not None and agent not in agents.AGENTS:
         raise ApiError(_("Agent inconnu"))
-    return projects.recent_conversations(req.number("limit", 20, 1, 60), agent)
+    return projects.recent_conversations(req.number("limit", 20, 1, 100), agent, req.q("project") or None)
 
 
 @route("POST", r"/api/projects/" + S + r"/claude/repo/send")
@@ -94,6 +94,12 @@ def r_repo_send(req, m):
 @route("GET", r"/api/projects/" + S + r"/chat")
 def r_chat(req, m):
     return chat.state(m["slug"], req.q("branch") or None, _agent(req), req.q("known"))
+
+
+# Ce qu'on peut taper après « / »
+@route("GET", r"/api/projects/" + S + r"/chat/commands")
+def r_chat_commands(req, m):
+    return commands.listing(m["slug"], req.q("branch") or None, _agent(req), req.q("stage"))
 
 
 @route("POST", r"/api/projects/" + S + r"/chat/answer")
@@ -156,7 +162,7 @@ def r_chat_file(req, m):
 @route("POST", r"/api/projects/" + S + r"/claude/repo/resume")
 def r_repo_resume(req, m):
     d = req.json()
-    return claude.repo_resume(m["slug"], d.get("id", ""), _agent(req), d.get("model"))
+    return claude.repo_resume(m["slug"], d.get("id", ""), _agent(req), d.get("model"), req.q("branch") or None)
 
 
 @route("GET", r"/api/projects/" + S + r"/claude")

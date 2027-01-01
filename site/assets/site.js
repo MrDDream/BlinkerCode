@@ -1,4 +1,4 @@
-/* BlinkerCode website: language (EN/FR), theme, screens, copy buttons. No dependency, no network request.
+/* BlinkerCode website: language (EN/FR), theme, carousels, copy buttons. No dependency, no network request.
    The script in <head> already applied the language and the theme before the first paint. */
 (() => {
   'use strict';
@@ -9,7 +9,7 @@
   const saved = (k) => { try { return localStorage.getItem(`blinkercode-site.${k}`); } catch (_) { return null; } };
   const TEXT = {
     en: ['BlinkerCode · Your coding agents, on your own server', document.querySelector('meta[name="description"]').content],
-    fr: ['BlinkerCode · Tes agents de code, sur ton propre serveur', 'BlinkerCode est une console web auto-hébergée pour Claude Code, Codex et Antigravity : conversations, fichiers, Git, terminaux et déploiements sur ton propre serveur Linux, depuis un navigateur ou un téléphone Android.'],
+    fr: ['BlinkerCode · Tes agents de code, sur ton propre serveur', 'BlinkerCode est une console web auto-hébergée pour Claude Code, Codex, Antigravity et les modèles locaux : conversations, fichiers, Git, terminaux et déploiements sur ton propre serveur Linux, depuis un navigateur, un PC Windows ou Linux, ou un téléphone Android.'],
   };
 
   function demoLinks() {
@@ -27,6 +27,7 @@
       const [en, fr] = a.dataset.readme.split('|');
       a.href = lang === 'fr' ? `${REPO}/blob/main/README.fr.md${fr}` : REPO + en;
     }
+    for (const a of $$('a[data-doc]')) a.href = `${REPO}/blob/main/docs/${lang === 'fr' ? 'fr/' : ''}${a.dataset.doc}.md`;
     demoLinks();
   }
 
@@ -49,24 +50,43 @@
   document.getElementById('theme').onclick = () => { setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'); save('theme', root.dataset.theme); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved('theme')) setTheme(e.matches ? 'dark' : 'light'); });
 
-  // Screens: tabs with arrow keys
-  const tabs = $$('[role="tab"]');
-  const open = (tab, focus) => {
-    for (const x of tabs) {
-      const on = x === tab;
-      x.setAttribute('aria-selected', String(on));
-      x.tabIndex = on ? 0 : -1;
-      document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
-    }
-    if (focus) tab.focus();
-  };
-  tabs.forEach((tab, i) => {
-    tab.onclick = () => open(tab);
-    tab.onkeydown = (e) => {
-      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (to !== undefined) { e.preventDefault(); open(tabs[(to + tabs.length) % tabs.length], true); }
+  // Carousels: names and arrows move the track, the track's position decides which one is lit
+  for (const car of $$('.car')) {
+    const track = car.querySelector('.track'), slides = [...track.children], chips = [...car.querySelectorAll('.chips button')];
+    const [prev, next] = [car.querySelector('.prev'), car.querySelector('.next')];
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    let at = 0;
+    const left = (i) => slides[i].offsetLeft - slides[0].offsetLeft;
+    const go = (i) => track.scrollTo({ left: left(i), behavior: calm.matches ? 'auto' : 'smooth' });
+    const show = () => {
+      const x = track.scrollLeft, end = track.scrollWidth - track.clientWidth - 2;
+      // At the end, several pictures may be visible and the last one can never reach the left edge
+      at = x > 2 && x >= end ? slides.length - 1 : slides.reduce((best, _s, i) => (Math.abs(left(i) - x) < Math.abs(left(best) - x) ? i : best), 0);
+      prev.disabled = x <= 2;
+      next.disabled = x >= end;
+      chips.forEach((c, i) => {
+        if (i !== at) { c.removeAttribute('aria-current'); return; }
+        if (c.getAttribute('aria-current')) return;
+        c.setAttribute('aria-current', 'true');
+        const bar = c.parentNode;
+        bar.scrollTo({ left: c.offsetLeft - bar.offsetLeft - (bar.clientWidth - c.offsetWidth) / 2, behavior: 'smooth' });
+      });
     };
-  });
+    chips.forEach((c, i) => { c.onclick = () => go(i); });
+    const step = (way) => {
+      const x = track.scrollLeft, all = slides.map((_s, i) => i);
+      go(way > 0 ? all.find((i) => left(i) > x + 8) ?? all.length - 1 : all.findLast((i) => left(i) < x - 8) ?? 0);
+    };
+    prev.onclick = () => step(-1);
+    next.onclick = () => step(1);
+    track.onkeydown = (e) => {
+      const act = { ArrowRight: () => step(1), ArrowLeft: () => step(-1), Home: () => go(0), End: () => go(slides.length - 1) }[e.key];
+      if (act) { e.preventDefault(); act(); }
+    };
+    let wait = 0;
+    track.onscroll = () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(show); };
+    new ResizeObserver(show).observe(track);
+  }
 
   for (const b of $$('.copy')) {
     b.onclick = async () => {

@@ -1,0 +1,18 @@
+# Paquets Linux du client de bureau. Sur la plus ancienne base visée (Ubuntu 22.04) : un programme lié à une glibc récente
+# ne démarre pas sur un système plus ancien.
+FROM node:24-bookworm-slim AS node
+FROM rust:1-slim-bookworm AS rust
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential pkg-config curl ca-certificates file xz-utils rpm \
+      libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+      dbus dbus-x11 gnome-keyring \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUN node /usr/local/lib/node_modules/npm/bin/npm-cli.js install -g --no-audit --no-fund @tauri-apps/cli@2
+ENV CARGO_HOME=/cache/cargo HOME=/cache/home
+WORKDIR /work

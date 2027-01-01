@@ -1,7 +1,7 @@
 """Installations lancées depuis l'interface web : IA, Coolify, Dokploy, sans terminal.
 
 - Les IA s'installent avec leur script officiel, dans le dossier de la personne, sans droits administrateur.
-- Coolify, Dokploy et le bac à sable de Codex passent par deploy/blinkercode-admin : un programme de root limité à une
+- Coolify, Dokploy et les bacs à sable de Codex et d'Antigravity passent par deploy/blinkercode-admin : un programme de root limité à une
   liste fixe d'actions, activé par install.sh ou depuis Paramètres (voir ce fichier).
 
 L'installation tourne dans une session tmux de l'hôte, avec un journal : elle survit à un redémarrage de BlinkerCode ou
@@ -20,12 +20,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import agents, config, coolify, dokploy
+from . import agents, antigravity, config, coolify, dokploy
 from .i18n import _
 from .util import ApiError, host_run, log_activity, open_url, run, tmux_cmd
 
 ADMIN = "/usr/local/lib/blinkercode/blinkercode-admin"
-ADMIN_VERSION = 1
+ADMIN_VERSION = 2
+SINCE = {"antigravity-sandbox": 2}  # actions ajoutées après la version 1 : l'autorisation est à redonner pour celles-là
 SOURCE = Path(__file__).resolve().parent.parent / "deploy" / "blinkercode-admin"
 DIR = config.DATA_DIR / "installations"
 SESSION = "_installation"
@@ -34,7 +35,8 @@ SCRIPTS = {
     "codex": ("https://chatgpt.com/codex/install.sh", "sh"),
     "antigravity": ("https://antigravity.google/cli/install.sh", "bash"),
 }
-NAMES = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "coolify": "Coolify",
+UPDATE = "blinkercode"  # mise à jour de BlinkerCode lui-même (voir selfupdate.py)
+NAMES = {UPDATE: "BlinkerCode", "claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "codex-sandbox": "Codex", "antigravity-sandbox": "Antigravity", "coolify": "Coolify",
          "coolify-account": "Coolify", "dokploy": "Dokploy"}
 TOOLS = {"coolify": (coolify, 8000), "dokploy": (dokploy, 3000)}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+")
@@ -48,7 +50,7 @@ _watching = threading.Event()
 # --- Programme d'administration ------------------------------------------------------
 
 def admin(force=False):
-    """État du programme d'administration : {"on", "old"?, "tools", "own", "swarm", "memory", "disk"}."""
+    """État du programme d'administration : {"on", "old"? (des actions récentes manquent), "tools", "own", "swarm", "memory", "disk"}."""
     if not force and _admin["res"] is not None and time.time() - _admin["t"] < 30:
         return _admin["res"]
     code, out = host_run(_sudo("status"))
@@ -56,7 +58,7 @@ def admin(force=False):
     if code == 0:
         try:
             d = json.loads(out.splitlines()[-1])
-            res = {"on": d["version"] == ADMIN_VERSION, "old": d["version"] != ADMIN_VERSION, "tools": [x for x in d["tools"].split(",") if x],
+            res = {"on": True, "old": d["version"] < ADMIN_VERSION, "tools": [x for x in d["tools"].split(",") if x],
                    "own": [x for x in d["own"].split(",") if x], "swarm": d["swarm"], "memory": d["memory"], "disk": d["disk"]}
         except (ValueError, KeyError, IndexError, AttributeError):
             pass
@@ -165,22 +167,39 @@ if [ -x "$b" ] && ! timeout 20 "$b" sandbox -- true >/dev/null 2>&1; then
   {_sudo('codex-sandbox')} || true
 fi
 """
+    if kind == "antigravity":
+        # Même chose pour Antigravity : un profil AppArmor pour lui seul, si Ubuntu bloque son isolation et si c'est autorisé
+        out += f"""if [ "$(cat {antigravity.USERNS_SYSCTL} 2>/dev/null)" = 1 ]; then
+  {_sudo('antigravity-sandbox')} || true
+fi
+"""
     return out
 
 
 def start(kind, data=None, host=""):
     data = data or {}
-    if kind not in NAMES:
+    if kind not in NAMES or kind == UPDATE:
         raise ApiError(_("Installation inconnue"), 404)
     account = None
     if kind in ("coolify", "coolify-account", "dokploy"):
         account = check_account(data)
     if kind not in SCRIPTS:
         a = admin(force=True)
-        if not a["on"]:
+        if not a["on"] or (a["old"] and kind in SINCE):
             raise ApiError(_("Active d'abord l'autorisation d'administration"), 409)
         if kind in TOOLS and a["tools"]:
             raise ApiError(_("{name} est déjà installé sur ce serveur", name=NAMES[a["tools"][0]]), 409)
+    body = _agent_script(kind) if kind in SCRIPTS else _sudo(kind)
+    launch(kind, body, account, host)
+    if account and kind != "dokploy":
+        threading.Thread(target=_feed, args=(dict(account),), daemon=True).start()
+    log_activity(_("Installation lancée : {name}", name=NAMES[kind]), "deploy")
+    watch()
+    return progress()
+
+
+def launch(kind, body, account=None, host="", **more):
+    """Lance `body` dans la session de l'hôte. `body` vide : rien à lancer ici, la suite est suivie par ailleurs (Coolify)."""
     with _lock:
         if running():
             raise ApiError(_("Une installation est déjà en cours"), 409)
@@ -189,21 +208,19 @@ def start(kind, data=None, host=""):
         for f in ("code", "tube"):
             (DIR / f).unlink(missing_ok=True)
         q = shlex.quote
-        if kind in SCRIPTS:
-            body = _agent_script(kind)
-        else:
-            body = _sudo(kind)
-            if account and kind != "dokploy":
-                os.mkfifo(DIR / "tube", 0o600)
-                body = f"{body} < {q(str(DIR / 'tube'))}"
+        if account and kind != "dokploy":
+            os.mkfifo(DIR / "tube", 0o600)
+            body = f"{body} < {q(str(DIR / 'tube'))}"
         script = DIR / "etape.sh"
         script.write_text('export PATH="$HOME/.local/bin:$PATH"\n' + body + "\n")
         script.chmod(0o600)
         (DIR / "journal.log").write_text("")
         (DIR / "journal.log").chmod(0o600)
-        _write({"kind": kind, "started": time.time(), "ended": 0, "host": host, "link": ""})
+        _write({"kind": kind, "started": time.time(), "ended": 0, "host": host, "link": "", **more})
         _account.clear()
         _account.update(account or {})
+        if not body:
+            return
         done = q(str(DIR / "code"))
         # setsid : sans terminal de contrôle, un script officiel ne peut pas poser de question et attendre pour toujours
         wrap = f"umask 077; setsid -w bash {q(str(script))} > {q(str(DIR / 'journal.log'))} 2>&1; echo $? > {done}.tmp; mv {done}.tmp {done}"
@@ -213,11 +230,6 @@ def start(kind, data=None, host=""):
             _write(dict(_read(), ended=time.time(), error="tmux"))
             _account.clear()
             raise ApiError(_("Impossible de créer la session tmux : {error}", error=out))
-    if account and kind != "dokploy":
-        threading.Thread(target=_feed, args=(dict(account),), daemon=True).start()
-    log_activity(_("Installation lancée : {name}", name=NAMES[kind]), "deploy")
-    watch()
-    return progress()
 
 
 def _feed(account):
@@ -260,6 +272,14 @@ def running():
     return bool(job and not job["ended"])
 
 
+def end(error=""):
+    """Fin d'une étape suivie ailleurs qu'ici (Coolify)."""
+    with _lock:
+        job = _read()
+        if job and not job["ended"]:
+            _write(dict(job, ended=time.time(), error=error))
+
+
 def progress():
     """Avancement pour l'interface : état, étape, erreur et fin du journal."""
     job = _read()
@@ -271,6 +291,8 @@ def progress():
     out = {"kind": job["kind"], "name": NAMES[job["kind"]], "started": job["started"], "ended": job["ended"], "step": steps[-1] if steps else "",
            "link": job["link"], "log": "\n".join(ln for ln in lines if not ln.startswith("@@"))[-20_000:].strip(),
            "state": "running" if not job["ended"] else "failed" if job.get("error") else "done"}
+    if job["kind"] == UPDATE:
+        out["target"] = job.get("target", "")
     if job.get("error"):
         code, _sep, detail = job["error"].partition(" ")
         out.update(error=code, detail=detail or "\n".join(m[1] for m in marks if m[0] == "detail" and len(m) > 1))
@@ -292,7 +314,7 @@ def dismiss():
 
 def watch():
     """Suit l'installation en cours jusqu'à sa fin, puis règle ce qui vient d'être installé."""
-    if _watching.is_set() or not running():
+    if _watching.is_set() or not running() or (_read() or {}).get("remote"):
         return
     _watching.set()
 
@@ -329,12 +351,17 @@ def _finish(code):
     if not error and kind == "codex-sandbox":
         from . import codex
         codex.sandbox_check(force=True)
+    if not error and kind in ("antigravity", "antigravity-sandbox"):
+        antigravity.auto_check(force=True)
     if kind in ("coolify", "coolify-account", "dokploy") and not error:
         job["link"] = "running"
         _write(job)
         _link(job, kind.split("-")[0], dict(_account))
     job.update(ended=time.time(), error=error)
     _write(job)
+    if kind == UPDATE:
+        log_activity(_("BlinkerCode mis à jour : version {v}", v=job.get("target", "")) if not error else _("Mise à jour de BlinkerCode en échec"), "deploy")
+        return
     log_activity(_("Installation terminée : {name}", name=NAMES[kind]) if not error else _("Installation en échec : {name}", name=NAMES[kind]), "deploy")
 
 

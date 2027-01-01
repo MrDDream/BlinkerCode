@@ -7,16 +7,17 @@ import { $, $$, api, enc, fail, ic, setHTML, toast } from './core.js';
 import { claudeStartFor, setClaudeStart } from './project-agents.js';
 import {
   agentDefaultMode, agentLogo, agentModels, agentModes, agentShort, availableAgents, fillModel, liveModel, loadAgents, MODEL_FIELDS, modelLabel, modelPref,
-  pickModel, readModel, setModelPref,
-} from './agents.js';
+  pickModel, readModel, setModelPref, localMark } from './agents.js';
 import { contPref, withTrust } from './launch.js';
 import { actsHtml, brQ, FREE, givenCard, liveLine, qs, taskRows, userBubble } from './common.js';
+import { keep, kept } from './drafts.js';
 import { answerMenu, askData, fillForm, formAnswers, formCard, formDrafts, growArea, menuCard, saveForm, sendKey } from './home.js';
 import { editPlan, fillPlan, morePlan, openPlan, planCard } from './plan.js';
 import { modeIcon } from './status.js';
 import { AGENT_LABELS } from './names.js';
 import { copyText, menu } from './menus.js';
 import { snippets } from './personal.js';
+import { wireSlash } from './slash.js';
 import { versusDialog } from './versus.js';
 
 /** `page` : ce que les parties de la page partagent (état, projet, fonctions des autres parties). */
@@ -24,6 +25,56 @@ export function chatPart(page) {
   const { S, P, slug } = page;
   /* --- conversation : messages lus dans les fichiers de l'agent, réponses envoyées dans son terminal --- */
   const chatOn = () => !S.left && S.tab === 'claude' && S.view === 'chat' && !!$('#chat-list');
+  /* --- agent fermé (/exit) : sa conversation reste à l'écran, avec de quoi la reprendre. Jamais le shell resté derrière. ---
+     S.seen : l'agent a tourné depuis que son terminal est affiché ; S.back : revenir au terminal quand il repart ;
+     S.starting : relancé à cet instant ; S.failed : relancé, mais il ne tourne pas. */
+  const START = 12000;
+  const ended = () => !!(S.chat && !S.chat.alive && S.chat.id && S.chat.messages?.length);
+  const starting = () => Date.now() - (S.starting || 0) < START;
+  const forgetEnd = () => { const back = S.back; S.seen = S.back = S.failed = false; S.starting = 0; return back; };
+  const chatUrl = (known) => `${P}/chat${qs([['branch', S.br], ['agent', S.agent !== 'claude' ? S.agent : ''], ['known', known]])}`;
+  /** Terminal affiché : si l'agent est fermé, passe à sa conversation. Vrai si la page a changé de vue. */
+  async function leaveTerm() {
+    if (S.view !== 'term' || (!S.seen && (S.failed || starting()))) return false;
+    const br = S.br, ag = S.agent;
+    let c;
+    try { c = await api('GET', chatUrl('')); } catch (_) { return false; }
+    if (S.left || S.view !== 'term' || br !== S.br || ag !== S.agent) return false;
+    if (c.alive) { S.seen = true; return false; }
+    if (!S.seen && !(c.id && c.messages?.length)) return false; // jamais démarré : son terminal dit pourquoi
+    S.seen = S.failed = false; S.back = true;
+    page.setView('chat', false);
+    return true;
+  }
+  // Entrée, Ctrl+C ou Ctrl+D dans le terminal : l'agent met un instant à se fermer
+  let exitTimers = [];
+  const watchExit = () => {
+    exitTimers.forEach(clearTimeout);
+    exitTimers = [400, 900, 1800].map((ms) => setTimeout(async () => {
+      if (S.left || S.view !== 'term' || !S.seen) return;
+      try { if (!(await api('GET', `${P}/claude/repo${page.BQ()}`)).alive) await leaveTerm(); } catch (_) { /* relu au prochain passage */ }
+    }, ms));
+  };
+  function drawEnd(on) {
+    let box = $('#chat-end');
+    if (!box) { $('#chat-foot').insertAdjacentHTML('afterend', '<div class="chat-end" id="chat-end" role="status" hidden></div>'); box = $('#chat-end'); }
+    box.hidden = !on;
+    const vs = $('.vsw'), v = { agent: agentShort(S.agent) }, term = page.canTerm?.() ?? true;
+    if (vs) vs.hidden = !term || (on && !S.failed);
+    page.drawEnded?.();
+    if (!on) return;
+    const wait = starting() && !S.failed;
+    setHTML(box, `<span class="small muted">${S.failed ? t('{agent} n’a pas redémarré.', v) : wait ? t('{agent} démarre…', v) : t('Conversation terminée')}</span><div class="row">
+      ${S.failed && term ? `<button type="button" class="btn ghost" data-act="aview" data-v="term">${t('Voir le terminal')}</button>` : ''}<button type="button" class="btn ghost" data-act="chat-fresh" ${wait ? 'disabled' : ''}>${t('Nouvelle conversation')}</button>
+      <button type="button" class="btn primary" data-act="chat-resume" ${wait ? 'disabled' : ''}>${wait ? '<span class="spin sm"></span>' : ic('play', 18, 2)}${t('Reprendre la conversation')}</button></div>`);
+  }
+  async function restart(path, body) {
+    S.starting = Date.now(); S.failed = false;
+    drawEnd(true);
+    try { await api('POST', `${P}/claude/repo/${path}${page.BQ()}`, body); if (S.repo) S.repo.exists = true; } catch (e) { S.starting = 0; fail(e); }
+    S.pinned = true;
+    pollChat();
+  }
   async function openChat() {
     const g = ++S.chatGen;
     S.chat = null; S.chatKey = ''; S.pinned = true;
@@ -41,15 +92,15 @@ export function chatPart(page) {
   async function pollChat(g = S.chatGen) {
     clearTimeout(S.chatTimer);
     if (g !== S.chatGen || !chatOn()) return;
-    if (S.repo?.exists && !document.hidden) {
-      const known = S.chat?.sig || '', br = S.br, ag = S.agent;
+    if ((S.repo?.exists || !S.chat || S.chat.alive) && !document.hidden) { // session fermée : lue une fois, sa conversation reste affichée
       try {
-        const c = await api('GET', `${P}/chat${qs([['branch', br], ['agent', ag !== 'claude' ? ag : ''], ['known', known]])}`);
+        const c = await api('GET', chatUrl(S.chat?.sig || ''));
         if (g !== S.chatGen || !chatOn()) return;
         if (c.messages === null && S.chat) c.messages = S.chat.messages, c.title = S.chat.title, c.total = S.chat.total;
         S.skew = c.now ? Date.now() / 1000 - c.now : 0; // horloge de cet appareil contre celle du serveur
         if (Math.abs(S.skew) < 3) S.skew = 0;
         S.chat = c;
+        if (c.alive) { if (forgetEnd()) { drawEnd(false); page.setView('term', false); return; } } else if (S.starting && !starting()) { S.starting = 0; S.failed = true; }
       } catch (_) { /* on garde ce qui est affiché */ }
     }
     if (g !== S.chatGen || !chatOn()) return;
@@ -67,8 +118,9 @@ export function chatPart(page) {
   }
   async function drawChat(g) {
     const list = $('#chat-list'), c = S.chat, name = agentShort(S.agent);
-    const foot = $('#chat-foot');
-    if (!S.repo?.exists || (c && !c.alive)) {
+    const foot = $('#chat-foot'), end = ended();
+    drawEnd(end);
+    if (!end && (!S.repo?.exists || (c && !c.alive))) {
       foot.hidden = true;
       if (S.repo?.exists) {
         setHTML(list, `<div class="chat-empty">${agentLogo(S.agent, 40)}<b>${t('{agent} est arrêté', { agent: name })}</b><span class="muted">${t('Son terminal est resté ouvert.')}</span><button class="btn primary" data-act="repo-restart">${t('Relancer {agent}', { agent: name })}</button></div>`);
@@ -81,7 +133,8 @@ export function chatPart(page) {
       return;
     }
     if (!c) return;
-    if (foot.hidden) { foot.hidden = false; if (S.draftMsg) growArea($('#chat-text')); } // masqué, le champ n'avait pas de hauteur
+    if (end) foot.hidden = true;
+    else if (foot.hidden) { foot.hidden = false; if (S.draftMsg) growArea($('#chat-text')); } // masqué, le champ n'avait pas de hauteur
     const msgs = c.messages || [], out = [];
     if (c.total > msgs.length) out.push(`<p class="chat-note">${t('Les {n} derniers éléments sur {total}.', { n: msgs.length, total: c.total })}</p>`);
     let tools = [], tid = 0;
@@ -127,7 +180,7 @@ export function chatPart(page) {
     if (pm) setHTML(pb, `${ic(modeIcon(pm.id), 18, 2)}<span class="ellipsis">${esc(pm.label)}</span>${ic('chevronDown', 16, 2)}`);
     const mb = $('#chat-model');
     mb.hidden = !agentModels(S.agent).length;
-    setHTML(mb, `<span class="ellipsis">${esc(liveModel(S.agent, c))}</span>${ic('chevronDown', 16, 2)}`);
+    setHTML(mb, `${localMark(c.model)}<span class="ellipsis">${esc(liveModel(S.agent, c))}</span>${ic('chevronDown', 16, 2)}`);
     setHTML($('#chat-ctx'), c.context?.used != null ? t('Contexte {pct}', { pct: fmtPct(c.context.used) }) : '');
     drawLimit(c);
     drawSend();
@@ -153,27 +206,30 @@ export function chatPart(page) {
     b.disabled = S.files.some((f) => !f.done && !f.error);
   }
   function drawFiles() {
+    page.keepMsg();
     setHTML($('#chat-files'), S.files.map((f, i) => `<span class="fchip ${f.error ? 'err' : ''}">${f.done || f.error ? ic(f.error ? 'x' : 'file', 18, 2) : '<span class="spin sm"></span>'}<span class="ellipsis" title="${esc(f.error || f.name)}">${esc(f.name)}</span><button type="button" data-act="file-del" data-i="${i}" aria-label="${t('Retirer {name}', { name: esc(f.name) })}">${ic('x', 14, 2.4)}</button></span>`).join(''));
     drawSend();
   }
   const CHUNK = 900 * 1024;
   async function addFiles(list) {
-    for (const file of [...list].slice(0, 10 - S.files.length)) {
+    const mine = S.files, key = page.draftKey(); // la conversation peut changer pendant l'envoi : le fichier reste avec la sienne
+    for (const file of [...list].slice(0, 10 - mine.length)) {
       const f = { name: file.name || t('image collée'), id: '', done: false, error: '' };
-      S.files.push(f); drawFiles();
+      mine.push(f); if (S.files === mine) drawFiles();
       try {
         const a = await api('POST', `${P}/attachments${brQ(S.br)}`, { name: f.name, size: file.size });
         f.id = a.id;
         for (let off = 0; off < file.size; off += CHUNK) await api('PUT', `/api/attachments/${f.id}?offset=${off}`, file.slice(off, off + CHUNK));
         f.done = true;
       } catch (e) { f.error = e.message; fail(e); }
-      if (!S.left && $('#chat-files')) drawFiles();
+      if (S.files !== mine || S.left) keep(key, kept(key).text, mine); else if ($('#chat-files')) drawFiles(); else page.keepMsg();
     }
   }
   function bindChat() {
     const ta = $('#chat-text'), box = $('#chat-scroll'), form = $('#chat-form');
-    ta.oninput = () => { S.draftMsg = ta.value; growArea(ta); drawSend(); };
+    ta.oninput = () => { S.draftMsg = ta.value; page.keepMsg(); growArea(ta); drawSend(); };
     ta.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); if (ta.value.trim() || S.files.length) form.requestSubmit(); } };
+    wireSlash(ta, () => ({ slug, branch: S.br, agent: S.agent }));
     ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } };
     box.onscroll = () => { S.pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 60; $('.chat-down').hidden = S.pinned; };
     const sendForm = async (f) => {
@@ -224,7 +280,7 @@ export function chatPart(page) {
     if (!ta) return;
     if (S.view !== 'chat') $('.vsw [data-v=chat]')?.click();
     ta.value = [ta.value.trim(), text].filter(Boolean).join('\n\n');
-    S.draftMsg = ta.value; growArea(ta); drawSend();
+    S.draftMsg = ta.value; page.keepMsg(); growArea(ta); drawSend();
     if ($('#chat-foot').hidden) toast(t('Remarque gardée : ouvre l’IA pour l’envoyer')); else ta.focus();
   }
   async function sendChat() {
@@ -233,10 +289,14 @@ export function chatPart(page) {
     const files = S.files.filter((f) => f.done).map((f) => f.id);
     if (!text && !files.length) { ta.focus(); return; }
     b.disabled = true;
+    const key = page.draftKey();
     try {
       await api('POST', `${P}/chat/send${page.BQ()}`, { text, files });
-      S.draftMsg = ''; S.files = []; S.pinned = true;
-      if ($('#chat-text')) { ta.value = ''; growArea(ta); drawFiles(); }
+      keep(key, '');
+      if (key === page.draftKey()) { // sinon : une autre conversation est déjà affichée, avec son propre message
+        S.draftMsg = ''; S.files = []; S.pinned = true;
+        if ($('#chat-text')) { ta.value = ''; growArea(ta); drawFiles(); }
+      }
       setTimeout(() => pollChat(), 500);
     } catch (e) { fail(e); }
     b.disabled = false;
@@ -275,7 +335,7 @@ export function chatPart(page) {
     if (S.tab === 'claude' && $('#tasks')) setHTML($('#tasks'), taskRows(S.tasks));
   }
 
-  Object.assign(page, { addToMessage, bindChat, chatOn, drawTasks, openChat, pollChat, sendChat });
+  Object.assign(page, { addToMessage, bindChat, chatOn, drawFiles, ended, forgetEnd, leaveTerm, watchExit, drawTasks, openChat, pollChat, sendChat });
   return {
     'skill-set': async () => {
       try { await api('PUT', `${P}/skills`, { names: $$('#pskills input:checked:not(:disabled)').map((x) => x.value) }); toast(t('Skills du projet enregistrés')); } catch (e) { fail(e); }
@@ -293,6 +353,8 @@ export function chatPart(page) {
       try { await api('POST', `${P}/chat/model${page.BQ()}`, { mode: m.id }); toast(t('{agent} reprend la conversation en mode « {mode} »', { agent: agentShort(S.agent), mode: m.label })); S.chat = null; pollChat(); } catch (e) { fail(e); }
       el.disabled = false;
     } }))),
+    'chat-resume': () => restart('resume', { id: S.chat.id }),
+    'chat-fresh': () => restart('open', { continue: false, model: modelPref(S.agent) }),
     'plan-more': morePlan, 'plan-edit': editPlan, 'plan-open': openPlan,
     'menu-answer': async (el) => { const st = await answerMenu(el); if (st) { S.pinned = true; setTimeout(() => pollChat(), 300); } },
     handover: () => handoverDialog(slug, S.br, S.agent).catch(fail),

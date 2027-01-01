@@ -102,7 +102,7 @@ fun NewScreen(vm: AppViewModel, place: Place.New, onMenu: (() -> Unit)?, onSearc
             if (vm.agents.size > 1 && vm.project != null) add(Setting(painterResource(R.drawable.ic_swap), R.string.compare, "") { sheet = "compare" })
             if (agent == null || open && !vm.restart) return@buildList
             if (mode != null) add(Setting(modeIcon(mode.id), R.string.mode, mode.label) { sheet = "mode" })
-            if (agent.models.isNotEmpty()) add(Setting(painterResource(R.drawable.ic_model), R.string.model_effort, modelText(agent, vm.model)) { sheet = "model" })
+            if (agent.models.isNotEmpty()) add(Setting(painterResource(R.drawable.ic_model), R.string.model_effort, modelText(agent, vm.model), vm.model) { sheet = "model" })
         }, above = {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 val p = vm.project
@@ -132,7 +132,7 @@ fun NewScreen(vm: AppViewModel, place: Place.New, onMenu: (() -> Unit)?, onSearc
     }
     when (sheet) {
         "compare" -> vm.project?.let { CompareSheet(vm, it.slug) { sheet = "" } }
-        "project" -> ProjectSheet(vm, vm.project?.slug ?: FREE, { sheet = "" }, true, vm::chooseProject)
+        "project" -> ProjectSheet(vm, vm.project?.slug ?: FREE, { sheet = "" }, true, onPick = vm::chooseProject)
         "model" -> ModelSheet(agent, vm.model, { sheet = "" }, vm::chooseModel)
         "agent" -> Sheet(stringResource(R.string.agent), { sheet = "" }) {
             Column { for (a in vm.agents) Choice(agentName(a.id), a.id == agent?.id, icon = { AgentLogo(a.id, 22.dp) }) { vm.chooseAgent(a.id); sheet = "" } }
@@ -144,14 +144,14 @@ fun NewScreen(vm: AppViewModel, place: Place.New, onMenu: (() -> Unit)?, onSearc
 }
 
 @Composable
-fun ProjectSheet(vm: AppViewModel, selected: String?, onClose: () -> Unit, canCreate: Boolean = false, onPick: (String) -> Unit) = Sheet(stringResource(R.string.choose_project), onClose) {
+fun ProjectSheet(vm: AppViewModel, selected: String?, onClose: () -> Unit, canCreate: Boolean = false, free: Boolean = true, onPick: (String) -> Unit) = Sheet(stringResource(R.string.choose_project), onClose) {
     var query by remember { mutableStateOf("") }
     var create by rememberSaveable { mutableStateOf(false) }
     if (create) NewProjectSheet(vm) { create = false; onClose() }
     val all = vm.projects.orEmpty()
     if (all.size > 8) SearchField(query, { query = it }, stringResource(R.string.search_project), Modifier.fillMaxWidth())
     val list = all.filter { it.name.contains(query.trim(), true) || it.slug.contains(query.trim(), true) }
-    if (query.isBlank()) Choice(stringResource(R.string.no_project_choice), selected == FREE, stringResource(R.string.no_project_help), { ProjectLogo(vm, FREE, 36.dp) }) { onPick(FREE); onClose() }
+    if (free && query.isBlank()) Choice(stringResource(R.string.no_project_choice), selected == FREE, stringResource(R.string.no_project_help), { ProjectLogo(vm, FREE, 36.dp) }) { onPick(FREE); onClose() }
     if (canCreate && query.isBlank()) Choice(stringResource(R.string.new_project), false, "", { Box(Modifier.size(36.dp), Alignment.Center) { Icon(Icons.Default.Add, null, Modifier.size(22.dp)) } }) { create = true }
     if (list.isEmpty()) Text(stringResource(if (all.isEmpty()) R.string.no_project else R.string.no_result))
     Column { for (p in list) Choice(p.name, p.slug == selected, "", { ProjectLogo(vm, p.slug, 36.dp) }) { onPick(p.slug); onClose() } }
@@ -165,6 +165,7 @@ fun ChatScreen(vm: AppViewModel, target: ChatTarget, onMenu: (() -> Unit)?) {
     val st = ui.state
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable(target.key) { mutableStateOf("") }
     var delegate by rememberSaveable(target.key) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -189,6 +190,7 @@ fun ChatScreen(vm: AppViewModel, target: ChatTarget, onMenu: (() -> Unit)?) {
                     @Composable
                     fun entry(icon: Int, label: Int, color: Color = MaterialTheme.colorScheme.onSurface, run: () -> Unit) = DropdownMenuItem({ Text(stringResource(label)) }, { menu = false; run() },
                         leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp)) }, colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color))
+                    if (st?.exists == true) entry(R.drawable.ic_edit, R.string.rename) { naming = true }
                     entry(R.drawable.ic_new_chat, R.string.new_chat) { vm.newChat(target.slug) }
                     if (vm.otherAgents(target).isNotEmpty()) entry(R.drawable.ic_swap, R.string.change_ai) { sheet = "agent" }
                     if (target.slug != FREE && ui.messages.isNotEmpty() && vm.otherAgents(target).isNotEmpty()) entry(R.drawable.ic_send, R.string.relay) { sheet = "relay" }
@@ -210,10 +212,11 @@ fun ChatScreen(vm: AppViewModel, target: ChatTarget, onMenu: (() -> Unit)?) {
                 st.status == "waiting" -> if (st.form == null) { if (st.menu?.plan != null) PlanCard(vm, target, st, st.menu, st.menu.plan) else Question(vm, target, st) }
                 else -> Composer(vm, stringResource(R.string.message_to, agentName(target.agent)), true,
                     if (st.status == "busy") { { vm.key(target, "Escape") } } else null, { delegate = "" }, settings = buildList {
+                        if (target.slug != FREE && vm.agents.size > 1) add(Setting(painterResource(R.drawable.ic_swap), R.string.compare, "") { sheet = "compare" })
                         // Mode inconnu d'ici (réglé au terminal) : on peut quand même en choisir un autre
                         if (agent?.modes?.isNotEmpty() == true) add(Setting(modeIcon(st.mode), R.string.mode, modeLabel(agent, st.mode)) { sheet = "mode" })
                         if (agent?.models?.isNotEmpty() == true) add(Setting(painterResource(R.drawable.ic_model), R.string.model_effort,
-                            modelText(agent, st.model, st.model_name.ifEmpty { stringResource(R.string.model_default) }, st.effort)) { sheet = "model" })
+                            modelText(agent, st.model, st.model_name.ifEmpty { stringResource(R.string.model_default) }, st.effort), st.model) { sheet = "model" })
                     }, onBack = if (target.slug != FREE) ({ sheet = "points" }) else null, above = { RelayOffer(vm, target) { sheet = "relay" } })
             }
         },
@@ -225,11 +228,13 @@ fun ChatScreen(vm: AppViewModel, target: ChatTarget, onMenu: (() -> Unit)?) {
             ChatText(vm) { Thread(vm, target, rows, stringResource(R.string.empty_chat), st.status == "busy", st, ui.offline) { delegate = it } }
         }
     }
+    if (naming) RenameDialog(st?.own_title?.ifEmpty { null } ?: st?.name.orEmpty(), { naming = false }) { vm.rename(target, it) }
     delegate?.let { DelegateSheet(vm, target, it) { delegate = null } }
     when (sheet) {
         "quota" -> QuotaSheet(vm, target, st) { sheet = "" }
         "files" -> FilesSheet(vm, target, "") { sheet = "" }
         "points" -> PointsSheet(vm, target) { sheet = "" }
+        "compare" -> CompareSheet(vm, target.slug) { sheet = "" }
         "relay" -> RelaySheet(vm, target) { sheet = "" }
         "mode" -> Sheet(stringResource(R.string.mode), { sheet = "" }) {
             Column { for (m in agent?.modes.orEmpty()) Choice(m.label, m.id == st?.mode, m.hint, { Icon(modeIcon(m.id), null, Modifier.size(22.dp)) }) { sheet = ""; if (m.id != st?.mode) vm.switchMode(target, m.id) } }

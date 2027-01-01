@@ -81,13 +81,18 @@ private fun Limits(u: Usage?) {
 fun UsageScreen(vm: AppViewModel, onMenu: (() -> Unit)?) = Screen(vm, stringResource(R.string.usage), onMenu) {
     WhileVisible("usage") { while (true) { vm.loadUsage(); delay(60_000) } }
     Offline(vm.offline)
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var history by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) {
+        Segments(listOf("" to stringResource(R.string.limits), "h" to stringResource(R.string.tokens)), if (history) "h" else "") { history = it == "h" }
+    }
+    if (history) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 12.dp, 16.dp, 16.dp)) { TokenHistory(vm) }
+    else LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(vm.agents, { it.id }) { a ->
             val u = vm.usages[a.id]
             Panel {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AgentLogo(a.id, 26.dp)
-                    Text(agentName(a.id), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    NamedLogo(a.id, 28.dp)
+                    Spacer(Modifier.weight(1f))
                     if (!u?.plan.isNullOrEmpty()) Text(u.plan.replaceFirstChar(Char::uppercase), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                 }
                 Limits(u)

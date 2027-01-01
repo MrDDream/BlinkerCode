@@ -3,7 +3,7 @@ import { t } from '../i18n.js';
 import { esc } from '../load.js';
 import { $, ago, api, ask, confirmBox, DEPLOY, DN, domainChip, enc, fail, ic, setHTML, toast } from './core.js';
 import { setSettingsTab } from './settings.js';
-import { agentModels, availableAgents, deployStatus, isoAgo, loadAgents, modelLabel, pickModel } from './agents.js';
+import { agentModels, availableAgents, deployStatus, isoAgo, loadAgents, modelLabel, pickModel, localMark } from './agents.js';
 import { openTask } from './common.js';
 import { AGENT_LABELS } from './names.js';
 import { menu } from './menus.js';
@@ -102,7 +102,7 @@ export function deployPart(page) {
       const a = list.includes(s.agent) ? s.agent : list[0];
       setHTML(box, `<label class="check"><span><b>${t('Si un déploiement échoue')}</b><small>${t('Une IA lit la fin du journal et le projet, puis propose une correction. Elle ne modifie rien. Le journal lui est envoyé, secrets reconnus masqués, et chaque analyse utilise un peu de quota (5 par jour au plus).')}</small></span><input type="checkbox" role="switch" class="switch" data-of="on" ${s.on ? 'checked' : ''}></label>
         ${s.on ? `<div class="row" style="gap:8px"><label><span class="sr">${t('Agent')}</span><select class="sm" data-of="agent">${list.map((x) => `<option value="${x}" ${x === a ? 'selected' : ''}>${AGENT_LABELS[x]}</option>`).join('')}</select></label>
-          ${agentModels(a).length ? `<button type="button" class="cchip" data-of-model aria-haspopup="menu"><span class="ellipsis">${esc(s.model ? modelLabel(a, s.model) : t('Modèle'))}</span>${ic('chevronDown', 16, 2)}</button>` : ''}</div>` : ''}
+          ${agentModels(a).length ? `<button type="button" class="cchip" data-of-model aria-haspopup="menu">${localMark(s.model)}<span class="ellipsis">${esc(s.model ? modelLabel(a, s.model) : t('Modèle'))}</span>${ic('chevronDown', 16, 2)}</button>` : ''}</div>` : ''}
         ${s.last ? `<div class="row" style="gap:8px">${s.last.status === 'gone' ? '' : `<button type="button" class="btn sm" data-of-last>${s.last.status === 'running' ? '<span class="spin sm"></span>' : ''}${t('Dernière analyse')} · ${ago(s.last.at)}</button>`}
           ${s.last.fix ? `<a class="btn sm primary" href="#/comparer/${esc(s.last.fix)}">${t('Voir la correction')}</a>` : s.last.status === 'ok' ? `<button type="button" class="btn sm primary" data-of-fix>${t('Appliquer la correction')}</button>` : ''}</div>` : ''}`);
       if (s.last?.status === 'running') setTimeout(async () => { if (box.isConnected) { try { s = await api('GET', `${P}/on-fail`); } catch (e) { return; } if (box.isConnected) draw(); } }, 5000);

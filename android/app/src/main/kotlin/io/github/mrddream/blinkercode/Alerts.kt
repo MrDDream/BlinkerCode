@@ -71,7 +71,7 @@ object Alerts {
         val on = p.alerts && p.deviceId.isNotEmpty() && p.code.isEmpty()
         if (!on && !p.watching) return
         p.watching = on
-        start(c, Intent(c, AlertService::class.java).putExtra(ON, on).putExtra("server", p.server).putExtra("device", p.deviceId)
+        start(c, Intent(c, AlertService::class.java).putExtra(ON, on).putExtra("server", p.server).putExtra("device", p.deviceId).putExtra("pin", p.pin).putExtra("hosts", p.hosts)
             .putExtra("lock", p.lock).putExtra("language", p.language).putExtra("visible", visible))
     }
 
@@ -179,24 +179,26 @@ private class WatchStore(c: Context) : DeviceStore {
 
     init {
         // Première fois après une mise à jour : les réglages de l'application, lus une seule fois
-        if (!p.contains(ON)) Prefs(c).let { save(it.alerts && it.deviceId.isNotEmpty() && it.code.isEmpty(), it.server, it.deviceId, it.lock, it.language) }
+        if (!p.contains(ON)) Prefs(c).let { save(it.alerts && it.deviceId.isNotEmpty() && it.code.isEmpty(), it.server, it.deviceId, it.pin, it.hosts, it.lock, it.language) }
     }
 
-    fun save(on: Boolean, server: String, device: String, lock: Boolean, language: String) =
-        p.edit(commit = true) { putBoolean(ON, on); putString("server", server); putString("device", device); putBoolean("lock", lock); putString("language", language) }
+    fun save(on: Boolean, server: String, device: String, pin: String, hosts: String, lock: Boolean, language: String) =
+        p.edit(commit = true) { putBoolean(ON, on); putString("server", server); putString("device", device); putString("pin", pin); putString("hosts", hosts); putBoolean("lock", lock); putString("language", language) }
 
     val on get() = p.getBoolean(ON, false)
     val lock get() = p.getBoolean("lock", false)
     val language get() = p.getString("language", "").orEmpty()
     override var server get() = p.getString("server", "").orEmpty(); set(_) = Unit
     override var deviceId get() = p.getString("device", "").orEmpty(); set(_) = Unit
+    override var pin get() = p.getString("pin", "").orEmpty(); set(_) = Unit
+    override var hosts get() = p.getString("hosts", "").orEmpty(); set(v) = p.edit { putString("hosts", v) }
     var last: Long
         get() = p.getLong("last", 0)
         set(v) = p.edit { putLong("last", v) }
 }
 
 /**
- * Garde une requête ouverte vers la passerelle. Presque rien ne circule tant qu'il n'y a pas d'alerte.
+ * Garde une requête ouverte vers BlinkerCode. Presque rien ne circule tant qu'il n'y a pas d'alerte.
  * Dans son propre processus (voir le manifeste) : Android gèle celui qui a montré un écran dès qu'on le quitte, service compris.
  */
 class AlertService : Service() {
@@ -240,8 +242,8 @@ class AlertService : Service() {
         if (quiet) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (intent?.hasExtra(ON) == true) {
             fun text(key: String) = intent.getStringExtra(key).orEmpty()
-            val other = text("device") != store.deviceId || text("server") != store.server
-            store.save(intent.getBooleanExtra(ON, false), text("server"), text("device"), intent.getBooleanExtra("lock", false), text("language"))
+            val other = text("device") != store.deviceId || text("server") != store.server || text("pin") != store.pin
+            store.save(intent.getBooleanExtra(ON, false), text("server"), text("device"), text("pin"), text("hosts"), intent.getBooleanExtra("lock", false), text("language"))
             visible = intent.getStringExtra("visible")
             if (other) { store.last = 0; api = Api(store, KeystoreIdentity()); job?.cancel() }
         }

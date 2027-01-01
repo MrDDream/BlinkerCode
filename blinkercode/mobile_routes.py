@@ -7,9 +7,12 @@ _S = r"/api/projects/[A-Za-z0-9][A-Za-z0-9._-]*"
 PUBLIC = {("POST", "/m/pair"), ("POST", "/m/challenge"), ("POST", "/m/session")}  # avant toute session
 _API = [
     ("GET", r"/api/(?:projects|agents|events|alerts|delegations|search|app)"),
+    # Pseudo et photo seulement : mot de passe, double authentification et appareils restent fermés
+    ("(?:GET|PUT)", r"/api/me(?:/avatar)?"),
+    ("DELETE", r"/api/me/avatar"),
     ("POST", r"/api/projects"),  # ce qu'un téléphone peut y demander est limité par projects.from_phone
     ("GET", r"/api/claude/history"),
-    ("GET", r"/api/app/apk"),
+    ("GET", r"/api/app/(?:apk|windows|windows/exe|linux/(?:deb|rpm)(?:/file)?)"),
     ("GET", _S + r"/git(?:/diff)?"),
     ("POST", _S + r"/git/(?:commit|suggest)"),
     # Déploiements : suivre, relancer, redémarrer. Ni variables, ni domaines, ni arrêt ou suppression depuis un téléphone
@@ -18,16 +21,19 @@ _API = [
     ("POST", r"/api/deploy/deploy"),
     ("POST", r"/api/deploy/apps/[\w-]+/restart"),
     ("GET", r"/api/agents/[a-z]+/usage"),
+    ("GET", r"/api/usage/history"),  # jetons par jour, projet et modèle : des nombres, aucun contenu
     ("GET", r"/api/tasks/[0-9]{10}-[a-z0-9]{6}"),
     # Une commande planifiée ne se crée ni ne se modifie d'ici (schedules.py) : le terminal reste fermé au téléphone
     ("(?:GET|POST)", r"/api/(?:skills|schedules)"),
     ("(?:PUT|DELETE)", r"/api/skills/[a-z0-9-]{1,64}"),
+    ("POST", r"/api/skills/import"),
     ("(?:PATCH|DELETE)", r"/api/schedules/[0-9a-f]{12}"),
     ("POST", r"/api/schedules/[0-9a-f]{12}/run"),
     ("GET", _S + r"/agents/history/[\w-]+"),
     ("GET", _S + r"/icon"),
     ("GET", _S + r"/chat"),
     ("GET", _S + r"/chat/files?"),
+    ("GET", _S + r"/chat/commands"),
     ("POST", _S + r"/chat/(?:answer|form|send|model|title)"),
     ("GET", _S + r"/claude/repo"),
     ("POST", _S + r"/claude/repo/(?:open|send|resume|kill)"),
@@ -45,9 +51,9 @@ _API = [
     ("(?:GET|DELETE)", r"/api/versus/[0-9a-f]{10}"),
     ("GET", r"/api/versus/[0-9a-f]{10}/diff"),
     ("POST", r"/api/versus/[0-9a-f]{10}/keep"),
-    # Fichiers d'un projet, en lecture : refusé tant que ce n'est pas activé dans Paramètres › Accès mobile (web/files.py)
+    # Fichiers d'un projet, en lecture : selon le droit de l'appareil (web/files.py)
     ("GET", _S + r"/(?:tree|file)"),
-    # Aperçu du site : refusé tant qu'il n'est pas activé dans Paramètres › Accès mobile (web/files.py)
+    # Aperçu du site : selon le droit de l'appareil (web/files.py)
     ("(?:GET|POST)", _S + r"/site"),
     ("GET", _S + r"/site/page"),
     ("(?:POST|DELETE)", _S + r"/site/server"),

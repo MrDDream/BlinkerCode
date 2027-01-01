@@ -93,7 +93,7 @@ def _notify_transitions(sessions, task_list, repos=()):
                         _("{agent} attend la suite dans le terminal du projet.", agent=who),
                         click=click, tags=["white_check_mark"])
         if (other and r.get("status") == "waiting" and r.get("claude")
-                and (before.get("status") != "waiting" or before.get("question") != r.get("question"))):
+                and (before.get("status") != "waiting" or before.get("question") != r.get("question") or alerts.repeated(r))):
             notify.send(_("{name} : {agent} attend ta validation", name=r["name"], agent=who),
                         r.get("question") or _("Validation demandée"), click=click, priority=4, tags=["question"])
     for tid, t in cur["t"].items():

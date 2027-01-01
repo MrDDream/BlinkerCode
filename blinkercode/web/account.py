@@ -8,9 +8,25 @@ from .auth import COOKIE, OLD_COOKIE, begin_attempt, confirm, end_attempt, end_s
 from .routing import route
 
 
+def clean_name(name):
+    """Pseudo affiché : une ligne, 40 caractères."""
+    return " ".join("".join(c if c.isprintable() else " " for c in name).split())[:40]
+
+
 @route("GET", r"/api/me")
 def r_me(req, m):
+    if req.app:  # l'application a sa propre langue ; elle montre seulement qui l'utilise
+        return {"user": config.get("display_name") or system_user(), "avatar": _avatar_version()}
     return {"ok": True, "language": config.get("language") or "en", "setup": config.get("setup") == "todo"}
+
+
+@route("PUT", r"/api/me")
+def r_me_put(req, m):
+    """Pseudo seul : ce qu'un appareil associé peut changer du compte, avec la photo."""
+    d = req.json()
+    if "display_name" in d:
+        config.update(display_name=clean_name(str(d["display_name"])))
+    return {"user": config.get("display_name") or system_user(), "avatar": _avatar_version()}
 
 
 # Profil : pseudo (réglage display_name) et photo, une seule image dans le dossier de configuration
@@ -183,4 +199,5 @@ def r_personal(req, m):
 @route("PUT", r"/api/personal")
 def r_personal_save(req, m):
     d = req.json()
-    return personal.save({k: d[k] for k in ("pins", "snippets") if k in d} if req.mobile else d)  # l'accueil est celui du web
+    # D'un appareil : ni l'accueil ni la barre du web, et les archives une par une (sa liste peut être ancienne)
+    return personal.save({k: d[k] for k in ("pins", "snippets", "archive", "unarchive") if k in d} if req.mobile else d)

@@ -36,7 +36,9 @@ ROUTES = ["#/", "#/projets", *(f"{PROJECT}/{t}" for t in ("apercu", "claude", "f
           *(f"#/parametres>{t}" for t in ("claude", "deploy", "git", "notif", "securite", "mobile", "sauvegarde"))]
 # nom : (largeur, hauteur, tactile, thème, langue)
 SCREENS = {"ordinateur": (1440, 900, False, "light", "fr"), "ordinateur sombre": (1100, 760, False, "dark", "en"),
-           "téléphone": (390, 844, True, "light", "fr"), "petit téléphone sombre": (340, 680, True, "dark", "en")}
+           "téléphone": (390, 844, True, "light", "fr"), "petit téléphone sombre": (340, 680, True, "dark", "en"),
+           "serveur neuf": (1280, 800, False, "light", "fr")}
+NEW = "serveur neuf"  # aucune IA installée, aucun projet
 READY = "!!document.querySelector('#main') && ![...document.querySelectorAll('#main .skeleton')].some((e) => e.checkVisibility()) && document.querySelector('#main').innerText.trim().length > 20"
 CHECK = r"""(touch) => {
   const out = [], W = innerWidth, seen = new Set();
@@ -88,6 +90,37 @@ TRAPS = r"""(async () => {
   if (!/^https:\/\/x\.invalid\/a\.png (data:image|\/api\/projects\/p\/download)/.test(got)) out.push(`README : ${got}`);  // la démo remplace les images du projet
   return out;
 })()"""
+
+
+# Un texte commencé reste quand on change de page ou qu'on recharge ; chaque conversation a le sien ; l'envoi l'efface
+def drafts(tab):
+    def go(page, field, want=None, write=None):
+        tab.js(f"location.hash = {json.dumps(page)}; 1")
+        tab.until(f"!!document.querySelector({json.dumps(field)})")
+        time.sleep(0.4)
+        got = tab.js(f"document.querySelector({json.dumps(field)})?.value")
+        if want is not None and got != want:
+            out.append(f"{page} : « {got} » au lieu de « {want} »")
+        if write is not None:
+            tab.js(f"(() => {{ const x = document.querySelector({json.dumps(field)}); x.value = {json.dumps(write)}; x.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
+    out, claude, codex = [], f"{PROJECT}/claude?agent=claude", f"{PROJECT}/claude?agent=codex"
+    go("#/", "#hc-text", "", "tâche commencée")
+    go(claude, "#chat-text", "", "message pour Claude")
+    go(codex, "#chat-text", "", "message pour Codex")
+    go(f"{PROJECT}/git", "#commit-msg", "", "commit commencé")
+    go("#/projets", "#main")
+    go(claude, "#chat-text", "message pour Claude")
+    tab("Page.reload")
+    tab.until(READY, 15)
+    go("#/", "#hc-text", "tâche commencée")
+    go(f"{PROJECT}/git", "#commit-msg", "commit commencé")
+    go(codex, "#chat-text", "message pour Codex")
+    go(claude, "#chat-text", "message pour Claude")
+    tab.js("document.querySelector('#chat-form').requestSubmit(); new Promise((r) => setTimeout(r, 900))")
+    go("#/projets", "#main")
+    go(claude, "#chat-text", "")
+    go(codex, "#chat-text", "message pour Codex")
+    return out
 
 
 class Chrome:
@@ -148,12 +181,12 @@ class Chrome:
 
 
 class Tab:
-    def __init__(self, chrome, screen):
+    def __init__(self, chrome, screen, beside=None):
         w, h, self.touch, theme, _lang = SCREENS[screen]
         self.chrome, self.errors = chrome, []
-        # Un contexte par écran : réglages et mémoire du navigateur séparés
-        context = chrome.call("Target.createBrowserContext")["browserContextId"]
-        target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context, "width": w, "height": h})["targetId"]
+        # Un contexte par écran : réglages et mémoire du navigateur séparés, sauf à côté d'un autre onglet
+        self.context = context = beside.context if beside else chrome.call("Target.createBrowserContext")["browserContextId"]
+        target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context, **({} if beside else {"width": w, "height": h})})["targetId"]
         self.id = chrome.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
         chrome.tabs[self.id] = self._event
         for x in ("Page", "Runtime", "Log"):
@@ -183,8 +216,12 @@ class Tab:
     def until(self, code, wait=8):
         end = time.time() + wait
         while time.time() < end:
-            if self.js(code):
-                return True
+            try:
+                if self.js(code):
+                    return True
+            except RuntimeError as e:
+                if "navigated or closed" not in str(e):  # page en train d'être rechargée : on redemande
+                    raise
             time.sleep(0.05)
         return False
 
@@ -193,12 +230,16 @@ def visit(chrome, base, screen, routes, shots):
     """{page: [défauts]} pour un écran."""
     tab, out = Tab(chrome, screen), {}
     theme, lang = SCREENS[screen][3:]
-    tab("Page.navigate", url=f"{base}?lang={lang}&theme={theme}&shot=1")
+    tab("Page.navigate", url=f"{base}?lang={lang}&theme={theme}&shot=1{'&fresh=1' if screen == NEW else ''}")
+    if screen == NEW:
+        routes = [r for r in routes if PROJECT not in r and "atlas-web" not in r]
     if not tab.until(READY, 15):
         return {"démarrage": ["l'interface ne s'affiche pas", *tab.errors]}
     traps = tab.js(TRAPS)
     if traps:
         out["contenu piégé"] = traps
+    if screen == "ordinateur" and any(PROJECT in r for r in routes):
+        out["brouillons"] = drafts(tab)
     for route in routes:
         tab.errors.clear()
         page, _sep, section = route.partition(">")

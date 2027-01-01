@@ -17,6 +17,21 @@ def r_version(req, m):
                 repo="https://github.com/MrDDream/BlinkerCode")
 
 
+# Mise à jour en un clic. Interface web seulement : fermé aux téléphones (voir mobile_routes.py)
+@route("GET", r"/api/update")
+def r_update(req, m):
+    from blinkercode import installer, selfupdate
+    job = installer.progress()
+    job = job if job and job["kind"] == installer.UPDATE else None
+    return {"job": job, **({} if job and job["state"] == "running" else selfupdate.plan())}
+
+
+@route("POST", r"/api/update")
+def r_update_start(req, m):
+    from blinkercode import selfupdate
+    return {"job": selfupdate.start()}
+
+
 @route("GET", r"/api/overview")
 def r_overview(req, m):
     root = projects.root()

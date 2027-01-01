@@ -1,7 +1,7 @@
 // Page Mon compte.
 import { LANG, setLang, t } from '../i18n.js';
 import { esc } from '../load.js';
-import { $, $$, ago, api, applyTheme, ask, confirmBox, enc, every, fail, ic, isStale, routeGen, themePref, toast } from './core.js';
+import { $, $$, api, applyTheme, ask, confirmBox, every, fail, ic, isStale, routeGen, themePref, toast } from './core.js';
 import { setMe, squareImage } from './shell.js';
 import { bind } from './router.js';
 import { copyText, drawQr } from './menus.js';
@@ -10,6 +10,7 @@ import { setSettingsTab } from './settings.js';
 import { installApp, installPrompt } from './pwa.js';
 import { confirmFields, formDialog } from './dialogs.js';
 import { bindPasskeys } from './passkeys.js';
+import { mountDevices } from './devices.js';
 import { homeDialog, sideDialog } from './custom.js';
 
 /* ----------------------------------------------------------------- mon compte */
@@ -34,8 +35,7 @@ export async function viewAccount(main, tab = 'profil') {
             <span class="thp ${id}" aria-hidden="true">${(id === 'auto' ? ['light', 'dark'] : [id]).map((k) => `<span class="${k}"><i></i><u><b></b><b></b><em></em></u></span>`).join('')}</span><span class="pick-t"><b>${l}</b>${h ? `<small>${h}</small>` : ''}</span><span class="pick-c">${ic('check', 14, 3)}</span></button>`).join('')}</div></div>
           <div class="field"><span>${t('Présentation')}</span><div class="row" style="gap:8px"><button type="button" class="btn" data-act="custom-side">${ic('columns', 18, 2)}${t('Personnaliser la barre latérale')}</button><button type="button" class="btn" data-act="custom-home">${ic('grid', 18, 2)}${t('Personnaliser l’accueil')}</button></div></div>
           <div class="field"><span>${t('Langue')}</span><div class="picks" role="group" aria-label="${t('Langue')}">${[['fr', 'Français', 'FR'], ['en', 'English', 'EN']].map(([id, l, c]) => `<button type="button" class="pick" lang="${id}" data-act="lang" data-v="${id}" aria-pressed="${id === LANG}"><span class="lgc" aria-hidden="true">${c}</span><span class="pick-t"><b>${l}</b></span><span class="pick-c">${ic('check', 14, 3)}</span></button>`).join('')}</div></div></section>` : tab === 'appareils' ? `
-        <section class="card form-section"><div class="card-head"><h2>${t('Appareils mobiles')}</h2><button type="button" class="btn primary" data-act="dev-pair" id="dev-add" hidden>${ic('plus', 18, 2)}${t('Ajouter un appareil')}</button></div>
-          <div class="stack" id="devices"><div class="skeleton"><span class="spin"></span></div></div></section>
+        <div class="stack" id="devices"><div class="skeleton"><span class="spin"></span></div></div>
         <section class="card form-section"><h2>${t('Application web')}</h2><div id="pwa-box" class="pwa-box"></div></section>` : `
         <form class="card form-section" id="pwd-form">
         <h2>${t('Mot de passe')}${s.oidc?.only ? ` <span class="pill">${t('Inactif : OIDC seul')}</span>` : ''}</h2>
@@ -79,39 +79,8 @@ export async function viewAccount(main, tab = 'profil') {
     if (!f.new_password?.value) { f.new_password?.focus(); return; }
     try { await api('PUT', '/api/settings', { new_password: f.new_password.value, current_password: f.current_password.value }); f.reset(); toast(t('Mot de passe changé')); } catch (err) { fail(err); }
   };
-  // Appareils mobiles : passerelle, ajout par QR code, validation, révocation
-  let dev = null, pairing = null;
-  const drawDevices = () => {
-    const box = $('#devices');
-    if (!box || !dev) return;
-    if (pairing && !dev.pairing) pairing = null;
-    const waiting = dev.devices.filter((d) => d.status === 'pending');
-    box.innerHTML = `${dev.enabled ? '' : `<div class="notice row" style="justify-content:space-between"><span>${t('L’accès mobile est désactivé sur ce serveur.')}</span><a class="btn" href="#/parametres" data-act="to-mobile">${t('Ouvrir les paramètres')}</a></div>`}
-      ${waiting.map((d) => `<div class="notice warn stack" style="gap:10px"><b>${t('{name} demande l’accès', { name: esc(d.name) })}</b>
-        <span>${t('{model}, depuis {ip}. Compare ce code avec celui affiché sur le téléphone :', { model: esc(d.model || 'Android'), ip: esc(d.ip) })}</span>
-        <span class="mono" style="font-size:28px;letter-spacing:4px">${esc(d.code.slice(0, 3))} ${esc(d.code.slice(3))}</span>
-        <div class="row" style="gap:8px"><button type="button" class="btn" data-act="dev-refuse" data-id="${esc(d.id)}">${t('Refuser')}</button><button type="button" class="btn primary" data-act="dev-ok" data-id="${esc(d.id)}">${t('Le code est identique : valider')}</button></div></div>`).join('')}
-      ${pairing ? `<div class="tfa-setup"><div class="qr" id="dev-qr" role="img" aria-label="${t('QR code à scanner avec le téléphone')}"></div>
-        <div class="stack" style="gap:12px;min-width:0"><p class="small" style="margin:0">${t('Installe l’application, puis scanne ce code avec l’appareil photo du téléphone. Il est valable 5 minutes et ne sert qu’une fois.')}</p>
-          ${/Android/i.test(navigator.userAgent) ? `<p class="small muted" style="margin:0">${t('L’application est sur ce téléphone ? Pas besoin de scanner :')}</p><div class="row"><a class="btn primary" href="${esc(pairing)}">${ic('phone', 18, 2)}${t('Ouvrir dans l’application')}</a></div>` : ''}
-          <div class="row" style="gap:8px"><button type="button" class="btn" data-act="dev-copy">${ic('copy', 18, 2)}${t('Copier le lien')}</button><button type="button" class="btn ghost" data-act="dev-cancel">${t('Annuler')}</button></div></div></div>` : ''}
-      ${dev.enabled && !dev.devices.some((d) => d.status === 'active') && !waiting.length && !pairing ? `<div class="empty">${t('Aucun appareil. Ajoute ton téléphone avec un QR code.')}</div>` : ''}
-      ${dev.devices.filter((d) => d.status === 'active').map((d) => `<div class="list-row" style="flex-wrap:wrap;padding-inline:0"><span class="lead" aria-hidden="true">${ic('phone', 20, 2)}</span><div class="two" style="flex:1 1 200px"><span>${esc(d.name)}</span><span class="sub">${esc(d.model || 'Android')} · ${d.seen ? t('vu {when} depuis {ip}', { when: ago(d.seen), ip: esc(d.ip) }) : t('jamais connecté')}</span></div>
-        <div class="row nowrap" style="gap:8px"><button type="button" class="btn sm ghost" data-act="dev-name" data-id="${esc(d.id)}" data-name="${esc(d.name)}">${t('Renommer')}</button><button type="button" class="btn sm danger" data-act="dev-revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">${t('Révoquer')}</button></div></div>`).join('')}`;
-    $('#dev-add').hidden = !dev.enabled || !!pairing;
-    if (pairing) drawQr($('#dev-qr'), pairing);
-  };
-  const loadDevices = async () => {
-    try {
-      const n = await api('GET', '/api/devices');
-      if (dev && JSON.stringify({ ...n, pairing: !!n.pairing }) === JSON.stringify({ ...dev, pairing: !!dev.pairing })) return;
-      dev = n;
-      drawDevices();
-    } catch (_) { /* prochain passage */ }
-  };
-  if (tab === 'appareils') loadDevices();
-  every(3000, () => { if (tab === 'appareils') loadDevices(); });
-  const devAct = async (method, path, body) => { try { dev = await api(method, path, body); drawDevices(); } catch (e) { fail(e); } };
+  const devices = tab === 'appareils' ? mountDevices($('#devices'), () => tfa.enabled, () => { setSettingsTab('mobile'); try { localStorage.setItem('blinkercode.stab', 'mobile'); } catch (_) { /* rien */ } location.hash = '#/parametres'; }) : null;
+  if (devices) { devices.load(); every(3000, devices.load); }
   /* --- double authentification --- */
   let tfa = s.totp || { enabled: false, recovery_left: 0 };
   const recoveryBox = (codes) => `<div class="stack" style="gap:10px"><div class="notice warn">${t('{strong} : ils ne seront plus affichés. Chacun permet une connexion si tu n’as plus ton téléphone.', { strong: `<b>${t('Note ces codes de secours maintenant')}</b>` })}</div>
@@ -162,6 +131,7 @@ export async function viewAccount(main, tab = 'profil') {
   };
   drawPwa();
   bind(main, {
+    ...devices?.acts,
     'custom-side': sideDialog,
     'custom-home': homeDialog,
     'tfa-setup': () => formDialog(`<h2>${t('Activer la double authentification')}</h2>${confirmFields(false)}`, async (f) => {
@@ -193,13 +163,6 @@ export async function viewAccount(main, tab = 'profil') {
       if (!code) return;
       try { tfa = await api('POST', '/api/2fa/disable', { password, code }); toast(t('Double authentification désactivée')); drawTfa(); } catch (e) { fail(e); }
     },
-    'dev-pair': async () => { try { pairing = (await api('POST', '/api/devices/pair', {})).link; dev = await api('GET', '/api/devices'); drawDevices(); } catch (e) { fail(e); } },
-    'dev-cancel': async () => { pairing = null; try { await api('DELETE', '/api/devices/pair'); } catch (_) { /* expiré */ } drawDevices(); },
-    'dev-copy': () => copyText(pairing),
-    'dev-ok': (el) => devAct('POST', `/api/devices/${enc(el.dataset.id)}/approve`, {}),
-    'dev-refuse': (el) => devAct('POST', `/api/devices/${enc(el.dataset.id)}/refuse`, {}),
-    'dev-name': async (el) => { const name = await ask({ title: t('Renommer l’appareil'), label: t('Nom'), value: el.dataset.name }); if (name) devAct('PATCH', `/api/devices/${enc(el.dataset.id)}`, { name }); },
-    'dev-revoke': async (el) => { if (await confirmBox(t('Révoquer {name} ?', { name: el.dataset.name }), t('L’appareil perd l’accès tout de suite. Il faudra l’ajouter à nouveau pour s’en servir.'), t('Révoquer'))) devAct('DELETE', `/api/devices/${enc(el.dataset.id)}`); },
     'logout-all': async () => {
       if (!await confirmBox(t('Déconnecter tous les appareils ?'), t('Téléphones, autres navigateurs et applications installées devront se reconnecter. Cet appareil reste connecté.'), t('Déconnecter'))) return;
       try { await api('POST', '/api/logout-all'); toast(t('Tous les autres appareils sont déconnectés')); } catch (e) { fail(e); }
@@ -213,6 +176,5 @@ export async function viewAccount(main, tab = 'profil') {
       try { await api('PUT', '/api/settings', { language: el.dataset.v }); } catch (_) { /* ignoré : le choix reste dans ce navigateur */ }
       setLang(el.dataset.v);
     },
-    'to-mobile': () => { setSettingsTab('mobile'); try { localStorage.setItem('blinkercode.stab', 'mobile'); } catch (_) { /* rien */ } },
   });
 }

@@ -4,6 +4,7 @@ import { esc } from '../load.js';
 import { KNOWN_TECHS, PLATFORMS, platIcon, projectIcon, techGroup, techIcon } from './common.js';
 import { $, $$, api, DEPLOY, DN, enc, fail, fmtBytes, ic, setHTML, toast } from './core.js';
 import { norm } from './palette.js';
+import { agentShort } from './agents.js';
 
 /** `page` : ce que les parties de la page partagent (état, projet, fonctions des autres parties). */
 export function settingsPart(page) {
@@ -125,7 +126,7 @@ export function settingsPart(page) {
     let d;
     try { d = await api('GET', `${P}/skills`); } catch (e) { setHTML($('#pskills'), `<span class="small muted">${esc(e.message)}</span>`); return; }
     const own = new Set(d.repo.map((x) => x.name));
-    setHTML($('#pskills'), `${d.skills.map((x) => `<label class="check"><span><b>${esc(x.name)}</b><small>${own.has(x.name) ? t('Le dépôt a déjà un skill de ce nom : c’est lui qui sert.') : esc(x.description)}${x.all ? ` · ${t('Tous les projets')}` : ''}</small></span><input type="checkbox" role="switch" class="switch" data-act="skill-set" value="${esc(x.name)}" ${x.attached ? 'checked' : ''} ${x.all ? 'disabled' : ''}></label>`).join('')
+    setHTML($('#pskills'), `${d.skills.map((x) => `<label class="check"><span><b>${esc(x.name)}</b><small>${own.has(x.name) ? t('Le dépôt a déjà un skill de ce nom : c’est lui qui sert.') : esc(x.description)}${x.all ? ` · ${t('Tous les projets')}` : ''}${x.agents?.length ? ` · ${esc(t('Réservé à {agents}', { agents: x.agents.map(agentShort).join(', ') }))}` : ''}</small></span><input type="checkbox" role="switch" class="switch" data-act="skill-set" value="${esc(x.name)}" ${x.attached ? 'checked' : ''} ${x.all ? 'disabled' : ''}></label>`).join('')
       || `<p class="small muted" style="margin:0">${t('Aucun skill pour l’instant.')}</p>`}
       ${d.repo.map((x) => `<div class="check ro"><span><b>${esc(x.name)}</b><small>${esc(x.description)}</small></span><span class="tchip">${t('Fourni par le dépôt')}</span></div>`).join('')}
       <a class="btn sm" href="#/skills" style="margin-top:12px">${ic('skill', 16, 2)}${t('Gérer les skills')}</a>`);

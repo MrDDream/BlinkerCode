@@ -21,7 +21,7 @@ LABEL org.opencontainers.image.title="BlinkerCode" \
       org.opencontainers.image.description="Self-hosted web console to drive your Linux server and AI coding agents (Claude Code, Codex, Antigravity) from the browser" \
       org.opencontainers.image.source="https://github.com/MrDDream/BlinkerCode" \
       org.opencontainers.image.url="https://github.com/MrDDream/BlinkerCode" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="LicenseRef-Apache-2.0-Commons-Clause"
 
 COPY . /opt/blinkercode
 

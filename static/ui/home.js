@@ -3,13 +3,13 @@ import { digestBlock, drawHomeDigest } from './digest.js';
 import { esc } from '../load.js';
 import { fmtPct, t, tp } from '../i18n.js';
 import { liveState, onLive } from '../live.js';
+import { keep, kept } from './drafts.js';
 import { $, $$, ago, api, confirmBox, DEPLOY, enc, every, fail, ic, isStale, onLeave, overview, routeGen, setHTML, since, toast } from './core.js';
 import { modeIcon, modeLabel } from './status.js';
 import { AGENT_LABELS } from './names.js';
 import {
-  agentDefaultMode, agentId, agentLogo, agentModels, agentModes, agentPref, agentShort,
-  availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setModelPref,
-} from './agents.js';
+  agentStartMode, agentId, agentLogo, agentModels, agentModes, agentPref, agentShort,
+  availableAgents, deployStatus, loadAgents, modelLabel, modelPref, pickModel, setModelPref, setModePref, localMark } from './agents.js';
 import { agentRows, duoIcon, indexProjects, liveAgents, loadProjIndex, projIndex } from './shell.js';
 import { refreshOverview } from './direct.js';
 import { bind, route } from './router.js';
@@ -17,6 +17,7 @@ import { versusDialog } from './versus.js';
 import { homeDialog } from './custom.js';
 import { loadPersonal, personal, pinRows, snippets } from './personal.js';
 import { menu, pickProject } from './menus.js';
+import { wireSlash } from './slash.js';
 import { delegationDialog, deployApp, newAgent, withTrust } from './launch.js';
 import { brQ, claudeHash, FREE, openTask, projectIcon, sessionActs, taskRows } from './common.js';
 
@@ -148,19 +149,22 @@ export async function viewDashboard(main) {
     if (!$('#hc-p') || !projects) return;
     if (!cProject()) C.slug = [...projects].sort((a, b) => b.last_activity - a.last_activity)[0]?.slug || null;
     const p = cProject(), list = availableAgents();
-    if (!C.agent || !list.includes(C.agent)) { const pref = C.slug ? agentPref(C.slug) : 'claude'; C.agent = list.includes(pref) ? pref : list[0] || 'claude'; C.mode = null; C.model = modelPref(C.agent); }
+    // Aucune IA installée : on garde l'agent affiché, sinon chaque dessin en demande un autre, sans fin
+    if (!C.agent || (list.length && !list.includes(C.agent))) { const pref = C.slug ? agentPref(C.slug) : 'claude'; C.agent = list.includes(pref) ? pref : list[0] || 'claude'; C.mode = null; C.model = modelPref(C.agent); }
     const down = ic('chevronDown', 16, 2);
     setHTML($('#hc-p'), p ? `${projectIcon(p)}<span class="ellipsis">${esc(p.name)}</span>${down}` : t('Aucun projet'));
     setHTML($('#hc-a'), `${agentLogo(C.agent, 18)}${agentShort(C.agent)}${down}`);
     setHTML($('#hc-m'), `${C.mode ? ic(modeIcon(C.mode), 18, 2) : ''}<span class="ellipsis">${esc(C.mode ? modeLabel(C.mode, C.agent) : '…')}</span>${down}`);
     $('#hc-o').hidden = !agentModels(C.agent).length;
-    setHTML($('#hc-o'), `<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
-    if (!C.mode) { const a = C.agent; agentDefaultMode(a).then((m) => { if (C.agent === a && !C.mode) { C.mode = m; drawComposer(); } }); }
+    setHTML($('#hc-o'), `${localMark(C.model)}<span class="ellipsis">${esc(C.model ? modelLabel(C.agent, C.model) : t('Modèle'))}</span>${down}`);
+    if (!C.mode) { const a = C.agent; agentStartMode(a).then((m) => { if (C.agent === a && !C.mode) { C.mode = m; drawComposer(); } }); }
   };
   loadAgents().then(drawComposer);
   const area = $('#hc-text');
-  area.oninput = () => growArea(area);
+  area.value = kept('home').text; growArea(area);
+  area.oninput = () => { keep('home', area.value); growArea(area); };
   area.onkeydown = (e) => { if (sendKey(e)) { e.preventDefault(); $('#hc').requestSubmit(); } };
+  wireSlash(area, () => C.slug && C.agent && { slug: C.slug, agent: C.agent, stage: 'task' });
   $('#hc').onsubmit = async (e) => {
     e.preventDefault();
     const prompt = area.value.trim(), btn = $('.csend', e.target);
@@ -169,7 +173,7 @@ export async function viewDashboard(main) {
     btn.disabled = true;
     try {
       await withTrust((trust) => api('POST', `/api/projects/${enc(C.slug)}/tasks`, { prompt, mode: C.mode || undefined, trust, agent: C.agent, model: C.model }));
-      area.value = ''; growArea(area);
+      area.value = ''; keep('home', ''); growArea(area);
       try { localStorage.setItem('blinkercode.lastp', C.slug); } catch (_) { /* rien */ }
       toast(t('Tâche confiée à {agent} : tu seras prévenu à la fin', { agent: agentShort(C.agent) }));
       loadTasks();
@@ -284,7 +288,7 @@ export async function viewDashboard(main) {
     'hc-agent': async (el) => { await loadAgents(); menu(el, [...availableAgents().map((a) => ({ label: AGENT_LABELS[a], lead: agentLogo(a, 18), run: () => { C.agent = a; C.mode = null; C.model = modelPref(a); drawComposer(); area.focus(); } })),
       C.slug && C.slug !== FREE && availableAgents().length > 1 && { label: t('Comparer plusieurs IA'), icon: 'columns', run: () => versusDialog(C.slug, area.value.trim(), () => { area.value = ''; }) }]); },
     'hc-model': (el) => pickModel(el, C.agent, C.model, (m) => { C.model = m; setModelPref(C.agent, m); drawComposer(); area.focus(); }),
-    'hc-mode': (el) => menu(el, agentModes(C.agent).map((m) => ({ label: m.label, icon: modeIcon(m.id), checked: m.id === C.mode, run: () => { C.mode = m.id; drawComposer(); area.focus(); } }))),
+    'hc-mode': (el) => menu(el, agentModes(C.agent).map((m) => ({ label: m.label, icon: modeIcon(m.id), checked: m.id === C.mode, run: () => { C.mode = m.id; setModePref(C.agent, m.id); drawComposer(); area.focus(); } }))),
     deploy: (el) => deployApp(el.dataset.uuid, el.dataset.name),
     task: (el) => openTask(el.dataset.id),
     delegation: (el) => delegationDialog(el.dataset.id),

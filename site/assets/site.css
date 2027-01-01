@@ -16,8 +16,8 @@ img, svg { display: block; }
 img { max-width: 100%; height: auto; }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
-h1, h2 { font-family: "Noto Serif", Georgia, serif; font-weight: 400; text-wrap: balance; margin: 0; }
-h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.12; letter-spacing: -.015em; }
+h2 { font-family: "Noto Serif", Georgia, serif; font-weight: 400; text-wrap: balance; margin: 0; }
+h1 { margin: 0; }
 h2 { font-size: clamp(28px, 3.6vw, 38px); line-height: 1.2; letter-spacing: -.01em; }
 p { margin: 0; text-wrap: pretty; }
 code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 14px; }
@@ -28,8 +28,12 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberat
 /* Header */
 .top { position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; gap: 32px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 8px; font: 700 19px/1 "Archivo", system-ui, sans-serif; letter-spacing: -.02em; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 19px/1 "Archivo", system-ui, sans-serif; letter-spacing: -.02em; text-decoration: none; }
 .spot { fill: var(--spot); }
+/* The mark is a "b": in its own tile it reads as an icon, not as the first letter of the name */
+.tile { flex: none; display: grid; place-items: center; width: 1em; height: 1em; border-radius: 24%; background: var(--strong); color: var(--on-strong); }
+.tile svg { width: 58%; height: auto; }
+.brand .tile { width: 32px; height: 32px; }
 .top nav { display: flex; gap: 28px; margin-left: auto; font-size: 15px; }
 .top nav a { text-decoration: none; color: var(--muted); padding: 8px 0; }
 .top nav a:hover { color: var(--text); }
@@ -41,9 +45,12 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberat
 main > section { padding-block: 72px; }
 main > section + section { position: relative; }
 main > section + section::before { content: ""; position: absolute; inset: 0 24px auto; border-top: 1px solid var(--line); }
-.hero { padding-block: 88px 72px; }
-.hero h1 { max-width: 15em; }
-.lede { max-width: 36em; margin-top: 24px; font-size: 20px; line-height: 1.55; color: var(--muted); }
+.hero { padding-block: 64px 72px; text-align: center; }
+.lockup { display: flex; flex-direction: column; align-items: center; gap: .24em; font: 700 clamp(44px, 10.2vw, 124px)/1 "Archivo", system-ui, sans-serif; letter-spacing: -.045em; }
+.tagline { margin-top: 28px; font: 400 clamp(25px, 3.6vw, 40px)/1.25 "Noto Serif", Georgia, serif; letter-spacing: -.01em; text-wrap: balance; }
+.lede { max-width: 38em; margin: 18px auto 0; font-size: 19px; line-height: 1.55; color: var(--muted); }
+.hero .cta { justify-content: center; }
+.hero .go { max-width: 860px; margin: 36px auto 0; text-align: left; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border: 1px solid var(--line); border-radius: 24px; font-weight: 500; font-size: 16px; text-decoration: none; }
 .btn:hover { border-color: var(--text); }
@@ -51,22 +58,40 @@ main > section + section::before { content: ""; position: absolute; inset: 0 24p
 .btn.main:hover { opacity: .88; }
 .note { margin-top: 16px; font-size: 15px; color: var(--muted); }
 
-/* Screens */
-.views { margin-top: 64px; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 16px; scrollbar-width: none; }
-.tabs button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: var(--muted); font: 500 15px "Roboto Flex", system-ui, sans-serif; cursor: pointer; }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { background: var(--soft); color: var(--text); }
+/* Carousels: the browser scrolls and snaps, the script only adds the names and the arrows */
+.car { margin-top: 40px; text-align: left; }
+.hero .car { margin-top: 64px; }
+.car-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.chips { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.chips button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: var(--muted); font: 500 15px "Roboto Flex", system-ui, sans-serif; cursor: pointer; }
+.chips button:hover { color: var(--text); }
+.chips button[aria-current="true"] { background: var(--soft); color: var(--text); }
+.arrows { display: flex; gap: 8px; flex: none; }
+.arrows button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--text); cursor: pointer; }
+.arrows button:hover:not(:disabled) { border-color: var(--text); }
+.arrows button:disabled { opacity: .35; cursor: default; }
+.track { display: flex; gap: 20px; margin: 0; padding: 0; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; list-style: none; scrollbar-width: none; }
+.track::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
+.track > li { flex: 0 0 100%; scroll-snap-align: start; }
 figure { margin: 0; }
-.frame { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--soft); }
-.frame img { width: 100%; aspect-ratio: 16 / 10; }
-figcaption { margin-top: 16px; font-size: 15px; color: var(--muted); }
+figcaption { margin-top: 14px; font-size: 15px; color: var(--muted); }
+.track img { width: 100%; }
+.scenes img { aspect-ratio: 160 / 93; }
+.shots img { aspect-ratio: 16 / 10; border: 1px solid var(--line); border-radius: 16px; background: var(--soft); }
+.tel .track { gap: 28px; padding: 2px; }
+.tel .track > li { flex-basis: 252px; }
+.tel img { aspect-ratio: 1080 / 2340; padding: 7px; background: #161615; border-radius: 36px; box-shadow: 0 0 0 1.5px var(--line); }
+kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font: .86em ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
 
 /* Lists */
 .intro { max-width: 40em; margin-top: 16px; color: var(--muted); }
-.list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 64px; margin: 40px 0 0; }
+.list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 48px; margin: 40px 0 0; }
 .list dt { font-weight: 600; font-size: 18px; }
 .list dd { margin: 6px 0 0; color: var(--muted); }
+
+.own { margin-top: 48px; font: 400 24px/1.3 "Noto Serif", Georgia, serif; }
+.models { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 32px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--muted); }
+.models li { display: flex; align-items: center; gap: 8px; }
 
 /* Agents */
 .scroll { overflow-x: auto; margin-top: 32px; }
@@ -80,13 +105,6 @@ tbody tr:last-child > * { border-bottom: 0; }
 .yes, .no { display: inline-block; vertical-align: middle; }
 .yes { width: 14px; height: 8px; border: solid var(--text); border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(2px, -2px); }
 .no { width: 12px; height: 2px; background: var(--muted); }
-
-/* Android */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
-.split p:not(.cta, .note) { margin-top: 20px; color: var(--muted); }
-.phones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.phone { padding: 6px; border: 1px solid var(--line); border-radius: 32px; background: var(--soft); }
-.phone img { width: 100%; border-radius: 26px; }
 
 /* Install */
 #install > p:not(.intro, .links) { color: var(--muted); }
@@ -112,10 +130,7 @@ footer p:first-child { max-width: 48em; }
 @media (max-width: 860px) {
   .top nav { display: none; }
   .tools { margin-left: auto; }
-  .split, .list { grid-template-columns: minmax(0, 1fr); }
-  .list { gap: 28px; }
-  .split { gap: 48px; }
-  .phones { max-width: 460px; }
+  .list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; }
 }
 @media (max-width: 560px) {
   body { font-size: 16px; }
@@ -123,21 +138,24 @@ footer p:first-child { max-width: 48em; }
   .tools > * { width: 44px; height: 44px; }
   main > section { padding-block: 56px; }
   main > section + section::before { inset-inline: 20px; }
-  .lede { font-size: 18px; }
-  .views { margin-top: 48px; }
+  .lede { font-size: 17px; }
+  .list { grid-template-columns: minmax(0, 1fr); }
   .top .wrap { gap: 12px; }
-  .frame { max-width: 300px; margin-inline: auto; border-radius: 24px; }
-  .frame img { aspect-ratio: 390 / 844; }
-  figcaption { max-width: 300px; margin-inline: auto; }
+  .hero .car { margin-top: 48px; }
+  /* A finger swipes: the arrows give their place to the names, and the next picture shows its edge */
+  .arrows { display: none; }
+  .chips button { min-height: 44px; }
+  .track { gap: 12px; margin-inline: -20px; padding-inline: 20px; scroll-padding-inline: 20px; }
+  .scenes .track > li, .shots .track > li { flex-basis: 94%; }
+  .shots img { border-radius: 10px; }
+  .tel .track { gap: 18px; padding: 2px 20px; }
+  .tel .track > li { flex-basis: 226px; }
   table { min-width: 0; font-size: 15px; }
   th, td { padding: 12px 4px; }
   thead th { font-size: 12px; font-weight: 500; vertical-align: bottom; white-space: normal; }
   thead img { display: block; margin: 0 auto 6px; }
   .links a, .brand { min-height: 44px; display: inline-flex; align-items: center; }
   .code pre { padding: 20px 20px 68px; }
-  .copy { top: auto; bottom: 14px; right: 14px; }
-  .phones { gap: 12px; }
-  .phone { border-radius: 24px; padding: 4px; }
-  .phone img { border-radius: 20px; }
+  .copy { top: auto; bottom: 14px; right: 14px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

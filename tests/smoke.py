@@ -701,6 +701,12 @@ def main():
                     both = c.call("GET", "/api/claude/history?limit=40")
                     assert all(x.get("agent") in ("claude", "codex") for x in both), both
                     c.call("GET", "/api/claude/history?agent=bidon", expect=400)
+                    # Un seul projet : tout ce qu'il a, même hors des dernières toutes confondues ; jamais un autre dossier
+                    for p in {x["slug"] for x in both}:
+                        one = c.call("GET", f"/api/claude/history?limit=100&project={p}")
+                        assert one and all(x["slug"] == p for x in one) and {x["id"] for x in both if x["slug"] == p} <= {x["id"] for x in one}, one
+                    c.call("GET", "/api/claude/history?project=..%2Fsecret", expect=404)
+                    c.call("GET", "/api/claude/history?project=absent", expect=404)
                     assert isinstance(c.call("GET", "/api/codex/usage")["limits"], list)
                     # Réponse de account/rateLimits/read (serveur d'application de Codex 0.171, camelCase)
                     live = CX._limits_out({"limitId": "codex", "planType": "plus", "secondary": {"usedPercent": 40,
@@ -1529,6 +1535,10 @@ def main():
                 from datetime import datetime, timezone
                 d = datetime.fromtimestamp(r["seven_day"]["resets_at"], timezone.utc)
                 assert (d.month, d.day, d.hour, d.minute) == (11, 21, 4, 0), d
+                r = U.parse_usage("Current session: 12% used · 43m of 5h · resets Dec 31, 12:30pm (UTC)\n"
+                                  "Current week (all models): 7% used · day 6 of 7 · resets Jan 2, 2027, 4am (UTC)\nCurrent week (Opus): 0% used\n")
+                assert r["five_hour"]["used_percentage"] == 12 and r["five_hour"]["resets_at"], r
+                assert r["seven_day"] == {"used_percentage": 7, "resets_at": 1798862400} and r["seven_day_opus"]["resets_at"] is None, r
                 assert U.parse_usage("rien d'utile") == {}
             check("utilisation de Claude (sortie de /usage)", usage_cli_parse)
             def usage_every():

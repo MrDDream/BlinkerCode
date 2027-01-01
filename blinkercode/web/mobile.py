@@ -1,5 +1,5 @@
 """Routes : fichiers joints, délégations, appareils, passerelle, application mobile."""
-from .. import attachments, config, delegate, devices, gateway_setup, mobile_app, preview
+from .. import attachments, delegate, desk, desktop_app, devices, gateway_setup, mobile_app
 from ..i18n import _
 from ..util import ApiError
 from .agents import send_open
@@ -96,20 +96,8 @@ def r_devices(req, m):
 @route("PUT", r"/api/devices")
 def r_devices_put(req, m):
     d = req.json()
-    devices.configure(d.get("enabled") is True, d.get("url"))
-    return devices.public()
-
-
-@route("PUT", r"/api/devices/preview")
-def r_devices_preview(req, m):
-    config.update(mobile_preview=req.json().get("on") is True)
-    preview.close_phones()
-    return devices.public()
-
-
-@route("PUT", r"/api/devices/files")
-def r_devices_files(req, m):
-    config.update(mobile_files=req.json().get("on") is True)
+    gateway_setup.switch(d.get("enabled") is True, d.get("url"))
+    mobile_app.refresh()
     return devices.public()
 
 
@@ -140,7 +128,7 @@ def r_gateway_check(req, m):
 
 @route("POST", r"/api/devices/pair")
 def r_devices_pair(req, m):
-    return devices.start_pairing()
+    return desk.pair_phone()
 
 
 @route("DELETE", r"/api/devices/pair")
@@ -150,7 +138,7 @@ def r_devices_pair_cancel(req, m):
 
 @route("POST", r"/api/devices/(?P<id>[0-9a-f]{16})/(?P<act>approve|refuse)")
 def r_device_decide(req, m):
-    devices.decide(m["id"], m["act"] == "approve")
+    devices.decide(m["id"], m["act"] == "approve", req.json().get("rights"))
     return devices.public()
 
 
@@ -169,7 +157,37 @@ def r_device_revoke(req, m):
 # Application Android : version disponible sur ce serveur, puis le fichier
 @route("GET", r"/api/app")
 def r_app(req, m):
+    mobile_app.refresh()
     return mobile_app.info()
+
+
+# Application Windows : pareil ; elle contrôle elle-même la signature
+@route("GET", r"/api/app/windows")
+def r_app_windows(req, m):
+    desktop_app.refresh()
+    return desktop_app.info()
+
+
+@route("GET", r"/api/app/windows/exe")
+def r_app_windows_exe(req, m):
+    card, f = desktop_app.latest()
+    if not card:
+        raise ApiError(_("Fichier introuvable"), 404)
+    return send_open(req, f.name, "application/octet-stream", open(f, "rb"))
+
+
+@route("GET", r"/api/app/linux/(deb|rpm)")
+def r_app_linux(req, m):
+    desktop_app.refresh(m.group(1))
+    return desktop_app.info(m.group(1))
+
+
+@route("GET", r"/api/app/linux/(deb|rpm)/file")
+def r_app_linux_file(req, m):
+    card, f = desktop_app.latest(m.group(1))
+    if not card:
+        raise ApiError(_("Fichier introuvable"), 404)
+    return send_open(req, f.name, "application/octet-stream", open(f, "rb"))
 
 
 @route("GET", r"/api/app/apk")

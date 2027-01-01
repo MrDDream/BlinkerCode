@@ -24,14 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -58,7 +56,7 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
     // Refermé, il revient en haut : il s'ouvre toujours sur les conversations les plus récentes
     LaunchedEffect(closed) { if (closed) list.requestScrollToItem(0) }
     // En haut, il y reste quand une ligne arrive au-dessus (sinon la liste suit l'ancienne première ligne)
-    DisposableEffect(vm.sessions, vm.recent, vm.delegations, vm.archived, vm.pins, vm.update) {
+    DisposableEffect(vm.sessions, vm.listed, vm.delegations, vm.archived, vm.pins, vm.update) {
         if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
         onDispose { }
     }
@@ -72,17 +70,20 @@ fun Drawer(vm: AppViewModel, onSearch: () -> Unit, closed: Boolean = false, onDo
             }
             Text("BlinkerCode", Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall, fontFamily = Brand, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em)
         }
+        Surface(onSearch, Modifier.fillMaxWidth().padding(bottom = 8.dp).height(48.dp), shape = FieldShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, null, Modifier.size(20.dp))
+                Text(stringResource(R.string.search), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Entry(stringResource(R.string.new_chat), "", { vm.newChat(); onDone() }, vm.tab == Tab.Chat && vm.place is Place.New) { Icon(painterResource(R.drawable.ic_new_chat), null, Modifier.size(22.dp)) }
         LazyColumn(Modifier.weight(1f), list) { news(vm); subtasks(vm, onDone); pinned(vm, onDone); conversations(vm, "", onDone) }
-        // En bas, à portée de pouce
+        // En bas : le compte, et les réglages au bout, avec la même icône que sur le web
+        val settings = { vm.tab = Tab.Settings; onDone() }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Surface(onSearch, Modifier.weight(1f).height(48.dp), shape = FieldShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, Modifier.size(20.dp))
-                    Text(stringResource(R.string.search), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Round(rememberVectorPainter(Icons.Default.Settings), stringResource(R.string.settings), { vm.tab = Tab.Settings; onDone() })
+            val me = vm.me
+            if (me == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f)) { Entry(me.user, "", settings) { Avatar(vm, me, 36.dp) } }
+            Round(painterResource(R.drawable.ic_sliders), stringResource(R.string.settings), settings)
         }
     }
 }
@@ -126,7 +127,7 @@ fun LazyListScope.conversations(vm: AppViewModel, query: String, onDone: () -> U
     val q = query.trim()
     val open = openSessions(vm, q, onDone, slug, true)
     val past = pastConversations(vm, q, onDone, slug, false)
-    val kept = vm.recent.orEmpty().shelf(vm.archived, true).filter { slug == null || it.slug == slug }
+    val kept = vm.archives.filter { slug == null || it.slug == slug }
     var found = open + past
     if (q.isNotEmpty() || slug != null) found += pastConversations(vm, q, onDone, slug, true)
     else if (kept.isNotEmpty()) item("archives") {
@@ -154,10 +155,18 @@ fun LazyListScope.openSessions(vm: AppViewModel, q: String, onDone: () -> Unit, 
 /** Conversations passées, rangées par date. Appui long : renommer, archiver ou ressortir. Renvoie leur nombre. */
 fun LazyListScope.pastConversations(vm: AppViewModel, q: String, onDone: () -> Unit, slug: String?, archives: Boolean): Int {
     val drawer = q.isEmpty() && slug == null && vm.tab != Tab.Sessions // les épinglées y sont déjà, plus haut
-    val all = vm.recent
+    // Le nombre et le projet choisis valent pour la liste entière, pas pour une recherche ni pour la page d'un projet
+    val chosen = q.isEmpty() && slug == null && !archives
+    val all = if (chosen) vm.listed else if (archives && vm.recent != null) vm.archives else vm.recent
     if (all == null) { if (!archives) item { if (!vm.offline) Skeleton(8, Modifier.padding(16.dp)) }; return 0 }
     val list = all.shelf(vm.archived, archives).filter { (slug == null || it.slug == slug) && found(q, it.title, it.project, agentName(it.agent)) && (!drawer || vm.pins.none { p -> p.key == it.key }) }
-    if (list.isEmpty()) return 0
+        .let { if (chosen) it.take(vm.pastCount) else it }
+    if (chosen && (list.isNotEmpty() || vm.pastFilter.isNotEmpty())) item("filter") { PastFilter(vm) }
+    if (list.isEmpty()) {
+        if (!chosen || vm.pastFilter.isEmpty()) return 0
+        item("nopast") { Text(stringResource(R.string.no_past_project), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        return 1
+    }
     if (archives && vm.tab != Tab.Sessions) item("kept") { Section(stringResource(R.string.archived)) }
     for ((a, some) in list.groupBy { age(it.mtime, LocalDate.now(), ZoneId.systemDefault()) }.toSortedMap()) {
         item("$archives$a") { Section(stringResource(when (a) { Age.Today -> R.string.today; Age.Yesterday -> R.string.yesterday; Age.Week -> R.string.week; else -> R.string.older })) }
@@ -166,6 +175,30 @@ fun LazyListScope.pastConversations(vm: AppViewModel, q: String, onDone: () -> U
         }
     }
     return list.size
+}
+
+/** Titre de l'historique, et son filtre : combien en montrer, et de quel projet. */
+@Composable
+private fun PastFilter(vm: AppViewModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val slug = vm.pastFilter
+    val name = when (slug) { "" -> ""; FREE -> stringResource(R.string.no_project_choice); else -> vm.projects?.firstOrNull { it.slug == slug }?.name?.ifEmpty { null } ?: slug }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name.ifEmpty { stringResource(R.string.history) }, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+        IconButton({ open = true }) {
+            Icon(painterResource(R.drawable.ic_filter), stringResource(R.string.filter_past), Modifier.size(20.dp), if (slug.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+        }
+    }
+    if (open) Sheet(stringResource(R.string.filter_past), { open = false }) {
+        SheetLabel(stringResource(R.string.past_count))
+        Segments(listOf(5, 10, 20, 50, 100).map { "$it" to "$it" }, "${vm.pastCount}") { vm.filterPast(it.toInt(), slug) }
+        SheetLabel(stringResource(R.string.project))
+        Column {
+            Choice(stringResource(R.string.all_projects), slug.isEmpty(), icon = { Box(Modifier.size(32.dp), Alignment.Center) { Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(22.dp)) } }) { vm.filterPast(vm.pastCount, "") }
+            Choice(stringResource(R.string.no_project_choice), slug == FREE, icon = { ProjectLogo(vm, FREE, 32.dp) }) { vm.filterPast(vm.pastCount, FREE) }
+            for (p in vm.projects.orEmpty()) Choice(p.name.ifEmpty { p.slug }, slug == p.slug, icon = { ProjectLogo(vm, p.slug, 32.dp) }) { vm.filterPast(vm.pastCount, p.slug) }
+        }
+    }
 }
 
 /** Session en cours : logo du projet et de l'agent, état en couleur, question si elle attend une réponse. */
@@ -224,10 +257,10 @@ private fun PastRow(vm: AppViewModel, c: Conversation, selected: Boolean, q: Str
             if (logo) Box(Modifier.semantics { contentDescription = agentName(c.agent) }) { ProjectLogo(vm, c.slug, if (short) 24.dp else 36.dp, c.agent) } else AgentLogo(c.agent, 22.dp)
             Column(Modifier.weight(1f)) {
                 Text(remember(c.title, q) { bold(c.title, q) }, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                if (!short) Text(if (logo) "${c.project} · ${ago(c.mtime)}" else ago(c.mtime), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!short) Text(listOfNotNull(c.project.takeIf { logo }, c.mtime.takeIf { it > 0 }?.let { ago(it) }).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Projet sans logo : son nom, sinon rien ne dirait lequel c'est
-            if (short) Text(if (c.slug != FREE && vm.projects?.firstOrNull { it.slug == c.slug }?.icon == 0L) c.project else ago(c.mtime), Modifier.widthIn(max = 96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (short) Text(if (c.slug != FREE && vm.projects?.firstOrNull { it.slug == c.slug }?.icon == 0L) c.project else if (c.mtime > 0) ago(c.mtime) else "", Modifier.widthIn(max = 96.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {

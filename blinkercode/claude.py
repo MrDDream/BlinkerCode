@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import config, legacy, prompts
 from .i18n import _
-from .util import ApiError, child_env, log_activity, run, tmux_cmd, tmux_style, tmux_slug
+from .util import ApiError, child_env, host_copy, log_activity, run, tmux_cmd, tmux_style, tmux_slug
 
 PREFIX = "claude-"
 MODES = {"default", "acceptEdits", "plan", "auto", "dontAsk"}
@@ -284,6 +284,20 @@ def _pane(name, fmt):
     return out if code == 0 else ""
 
 
+_last = {}  # session tmux -> dernière conversation vue dedans : l'agent la retire de ses fiches en se fermant
+
+
+def keep_last(name, sid):
+    """Retient la conversation ouverte dans la session, pour la montrer et la reprendre une fois l'agent fermé."""
+    if sid and _last.get(name) != sid:
+        _last[name] = sid
+        _tmux("set-environment", "-t", "=" + name, "BLINKERCODE_LAST", sid)  # survit à un redémarrage de BlinkerCode
+
+
+def last_of(name):
+    return _last.get(name) or _session_env(name, "BLINKERCODE_LAST")
+
+
 def repo_state(slug, branch=None, agent="claude"):
     """État de la session du dépôt. `claude` (nom historique) = l'agent tourne au premier plan, comme `alive`."""
     agent = _agent_id(agent)
@@ -323,6 +337,7 @@ def repo_state(slug, branch=None, agent="claude"):
     text = out if code == 0 else ""
     url = urls[-1].rstrip(".,") if urls and alive else ""
     info = _bridge(name, _pane(name, "#{pane_id}"), created) if alive else None
+    keep_last(name, str((info or {}).get("sessionId") or ""))
     if info and info.get("bridgeSessionId"):
         url = "https://claude.ai/code/" + info["bridgeSessionId"]
     # Le lien disparaît de l'écran quand Claude referme son panneau : on le garde dans la session.
@@ -443,10 +458,10 @@ def _claude_cmd(slug, rc=False, mode=None, cont=False, branch=None, model=None):
         cmd.append("--continue")
     cmd += model_flags(model)
     # Ligne d'état de BlinkerCode : elle relève le contexte et les limites du forfait pour la page d'accueil
-    settings = {"statusLine": {"type": "command", "command": f"python3 {shlex.quote(str(STATUSLINE))}"},
+    settings = {"statusLine": {"type": "command", "command": f"python3 {shlex.quote(str(host_copy(STATUSLINE)))}"},
                 # Questions à choix de Claude, gardées pour les présenter dans l'application (forms.py)
                 "hooks": {"PreToolUse": [{"matcher": "AskUserQuestion", "hooks": [
-                    {"type": "command", "command": f"python3 {shlex.quote(str(FORM_HOOK))}", "timeout": 5}]}]}}
+                    {"type": "command", "command": f"python3 {shlex.quote(str(host_copy(FORM_HOOK)))}", "timeout": 5}]}]}}
     if rc:
         cmd += ["--remote-control", label]
     else:
@@ -515,6 +530,7 @@ def _new_shell(slug, branch=None, agent="claude"):
     code, out = run(tmux_cmd(*args), timeout=15)
     if code != 0:
         raise ApiError(_("Impossible de lancer tmux : {error}", error=out))
+    _last.pop(name, None)
     tmux_style()
     return name
 
@@ -817,6 +833,18 @@ def _write_message(name, text):
     _tmux("send-keys", "-t", target, "Enter")
 
 
+def _refused(name, cmd):
+    """Une commande que Codex ne connaît pas reste dans sa zone de saisie et se collerait au message suivant : on l'efface et on le dit."""
+    for _i in range(6):
+        time.sleep(0.25)
+        code, out = _tmux("capture-pane", "-p", "-t", f"={name}:")
+        rows = [x.rstrip() for x in out.splitlines() if x.strip()] if code == 0 else []
+        if f"Unrecognized command '{cmd}'" in out and any(x.startswith(f"› {cmd}") for x in rows[-5:]):
+            for key in ("C-e", "C-u"):
+                _tmux("send-keys", "-t", f"={name}:", key)
+            raise ApiError(_("Codex ne connaît pas la commande {cmd}", cmd=cmd))
+
+
 def repo_send(slug, text=None, key=None, branch=None, agent="claude"):
     """Tape du texte (puis Entrée) ou une touche dans la session du dépôt."""
     agent = _agent_id(agent)
@@ -829,8 +857,12 @@ def repo_send(slug, text=None, key=None, branch=None, agent="claude"):
         if len(text) > MAX_TEXT:
             raise ApiError(_("Message trop long ({n} caractères au plus)", n=MAX_TEXT))
         if text:
+            from . import skills
+            text = skills.spoken(agent, text, _where(slug, branch, agent)[1])
             with typing(name):
                 _write_message(name, text)
+                if agent == "codex" and text.startswith("/"):
+                    _refused(name, text.split()[0])
     if key:
         if key not in ALLOWED_KEYS:
             raise ApiError(_("Touche non autorisée"))
@@ -843,43 +875,47 @@ def repo_send(slug, text=None, key=None, branch=None, agent="claude"):
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-def repo_resume(slug, sid, agent="claude", model=None):
-    """Reprend une conversation passée du projet dans sa session tmux."""
+def repo_resume(slug, sid, agent="claude", model=None, branch=None):
+    """Reprend une conversation passée du projet (ou de la copie de la branche) dans sa session tmux."""
     from . import agents, projects, skills
     agent = _agent_id(agent)
     projects.project_dir(slug)
-    model = agents.check_model(agent, model)
-    if not _registry()[agent].find(slug, sid):
+    model = agents.check_model(agent, model) if model else None  # rien de choisi : celui de la conversation
+    path = _where(slug, branch, agent)[1]
+    if not _registry()[agent].find(slug, sid, path):
         raise ApiError(_("Conversation introuvable pour ce projet"), 400)
-    st = repo_state(slug, agent=agent)
+    st = repo_state(slug, branch, agent)
     name = st["name"]
+    if not model and st["exists"] and last_of(name) == sid:
+        model = _session_env(name, "BLINKERCODE_MODEL") or None  # celle qui vient de se fermer : même modèle
     if st["exists"] and st["alive"]:
         if agent != "claude":
             raise ApiError(_("{agent} tourne déjà dans ce projet : ferme-le avant de reprendre une conversation",
                              agent=_label(agent)), 409)
         raise ApiError(_("Claude tourne déjà dans ce projet : ferme-le (/exit) avant de reprendre une conversation"), 409)
     if agent != "claude":
-        cmd = _other_cmd(slug, agent, resume_id=sid, model=model)
+        cmd = _other_cmd(slug, agent, branch=branch, resume_id=sid, model=model)
     else:
-        cmd = _claude_cmd(slug, model=model)
+        cmd = _claude_cmd(slug, branch=branch, model=model)
         cmd[1:1] = ["--resume", sid]
-    skills.sync_quiet(slug)
+    skills.sync_quiet(slug, path)
     if not st["exists"]:
-        _new_shell(slug, agent=agent)
+        _new_shell(slug, branch, agent)
         _remember(name, None, model)
         _type(name, cmd)
     else:
         _remember(name, None, model)
         _relaunch(name, agent, cmd)
-    meta = config.project_meta(slug)
-    log_activity(_("Conversation reprise dans tmux « {name} » ({label})", name=name, label=meta.get("name") or slug),
+    keep_last(name, sid)
+    log_activity(_("Conversation reprise dans tmux « {name} » ({label})", name=name, label=_where(slug, branch, agent)[2]),
                  "claude", slug)
     time.sleep(0.6)
-    return repo_state(slug, agent=agent)
+    return repo_state(slug, branch, agent)
 
 
 def repo_kill(slug, branch=None, log=True, agent="claude"):
     name, _x, label = _where(slug, branch, agent)
+    _last.pop(name, None)
     if _tmux("kill-session", "-t", "=" + name)[0] == 0 and log:
         log_activity(_("Session tmux « {name} » fermée ({label})", name=name, label=label), "stop", slug)
 

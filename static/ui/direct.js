@@ -30,6 +30,11 @@ export function usageTop(a, u) {
 async function loadUsage(a) {
   if (!usageOn(a)) return;
   try { USAGE[a].data = await api('GET', USAGE[a].url); } catch (_) { return; }
+  // Première lecture en cours sur le serveur (IA tout juste connectée) : quelques secondes, pas la prochaine visite
+  const u = USAGE[a];
+  clearTimeout(u.timer);
+  u.tries = u.data.refreshing && !u.data.limits.length ? (u.tries || 0) + 1 : 0;
+  if (u.tries && u.tries < 15) u.timer = setTimeout(() => loadUsage(a), 3000);
   drawQuota();
   if (openPop?._anchor?.dataset.usage === a) drawUsagePop(openPop, a);
 }

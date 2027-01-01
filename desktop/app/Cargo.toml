@@ -1,0 +1,42 @@
+[package]
+name = "blinkercode-desktop"
+description = "BlinkerCode desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "BlinkerCode"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+blinkercode-core = { path = "../core" }
+arboard = { version = "3", default-features = false }
+gethostname = "1"
+serde_json = "1"
+tauri = { version = "2", features = ["image-png", "tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(windows)'.dependencies]
+png = "0.18"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi",
+    "Win32_System_Registry", "Win32_System_WinRT", "Win32_UI_WindowsAndMessaging"] }
+windows-future = "0.3"
+windows-version = "0.101"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+# « linux-ksni » : l'icône répond au clic, et n'a plus besoin de la bibliothèque libayatana-appindicator
+tauri = { version = "2", features = ["linux-ksni"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

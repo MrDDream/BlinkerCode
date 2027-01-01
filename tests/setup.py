@@ -43,7 +43,7 @@ FAUX = BASE / "faux"
 program("claude", f'''case "$1 $2" in
  "auth status") [ -f {BASE}/claude-on ] && echo '{{"loggedIn": true, "email": "alex@example.com"}}' || {{ echo '{{"loggedIn": false}}'; exit 1; }} ;;
  "auth login") echo "Opening browser to sign in…"; echo "If the browser did not open, visit: https://claude.ai/oauth/authorize?code=true&state=abc"; read -r -p "Paste code here if prompted > " c; echo "Finishing sign-in…"
-   if [ "$c" = "bon-code#1234" ]; then touch {BASE}/claude-on; else echo "Couldn't log in: Request failed with status code 400"; exit 1; fi ;;
+   if [ "$c" = "bon-code#1234" ]; then touch {BASE}/claude-on; [ ! -f {BASE}/traine ] || sleep 60; else echo "Couldn't log in: Request failed with status code 400"; exit 1; fi ;;
  "auth logout") rm -f {BASE}/claude-on ;;
 esac''', FAUX)
 program("codex", f'''case "$1 $2" in
@@ -255,7 +255,32 @@ def screens():
     assert r("claude", "visit: https://evil.example/?u=https://claude.ai/\nhttps://claude.ai/ok")["url"] == "https://claude.ai/ok"
     assert r("codex", "https://auth.openai.com/codex/device\n")["state"] == "starting"  # pas encore de code
     done = r("antigravity", "Error: token exchange failed: bad\n\n@@fin 1")
-    assert (done["state"], done["error"]) == ("failed", "Error: token exchange failed: bad")
+    assert (done["state"], done["error"]) == ("failed", "Error: token exchange failed: bad") and "cpu" not in done
+    assert r("antigravity", "bash: line 1: 3435 Illegal instruction (core dumped)\n\n@@fin 132")["cpu"] is True
+
+
+def old_processor():
+    """Une IA que le processeur ne sait pas exécuter : dit clairement, et pas « à connecter »."""
+    program("agy", "kill -ILL $$", FAUX)
+    real, agent_login.CPUINFO = agent_login.CPUINFO, BASE / "cpuinfo"
+    for text, want in (("flags\t\t: fpu sse4_2 aes hypervisor\n", (True, True)), ("flags\t\t: fpu sse4_2 pclmulqdq hypervisor\n", (False, True)),
+                       ("flags\t\t: fpu sse2\n", (True, False)), ("Features\t: fp asimd\n", (False, False))):
+        (BASE / "cpuinfo").write_text("processor\t: 0\n" + text)
+        assert tuple(agent_login.processor("antigravity").values()) == want, text
+    assert agent_login.processor("claude")["lacks"] is False
+    agent_login.CPUINFO = real
+    before = config.load().get("antigravity_bin", "")
+    config.update(antigravity_bin=str(FAUX / "agy"))
+    try:
+        assert agent_login.account("antigravity", force=True) == {"on": False, "who": "", "cpu": True}
+        agent_login.begin("antigravity")
+        st = wait(lambda: (lambda s: s if s["state"] == "failed" else None)(agent_login.state("antigravity")))
+        assert st["cpu"] is True, st
+        agent_login.cancel("antigravity")
+    finally:
+        program("agy", "exit 1", FAUX)
+        config.update(antigravity_bin=before)
+        agent_login._seen.clear()
 
 
 def sign_in():
@@ -273,11 +298,36 @@ def sign_in():
     st = wait(lambda: (lambda s: s if s["state"] == "done" else None)(agent_login.state("claude")))
     assert st["account"] == {"on": True, "who": "alex@example.com"}, st
     assert json.loads((BASE / ".claude.json").read_text())["hasCompletedOnboarding"] is True
-    assert everywhere("bon-code#1234") == [str(FAUX / "claude"), str(BASE / ".local/bin/claude")], everywhere("bon-code#1234")
+    assert sorted(everywhere("bon-code#1234")) == sorted([str(FAUX / "claude"), str(BASE / ".local/bin/claude")]), everywhere("bon-code#1234")
     assert not agent_login.logout("claude")["on"]
     (BASE / ".claude.json").write_text('{"hasCompletedOnboarding": false, "theme": "light"}')
     agent_login._welcome("claude")
     assert json.loads((BASE / ".claude.json").read_text()) == {"hasCompletedOnboarding": False, "theme": "light"}  # réglages existants gardés
+
+
+def sign_in_slow_exit():
+    """La commande de connexion traîne après avoir réussi : la page le dit quand même vite, et les chiffres du compte sont relus."""
+    from blinkercode import usage
+    asked, real = [], usage.after_login
+    usage.after_login = asked.append
+    (BASE / "traine").touch()
+    try:
+        agent_login.begin("claude")
+        wait(lambda: agent_login.state("claude")["state"] == "open")
+        assert not asked
+        agent_login.send("claude", "bon-code#1234")
+        began = time.time()
+        st = wait(lambda: (lambda s: s if s["state"] == "done" else None)(agent_login.state("claude")), 10)
+        assert st["account"]["on"] and time.time() - began < 6 and "claude" in asked, (st, asked)
+        asked.clear()
+        agent_login.begin("claude")  # déjà connecté : un autre compte, on attend la vraie fin
+        time.sleep(2.5)
+        assert agent_login.state("claude")["state"] == "open"
+        agent_login.cancel("claude")
+        agent_login.logout("claude")
+    finally:
+        usage.after_login = real
+        (BASE / "traine").unlink()
 
 
 def sign_in_device():
@@ -292,6 +342,36 @@ def sign_in_device():
     assert agent_login.state("codex")["state"] == "off"
     refused(lambda: agent_login.begin("antigravity"), 409) if not agents.get("antigravity").available() else None
     refused(lambda: agent_login.begin("autre"), 404)
+
+
+def antigravity_box():
+    """Profil AppArmor d'agy : reconnu quand il nomme ce programme, demandé seulement à une autorisation assez récente."""
+    from blinkercode import antigravity
+    old, prof = (antigravity.USERNS_SYSCTL, antigravity.PROFILES), BASE / "apparmor.d"
+    prof.mkdir()
+    program("agy", "exit 1", BASE / ".local/bin")
+    (BASE / "userns").write_text("1\n")
+    antigravity.USERNS_SYSCTL, antigravity.PROFILES = BASE / "userns", str(prof)
+    agy = BASE / ".local/bin/agy"
+    before = config.load().get("antigravity_bin", "")
+    config.update(antigravity_bin=str(agy))
+    try:
+        assert antigravity.auto_check(force=True) == {"ok": False}
+        (prof / "autre").write_text(f"profile x {agy} flags=(unconfined) {{\n}}\n")  # ne permet rien
+        (prof / "bwrap").write_text("profile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n")  # pas ce programme
+        assert antigravity.auto_check(force=True) == {"ok": False}
+        (prof / "agy").write_text(f"profile a {agy} flags=(unconfined) {{\n  userns,\n}}\n")
+        assert antigravity.auto_check() == {"ok": False} and antigravity.auto_check(force=True) == {"ok": True}
+        (BASE / "userns").write_text("0\n")
+        assert antigravity.auto_check() == {"ok": True}
+        a = installer.admin(force=True)
+        assert a["on"] and a["old"], a  # programme de la version 1 : tout le reste marche encore
+        refused(lambda: installer.start("antigravity-sandbox"), 409)
+        assert "antigravity-sandbox" in installer._agent_script("antigravity") and "antigravity-sandbox" not in installer._agent_script("claude")
+    finally:
+        antigravity.USERNS_SYSCTL, antigravity.PROFILES = old
+        config.update(antigravity_bin=before)
+        agy.unlink()
 
 
 def not_for_phones():
@@ -372,7 +452,10 @@ try:
         ("Dokploy : compte, clé, second essai", dokploy_ok),
         ("lecture des écrans de connexion, sites officiels seulement", screens),
         ("connexion de Claude : mauvais code, bon code, déconnexion", sign_in),
+        ("connexion : dite aussitôt même si la commande traîne, chiffres relus", sign_in_slow_exit),
         ("connexion de Codex : code court, fin détectée, annulation", sign_in_device),
+        ("processeur trop limité pour une IA : dit à la connexion et sur sa carte", old_processor),
+        ("bac à sable d'Antigravity : profil reconnu, autorisation à jour demandée", antigravity_box),
         ("autorisation : absente, retirée, terminal", permission),
         ("aucune de ces routes n'est ouverte aux téléphones", not_for_phones),
         ("programme d'administration : actions fixes, contrôles, clé une seule fois", admin_program),

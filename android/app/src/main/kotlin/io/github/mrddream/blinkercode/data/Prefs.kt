@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 interface DeviceStore {
     var server: String
     var deviceId: String
+    var pin: String     // empreinte du certificat du serveur, sans passerelle ; vide : passerelle et HTTPS ordinaire
+    var hosts: String   // ses adresses, séparées par des virgules
 }
 
 /** Préférences privées de l'application, exclues des sauvegardes (voir le manifeste). */
@@ -19,6 +21,8 @@ class Prefs(context: Context) : DeviceStore {
     private val p = context.getSharedPreferences("blinkercode", Context.MODE_PRIVATE)
     override var server by text("server")
     override var deviceId by text("device")
+    override var pin by text("pin")
+    override var hosts by text("hosts")
     var deviceName by text("name")
     var code by text("code")            // code à comparer, tant que l'appareil n'est pas validé
     var project by text("project")      // derniers choix, proposés pour la conversation suivante
@@ -57,6 +61,10 @@ class Prefs(context: Context) : DeviceStore {
     var codeWrap: Boolean               // lignes longues repliées, sinon elles défilent
         get() = p.getBoolean("codeWrap", true)
         set(v) = p.edit { putBoolean("codeWrap", v) }
+    var pastCount: Int                  // conversations passées à montrer
+        get() = p.getInt("pastCount", 50)
+        set(v) = p.edit { putInt("pastCount", v) }
+    var pastProject by text("pastProject") // et leur projet, vide pour tous
     var textSize: Float                 // taille du texte des conversations, en plus de celle du téléphone
         get() = p.getFloat("textSize", 1f)
         set(v) = p.edit { putFloat("textSize", v) }
@@ -79,6 +87,10 @@ class Prefs(context: Context) : DeviceStore {
     fun hide(id: String) = p.edit { putStringSet("hidden", (hidden() + id).toList().takeLast(100).toSet()) }
     fun archived(): Set<String> = p.getStringSet("archived", emptySet()).orEmpty()
     fun setArchived(ids: Set<String>) = p.edit { putStringSet("archived", ids) }
+    /** Archives d'avant leur mise en commun, pas encore connues du serveur. Null : rien n'a encore été mis en commun. */
+    var archivesLeft: Set<String>?
+        get() = p.getStringSet("archives_left", null)
+        set(v) = p.edit { putStringSet("archives_left", v) }
 
     /** Appareil retiré : tout part, sauf l'apparence choisie. */
     fun clear() { val t = theme; val o = oled; val l = language; p.edit { clear() }; theme = t; oled = o; language = l }

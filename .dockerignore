@@ -17,3 +17,4 @@ node_modules
 deploy/.env
 .DS_Store
 android
+desktop

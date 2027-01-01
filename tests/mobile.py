@@ -225,6 +225,15 @@ def main():
                 for m, p in (("GET", "icon/candidates"), ("PUT", "icon"), ("POST", "icon"), ("DELETE", "icon")):  # logo : en lecture seulement
                     ph.call(m, f"/api/projects/{slug}/{p}", expect=404)
                 assert ph.http("GET", f"/m/api/projects/{slug}/icon", expect=401)
+                assert set(ph.call("GET", "/api/me")) == {"user", "avatar"}        # pseudo et photo : rien d'autre du compte
+                ph.call("GET", "/api/me/avatar", expect=404)
+                before = c.call("GET", "/api/settings")
+                assert ph.call("PUT", "/api/me", {"display_name": "  Alex\n Martin ", "projects_root": "/", "new_password": "pirate-pirate"})["user"] == "Alex Martin"
+                assert c.call("GET", "/api/settings") == {**before, "display_name": "Alex Martin"}
+                ph.http("PUT", "/m/api/me", b'{"display_name": "x"}', expect=401)
+                ph.call("PUT", "/api/me", {"display_name": before["display_name"]})
+                assert ph.call("DELETE", "/api/me/avatar") == {"avatar": 0}
+                ph.call("DELETE", "/api/me", expect=404)
             check("requêtes signées : rejeu, chemin, corps et date falsifiés", signed)
 
             def files():
@@ -342,7 +351,18 @@ def main():
                 before = c.call("GET", "/api/personal")["home"]
                 r = ph.call("PUT", "/api/personal", {"snippets": ["Relis"], "pins": [{"slug": slug, "agent": "claude", "id": "abc", "title": "T"}], "home": [{"id": "todo", "on": False}]})
                 assert c.call("GET", "/api/personal")["snippets"] == ["Relis"] and r["pins"][0]["title"] == "T" and r["home"] == before
+                # Archives communes : une à la fois d'un téléphone, jamais sa liste entière
+                talk = {"slug": slug, "agent": "claude", "id": "range-1", "title": "Rangée"}
+                assert [x["id"] for x in ph.call("PUT", "/api/personal", {"archive": talk})["archived"]] == ["range-1"]
+                c.call("PUT", "/api/personal", {"archive": {**talk, "id": "range-2"}})
+                r = ph.call("PUT", "/api/personal", {"archived": [], "archive": [{**talk, "id": "range-3"}]})
+                assert [x["id"] for x in r["archived"]] == ["range-1", "range-2", "range-3"] and r["pins"][0]["title"] == "T", r
+                ph.call("PUT", "/api/personal", {"unarchive": {**talk, "id": "range-2"}})
+                assert [x["id"] for x in c.call("GET", "/api/personal")["archived"]] == ["range-1", "range-3"]
+                refus("PUT", "/api/personal", {"archive": {**talk, "slug": "../x"}}, 400)
                 assert "settings" in ph.call("GET", "/api/digest")
+                assert len(ph.call("GET", "/api/usage/history?days=7&per=day&tz=UTC")["series"]) == 7
+                ph.call("POST", "/api/usage/history", {}, expect=404)
                 g = ph.call("PUT", "/api/digest", {"on": True, "time": "07:30", "days": [0, 2], "parts": ["failed"], "tz": "Europe/Paris"})["settings"]
                 assert (g["on"], g["time"], g["days"], g["parts"]) == (True, "07:30", [0, 2], ["failed"]), g
                 refus("PUT", "/api/digest", {"time": "25:00"}, 400)
@@ -362,8 +382,9 @@ def main():
                 fl = f"/api/projects/{slug}"
                 refus("GET", fl + "/tree", None, 403)
                 refus("GET", fl + "/file?path=a.txt", None, 403)
-                refus("PUT", "/api/devices/files", {"on": True})
-                c.call("PUT", "/api/devices/files", {"on": True})
+                rights = lambda *r: c.call("PUT", f"/api/devices/{ph.id}/rights", {"rights": list(r)})
+                refus("PUT", f"/api/devices/{ph.id}/rights", {"rights": ["files"]})
+                assert next(d for d in rights("files", "settings", "terminal", "x")["devices"] if d["id"] == ph.id)["rights"] == ["files"], "droits de PC donnés à un téléphone"
                 (proj / "src").mkdir()
                 (proj / "src/a.py").write_text("print('été')\n")
                 (proj / "src/b.bin").write_bytes(b"\0\1\2")
@@ -394,7 +415,7 @@ def main():
                 assert "CLE=" in ph.call("GET", fl + "/git/diff?path=.env.example")["diff"]
                 assert "CLE=secret" in c.call("GET", fl + "/git/diff?path=.env")["diff"]
                 refus("GET", fl + "/chat/file?agent=claude&path=.env", None, 403)
-                c.call("PUT", "/api/devices/files", {"on": False})
+                rights()
                 refus("GET", fl + "/file?path=src/a.py", None, 403)
                 shutil.rmtree(proj / "src")
                 for f in (".env", ".env.example"):
@@ -403,8 +424,7 @@ def main():
                 site = f"/api/projects/{slug}/site"
                 for m, p in (("GET", ""), ("POST", ""), ("GET", "/page?t=x"), ("POST", "/server"), ("DELETE", "/server")):
                     refus(m, site + p, None if m == "GET" else {}, 403)
-                refus("PUT", "/api/devices/preview", {"on": True})
-                c.call("PUT", "/api/devices/preview", {"on": True})
+                rights("preview")
                 (proj / "index.html").write_text("<h1>Bonjour</h1>")
                 (proj / ".secret").write_text("x")
                 read = lambda t, path, accept="*/*": ph.call("GET", site + "/page?" + urllib.parse.urlencode({"t": t, "path": path, "accept": accept}), raw=True).split(b"\n", 1)
@@ -433,7 +453,7 @@ def main():
                 finally:
                     p.kill()
                     p.wait()
-                c.call("PUT", "/api/devices/preview", {"on": False})
+                rights()
                 refus("GET", site + f"/page?t={t}&path=/", None, 403)
                 for f in ("index.html", ".secret", "srv.py"):
                     (proj / f).unlink()

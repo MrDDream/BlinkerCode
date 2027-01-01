@@ -339,7 +339,15 @@ def preferences():
     assert not next(b for b in side if b["id"] == "agents")["on"] and personal.get()["snippets"] == ["un", "deux"], side
     config.set_title("claude", "abc-1", "Renommée")
     assert personal.get()["pins"][0]["title"] == "Renommée"
-    for bad in ({"pins": [{**pin, "slug": "../x"}]}, {"pins": [{**pin, "agent": "A B"}]}, {"pins": 3}, {"snippets": ["x" * 9000]}, {"home": ["x"]}, {"side": 4}):
+    # Archives : une par une ou plusieurs à la fois, sans double ; les plus anciennes ressortent au-delà de la limite
+    d = personal.save({"archive": pin})
+    assert d["archived"][0]["title"] == "Renommée" and len(d["pins"]) == 1, d
+    d = personal.save({"archive": [pin, {**pin, "id": "abc-2"}]})
+    assert [p["id"] for p in d["archived"]] == ["abc-1", "abc-2"], d
+    assert [p["id"] for p in personal.save({"unarchive": {"agent": "claude", "id": "abc-1"}})["archived"]] == ["abc-2"]
+    d = personal.save({"archive": [{**pin, "id": f"n-{i}"} for i in range(personal.MAX_ARCHIVED)]})["archived"]
+    assert len(d) == personal.MAX_ARCHIVED and d[0]["id"] == "n-0", len(d)
+    for bad in ({"archive": 3}, {"archive": [{**pin, "id": "../x"}]}, {"unarchive": "x"}, {"pins": [{**pin, "slug": "../x"}]}, {"pins": [{**pin, "agent": "A B"}]}, {"pins": 3}, {"snippets": ["x" * 9000]}, {"home": ["x"]}, {"side": 4}):
         refused(lambda: personal.save(bad))
     config.update(personal={"pins": "abîmé"})
     assert personal.get()["pins"] == [] and len(personal.get()["home"]) == 6
